@@ -5,7 +5,8 @@ import Link from "next/link";
 import Sidebar from "@/components/Sidebar";
 import { createClient } from "@/utils/supabase/client";
 
-type Period = 7 | 30 | 90;
+// HP_SALES_INTELLIGENCE_V4
+type Period = -1 | 0 | 7 | 30 | 90 | 180 | 365;
 type ChartMetric = "net_sales" | "units_sold";
 
 type Numeric = number | string | null;
@@ -57,6 +58,7 @@ type DashboardResult = {
   start_date: string;
   end_date: string;
   days: number;
+  coverage_days?: number;
   summary: SalesSummary;
   daily: DailyRow[];
   channels: ChannelRow[];
@@ -140,6 +142,9 @@ export default function SalesDashboardPage() {
   );
 
   const [period, setPeriod] = useState<Period>(30);
+  const [customStart,setCustomStart]=useState("");
+  const [customEnd,setCustomEnd]=useState("");
+  const [appliedRange,setAppliedRange]=useState<{start:string;end:string}|null>(null);
 
   const [chartMetric, setChartMetric] =
     useState<ChartMetric>("net_sales");
@@ -162,19 +167,30 @@ export default function SalesDashboardPage() {
       setErrorMessage("");
       setReport(null);
 
-      const { data, error } = await supabase.rpc(
-        "get_iseller_sales_dashboard_v7",
-        {
-          p_days: period,
-          p_top_limit: 20,
-          p_segment: segment,
-        }
-      );
+      if (period===-1 && !appliedRange) {
+        setLoading(false);
+        return;
+      }
+      let {data,error}=await supabase.rpc("get_iseller_sales_dashboard_v8",{
+        p_days:period===-1?30:period,
+        p_top_limit:20,
+        p_segment:segment,
+        p_start:period===-1?appliedRange?.start:null,
+        p_end:period===-1?appliedRange?.end:null
+      });
+      // Legacy ranges keep working until the V8 migration is approved.
+      if (error?.code==="PGRST202" && [7,30,90].includes(period)) {
+        const legacy=await supabase.rpc("get_iseller_sales_dashboard_v7",{
+          p_days:period,p_top_limit:20,p_segment:segment
+        });
+        data=legacy.data;
+        error=legacy.error;
+      }
 
       if (!active) return;
 
       if (error) {
-        setErrorMessage(error.message);
+        setErrorMessage(error.code==="PGRST202"?"Backend V8 belum diaktifkan. Periode lama tetap tersedia.":error.message);
       } else {
         const result = data as DashboardResult | null;
 
@@ -202,7 +218,7 @@ export default function SalesDashboardPage() {
     return () => {
       active = false;
     };
-  }, [period, refreshKey, supabase, segment]);
+  }, [period, refreshKey, supabase, segment, appliedRange]);
 
   const summary = report?.summary;
 
@@ -225,7 +241,7 @@ export default function SalesDashboardPage() {
   const totalUnits = num(summary?.units_sold);
 
   const averageUnits =
-    totalUnits / (report?.days || period);
+    totalUnits / Math.max(1,report?.days || period);
 
 
 
@@ -367,7 +383,7 @@ export default function SalesDashboardPage() {
               </div>
 
               <div className="flex flex-wrap gap-2">
-                {([7, 30, 90] as const).map((days) => (
+                {([7, 30, 90, 180, 365, 0] as const).map((days) => (
                   <button
                     key={days}
                     type="button"
@@ -378,11 +394,29 @@ export default function SalesDashboardPage() {
                         : "rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium hover:bg-slate-50"
                     }
                   >
-                    {days} Hari
+                    {days===0?"YTD":`${days} Hari`}
                   </button>
                 ))}
               </div>
             </div>
+
+            <section className="mb-6 flex flex-wrap items-end gap-3 rounded-2xl border bg-white p-4">
+              <label className="text-xs">Dari tanggal<input type="date" value={customStart} max={customEnd||undefined}
+                onChange={e=>setCustomStart(e.target.value)} className="mt-1 block rounded-lg border p-2"/></label>
+              <label className="text-xs">Sampai tanggal<input type="date" value={customEnd} min={customStart||undefined}
+                onChange={e=>setCustomEnd(e.target.value)} className="mt-1 block rounded-lg border p-2"/></label>
+              <button type="button" disabled={!customStart||!customEnd||customStart>customEnd}
+                onClick={()=>{setAppliedRange({start:customStart,end:customEnd});setPeriod(-1);}}
+                className="rounded-xl border bg-white px-4 py-2 text-sm font-semibold disabled:opacity-40">
+                Custom Date Range
+              </button>
+              {report?.coverage_days!==undefined && report.coverage_days<report.days && (
+                <p role="status" className="w-full text-sm text-amber-800">
+                  Cakupan batch: {report.coverage_days}/{report.days} hari.
+                  Hari di luar cakupan bukan bukti penjualan nol.
+                </p>
+              )}
+            </section>
 
             {errorMessage && (
               <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
@@ -450,7 +484,7 @@ export default function SalesDashboardPage() {
                         </h2>
 
                         <p className="mt-1 text-xs text-slate-500">
-                          {period} hari terakhir
+                          {report.days} hari pada periode pilihan
                         </p>
                       </div>
 

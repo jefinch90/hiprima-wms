@@ -1,6 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import HistoricalSalesAudit from "./HistoricalSalesAudit";
+
+// HP_SALES_INTELLIGENCE_V3
+// HP_SALES_INTELLIGENCE_V4
 
 import { useEffect, useMemo, useState } from "react";
 
@@ -270,9 +274,223 @@ function integer(value: number): string {
   return new Intl.NumberFormat("id-ID").format(value);
 }
 
+// HP_SALES_GRAND_TOTAL_V21
+
+function findVerifiedGrandTotal(
+  rows: unknown[][],
+  validation: HeaderValidation
+): number | null {
+  if (!validation.isValid || validation.headerIndex === null) {
+    return null;
+  }
+
+  const headerIndex = validation.headerIndex;
+  const headers = validation.headers;
+
+  const aggregateFields = [
+    "pesanan",
+    "unit terjual",
+    "penjualan kotor",
+    "pengembalian dana",
+    "unit dikembalikan",
+    "diskon",
+    "promosi",
+    "penjualan bersih"
+  ];
+
+  const integerFields = new Set([
+    "pesanan",
+    "unit terjual",
+    "unit dikembalikan"
+  ]);
+
+  const aggregateColumns = aggregateFields.map(
+    field => headers.indexOf(field)
+  );
+
+  if (aggregateColumns.some(index => index < 0)) {
+    return null;
+  }
+
+  const aggregateSet = new Set(aggregateColumns);
+
+  const blank = (value: unknown) =>
+    value == null || String(value).trim() === "";
+
+  const blankRow = (row: unknown[] | undefined) =>
+    !row || row.every(blank);
+
+  let last = rows.length - 1;
+
+  while (last > headerIndex && blankRow(rows[last])) {
+    last--;
+  }
+
+  if (last <= headerIndex + 1) {
+    return null;
+  }
+
+  const candidate = rows[last];
+
+  // Every non-aggregate column must be empty.
+  for (let col = 0; col < candidate.length; col++) {
+    if (!aggregateSet.has(col) && !blank(candidate[col])) {
+      return null;
+    }
+  }
+
+  // All eight aggregate cells must contain valid numbers.
+  const totals: number[] = [];
+
+  for (let j = 0; j < aggregateColumns.length; j++) {
+    const raw = candidate[aggregateColumns[j]];
+
+    if (blank(raw)) {
+      return null;
+    }
+
+    if (
+      typeof raw !== "number" &&
+      !/^[+-]?\d[\d.,]*$/.test(String(raw).trim())
+    ) {
+      return null;
+    }
+
+    const value = parseNumber(raw);
+
+    if (!Number.isFinite(value)) {
+      return null;
+    }
+
+    if (
+      integerFields.has(aggregateFields[j]) &&
+      !Number.isInteger(value)
+    ) {
+      return null;
+    }
+
+    totals.push(value);
+  }
+
+  const calculated = aggregateFields.map(() => 0);
+
+  const identityColumns = [
+    "judul produk",
+    "nomor sku",
+    "hari",
+    "jam"
+  ].map(field => headers.indexOf(field));
+
+  const titleColumn = headers.indexOf("judul produk");
+
+  let transactionCount = 0;
+
+  for (let i = headerIndex + 1; i < last; i++) {
+    const row = rows[i];
+
+    if (blankRow(row)) {
+      continue;
+    }
+
+    if (
+      ["total", "totals"].includes(
+        normalize(row[titleColumn])
+      )
+    ) {
+      continue;
+    }
+
+    // Never silently ignore unidentified numeric rows.
+    if (!identityColumns.some(col => !blank(row[col]))) {
+      return null;
+    }
+
+    transactionCount++;
+
+    for (let j = 0; j < aggregateColumns.length; j++) {
+      const amount = parseNumber(
+        row[aggregateColumns[j]]
+      );
+
+      if (!Number.isFinite(amount)) {
+        return null;
+      }
+
+      calculated[j] += amount;
+    }
+  }
+
+  if (transactionCount === 0) {
+    return null;
+  }
+
+  // Confirm all totals against the source transactions.
+  const matches = totals.every((value, index) => {
+    const expected = calculated[index];
+
+    if (integerFields.has(aggregateFields[index])) {
+      return value === expected;
+    }
+
+    return Math.abs(value - expected) <= 0.02;
+  });
+
+  return matches ? last : null;
+}
+
+// HP_SALES_ERROR_V2
+
+type SalesRowIssue = {
+  row: number;
+  kind: "invalid" | "duplicate";
+  field: string;
+  cell: string;
+  value: string;
+  reason: string;
+  fix: string;
+  title: string;
+  sku: string;
+  channel: string;
+  date: string;
+  duplicateOf?: number;
+};
+
+type SalesValidationReport = {
+  total: number;
+  valid: number;
+  invalid: number;
+  duplicate: number;
+  issues: SalesRowIssue[];
+};
+
+class SalesValidationError extends Error {
+  constructor(public report: SalesValidationReport) {
+    super(
+      `${report.invalid + report.duplicate} baris tidak valid atau duplikat. ` +
+      "Import dibatalkan. Periksa detail kesalahan di bawah."
+    );
+    this.name = "SalesValidationError";
+  }
+}
+
+function hpExcelColumn(index: number): string {
+  let result = "";
+  let n = index + 1;
+
+  while (n > 0) {
+    n--;
+    result = String.fromCharCode(65 + n % 26) + result;
+    n = Math.floor(n / 26);
+  }
+
+  return result;
+}
+
 function parseIseller(
   rows: unknown[][],
-  headerValidation: HeaderValidation
+  headerValidation: HeaderValidation,
+  verifiedFooterIndex: number | null =
+    findVerifiedGrandTotal(rows, headerValidation)
 ): SaleRow[] {
   if (!headerValidation.isValid || headerValidation.headerIndex === null) {
     throw new Error(headerValidationError(headerValidation));
@@ -290,9 +508,10 @@ function parseIseller(
   ): unknown => row[column(name)];
 
   const result: SaleRow[] = [];
-  const keys = new Set<string>();
+  const keys = new Map<string, number>();
 
   let invalid = 0;
+  const issues: SalesRowIssue[] = [];
 
   for (
     let i = headerIndex + 1;
@@ -300,6 +519,8 @@ function parseIseller(
     i++
   ) {
     const row = rows[i];
+
+    if (i === verifiedFooterIndex) continue;
 
     if (
       !row ||
@@ -411,6 +632,115 @@ function parseIseller(
 
     if (invalidRow) {
       invalid++;
+
+      const addIssue = (
+        field: string,
+        reason: string,
+        fix: string
+      ) => {
+        issues.push({
+          row: i + 1,
+          kind: "invalid",
+          field,
+          cell: hpExcelColumn(column(field)) + (i + 1),
+          value: String(get(row, field) ?? ""),
+          reason,
+          fix,
+          title,
+          sku,
+          channel,
+          date: saleDate ?? String(get(row, "hari") ?? "")
+        });
+      };
+
+      if (!title) {
+        addIssue(
+          "judul produk",
+          "Judul produk kosong",
+          "Lengkapi nama produk sesuai laporan iSeller."
+        );
+      }
+
+      if (!sku) {
+        addIssue(
+          "nomor sku",
+          "SKU kosong",
+          "Isi SKU iSeller yang benar sesuai produk dan varian."
+        );
+      }
+
+      if (!saleDate) {
+        addIssue(
+          "hari",
+          "Tanggal tidak valid",
+          "Periksa tanggal pada laporan asli iSeller."
+        );
+      }
+
+      if (!hour) {
+        addIssue(
+          "jam",
+          "Jam penjualan kosong",
+          "Lengkapi jam sesuai data asli iSeller."
+        );
+      }
+
+      const numericFields = [
+        { field: "harga", value: price },
+        { field: "pesanan", value: orders },
+        { field: "unit terjual", value: units },
+        { field: "penjualan kotor", value: gross },
+        { field: "pengembalian dana", value: refund },
+        { field: "unit dikembalikan", value: returned },
+        { field: "diskon", value: discount },
+        { field: "promosi", value: promo },
+        { field: "penjualan bersih", value: net }
+      ];
+
+      for (const item of numericFields) {
+        if (!Number.isFinite(item.value)) {
+          addIssue(
+            item.field,
+            "Angka tidak valid",
+            "Periksa format angka pada sel Excel."
+          );
+          continue;
+        }
+
+        if (
+          ["pesanan", "unit terjual", "unit dikembalikan"]
+            .includes(item.field) &&
+          !Number.isInteger(item.value)
+        ) {
+          addIssue(
+            item.field,
+            "Jumlah bukan bilangan bulat",
+            "Cocokkan jumlah dengan data asli iSeller."
+          );
+        }
+
+        if (
+          item.field !== "penjualan bersih" &&
+          item.value < 0
+        ) {
+          addIssue(
+            item.field,
+            "Nilai negatif tidak diperbolehkan",
+            "Periksa nilai dan tanda angka pada laporan asli."
+          );
+        }
+      }
+
+      const expectedNet = gross - refund - discount - promo;
+
+      if (Math.abs(expectedNet - net) > 0.02) {
+        addIssue(
+          "penjualan bersih",
+          `Penjualan bersih tidak sesuai. Hasil perhitungan: ${expectedNet}; nilai laporan: ${net}.`,
+          "Periksa penjualan kotor, refund, diskon, promosi dan penjualan bersih."
+        );
+      }
+
       continue;
     }
 
@@ -429,10 +759,28 @@ function parseIseller(
 
     if (keys.has(key)) {
       invalid++;
+
+      const firstRow = keys.get(key)!;
+
+      issues.push({
+        row: i + 1,
+        kind: "duplicate",
+        field: "Kunci penjualan",
+        cell: "A" + (i + 1),
+        value: `${saleDate} | ${sku} | ${hour} | ${price}`,
+        reason: `Kunci penjualan sama dengan baris ${firstRow}`,
+        fix: "Bandingkan kedua baris dengan laporan asli. Jangan hapus sebelum dipastikan duplikat.",
+        title,
+        sku,
+        channel,
+        date: saleDate,
+        duplicateOf: firstRow
+      });
+
       continue;
     }
 
-    keys.add(key);
+    keys.set(key, i + 1);
 
     result.push({
       source_row_no: i + 1,
@@ -458,10 +806,21 @@ function parseIseller(
   }
 
   if (invalid > 0) {
-    throw new Error(
-      `${invalid} baris tidak valid atau duplikat. ` +
-      "Import dibatalkan agar data tetap akurat."
-    );
+    const invalidRows = new Set(
+      issues.filter(x => x.kind === "invalid").map(x => x.row)
+    ).size;
+
+    const duplicateRows = new Set(
+      issues.filter(x => x.kind === "duplicate").map(x => x.row)
+    ).size;
+
+    throw new SalesValidationError({
+      total: result.length + invalid,
+      valid: result.length,
+      invalid: invalidRows,
+      duplicate: duplicateRows,
+      issues
+    });
   }
 
   if (!result.length) {
@@ -486,6 +845,317 @@ async function hashFile(file: File): Promise<string> {
     .join("");
 }
 
+function SalesErrorPanel({
+  report
+}: {
+  report: SalesValidationReport;
+}) {
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [page, setPage] = useState(1);
+  const [copyStatus, setCopyStatus] = useState("");
+
+  const filtered = useMemo(() => {
+    const keyword = search.trim().toLowerCase();
+
+    return report.issues.filter(issue =>
+      (filter === "all" || issue.kind === filter) &&
+      (!keyword || [
+        issue.row,
+        issue.cell,
+        issue.field,
+        issue.title,
+        issue.sku,
+        issue.channel,
+        issue.date,
+        issue.value,
+        issue.reason,
+        issue.duplicateOf ?? ""
+      ].join(" ").toLowerCase().includes(keyword))
+    );
+  }, [report, search, filter]);
+
+  const pageSize = 25;
+  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(page, pages);
+
+  const visible = filtered.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
+
+  function downloadReport() {
+    const csvCell = (value: unknown) => {
+      let text = String(value ?? "");
+
+      // Prevent spreadsheet formula injection.
+      if (/^\s*[=+\-@]|^[\t\r\n]/.test(text)) {
+        text = "'" + text;
+      }
+
+      return '"' + text.replace(/"/g, '""') + '"';
+    };
+
+    const rows = [
+      [
+        "Sheet", "Baris Excel", "Sel", "Jenis",
+        "Kolom", "Produk", "SKU", "Channel",
+        "Tanggal", "Nilai asli", "Alasan",
+        "Solusi", "Duplikat baris"
+      ],
+      ...report.issues.map(issue => [
+        "Sheet pertama",
+        issue.row,
+        issue.cell,
+        issue.kind === "duplicate" ? "Duplikat" : "Tidak valid",
+        issue.field,
+        issue.title,
+        issue.sku,
+        issue.channel,
+        issue.date,
+        issue.value,
+        issue.reason,
+        issue.fix,
+        issue.duplicateOf ?? ""
+      ])
+    ];
+
+    const csv = rows.map(row =>
+      row.map(csvCell).join(";")
+    ).join("\r\n");
+
+    const blob = new Blob(
+      ["\uFEFF", "sep=;\r\n", csv],
+      { type: "text/csv;charset=utf-8;" }
+    );
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "HiPRIMA-Sales-Import-Error-Report.csv";
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function copyCell(cell: string) {
+    try {
+      await navigator.clipboard.writeText(cell);
+      setCopyStatus(cell + " disalin. Gunakan Ctrl + G di Excel.");
+    } catch {
+      setCopyStatus("Salin manual posisi Excel: " + cell);
+    }
+  }
+
+  return (
+    <section
+      id="sales-import-error-report"
+      className="mt-6 min-w-0 overflow-hidden rounded-2xl border border-red-200 bg-white shadow-sm"
+    >
+      <div className="border-b border-red-100 bg-red-50 p-5">
+        <p className="text-xs font-bold uppercase tracking-widest text-red-600">
+          Smart Error Detection V2
+        </p>
+        <h3 className="mt-2 text-xl font-bold text-red-900">
+          Validasi Import Gagal
+        </h3>
+        <p className="mt-2 text-sm text-red-700">
+          Tidak ada data dari file ini yang diimpor.
+          Perbaiki kesalahan di bawah lalu upload ulang.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 p-4 lg:grid-cols-4">
+        {[
+          { label: "Total diperiksa", value: report.total, color: "text-slate-900" },
+          { label: "Baris valid", value: report.valid, color: "text-emerald-700" },
+          { label: "Baris tidak valid", value: report.invalid, color: "text-red-700" },
+          { label: "Baris duplikat", value: report.duplicate, color: "text-amber-700" }
+        ].map(item => (
+          <div key={item.label} className="min-w-0 rounded-xl border bg-slate-50 p-4">
+            <p className="text-xs text-slate-500">{item.label}</p>
+            <p className={"mt-2 text-xl font-bold " + item.color}>
+              {item.value.toLocaleString("id-ID")}
+            </p>
+          </div>
+        ))}
+      </div>
+
+      <div className="px-4 pb-4 text-sm text-slate-600">
+        {report.issues.length.toLocaleString("id-ID")} masalah ditemukan.
+        Satu baris dapat memiliki beberapa kesalahan.
+        Baris kosong dan total laporan tidak dihitung.
+      </div>
+
+      <div className="flex min-w-0 flex-wrap items-center gap-3 border-y p-4">
+        <input
+          type="search"
+          aria-label="Cari kesalahan"
+          value={search}
+          onChange={event => {
+            setSearch(event.target.value);
+            setPage(1);
+          }}
+          placeholder="Cari baris, SKU, produk, atau error..."
+          className="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm"
+        />
+
+        <select
+          aria-label="Filter kesalahan"
+          value={filter}
+          onChange={event => {
+            setFilter(event.target.value);
+            setPage(1);
+          }}
+          className="rounded-xl border bg-white px-3 py-3 text-sm"
+        >
+          <option value="all">Semua Error</option>
+          <option value="invalid">Data Tidak Valid</option>
+          <option value="duplicate">Duplikat</option>
+        </select>
+
+        <button
+          type="button"
+          onClick={downloadReport}
+          className="shrink-0 rounded-xl bg-emerald-700 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-800"
+        >
+          Download Error Report (CSV)
+        </button>
+      </div>
+
+      <p aria-live="polite" className="px-4 pt-3 text-xs text-emerald-700">
+        {copyStatus}
+      </p>
+
+      <div className="w-full overflow-x-auto">
+        <table className="w-full min-w-[1050px] text-left text-sm">
+          <thead className="bg-slate-100 text-xs text-slate-600">
+            <tr>
+              <th className="p-3">Baris Excel</th>
+              <th className="p-3">Produk / SKU</th>
+              <th className="p-3">Tanggal / Channel</th>
+              <th className="p-3">Kolom / Nilai</th>
+              <th className="p-3">Alasan & Solusi</th>
+              <th className="p-3">Aksi</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {visible.map((issue, index) => (
+              <tr
+                key={`${issue.row}-${issue.field}-${index}`}
+                className="align-top hover:bg-slate-50"
+              >
+                <td className="whitespace-nowrap p-3">
+                  <p className="font-bold text-red-700">
+                    {issue.row}
+                  </p>
+                  <p className="mt-1 font-mono text-xs">
+                    {issue.cell}
+                  </p>
+                  {issue.duplicateOf && (
+                    <p className="mt-1 text-xs text-amber-700">
+                      Referensi: {issue.duplicateOf}
+                    </p>
+                  )}
+                </td>
+
+                <td className="max-w-[230px] break-words p-3">
+                  <p className="font-semibold">
+                    {issue.title || "(Produk kosong)"}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    SKU: {issue.sku || "(Kosong)"}
+                  </p>
+                </td>
+
+                <td className="p-3">
+                  <p>{issue.date || "-"}</p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {issue.channel || "-"}
+                  </p>
+                </td>
+
+                <td className="max-w-[200px] break-words p-3">
+                  <p className="font-semibold capitalize">
+                    {issue.field}
+                  </p>
+                  <p className="mt-1 font-mono text-xs text-red-700">
+                    {issue.value || "(Kosong)"}
+                  </p>
+                </td>
+
+                <td className="max-w-[320px] break-words p-3">
+                  <p className="font-semibold text-red-700">
+                    {issue.reason}
+                  </p>
+                  <p className="mt-2 text-xs leading-5 text-slate-600">
+                    {issue.fix}
+                  </p>
+                </td>
+
+                <td className="p-3">
+                  <button
+                    type="button"
+                    onClick={() => void copyCell(issue.cell)}
+                    className="whitespace-nowrap rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold hover:bg-slate-100"
+                  >
+                    Salin Sel
+                  </button>
+                </td>
+              </tr>
+            ))}
+
+            {!visible.length && (
+              <tr>
+                <td colSpan={6} className="p-8 text-center text-slate-500">
+                  Tidak ada error yang sesuai pencarian.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t p-4 text-xs">
+        <p className="text-slate-500">
+          {filtered.length.toLocaleString("id-ID")} masalah |
+          Halaman {currentPage} dari {pages}
+        </p>
+
+        <div className="flex gap-2">
+          <button
+            type="button"
+            disabled={currentPage <= 1}
+            onClick={() => setPage(currentPage - 1)}
+            className="rounded-lg border px-3 py-2 disabled:opacity-30"
+          >
+            Sebelumnya
+          </button>
+          <button
+            type="button"
+            disabled={currentPage >= pages}
+            onClick={() => setPage(currentPage + 1)}
+            className="rounded-lg border px-3 py-2 disabled:opacity-30"
+          >
+            Berikutnya
+          </button>
+        </div>
+      </div>
+
+      <div className="border-t bg-slate-50 p-4 text-xs leading-6 text-slate-600">
+        Cara memperbaiki: salin posisi sel, buka file asli di Excel,
+        tekan Ctrl + G, paste posisi sel, lalu Enter.
+        Validasi memakai sheet pertama sesuai proses import yang ada.
+        Simpan file yang telah diperbaiki dan upload ulang.
+      </div>
+    </section>
+  );
+}
+
 export default function SalesAnalyticsPage() {
   const supabase = useMemo(
     () => createClient(),
@@ -493,6 +1163,18 @@ export default function SalesAnalyticsPage() {
   );
 
   const [file, setFile] = useState<File | null>(null);
+
+  const [importMode,setImportMode] =
+    useState<"regular"|"historical">("regular");
+
+  const [historicalRows,setHistoricalRows] =
+    useState<SaleRow[]|null>(null);
+  const [historicalSource,setHistoricalSource] =
+    useState<{name:string;hash:string}|null>(null);
+  const [verifiedFooterRow, setVerifiedFooterRow] =
+    useState<number | null>(null);
+  const [validationReport, setValidationReport] =
+    useState<SalesValidationReport | null>(null);
   const [preview, setPreview] = useState<SaleRow[]>([]);
   const [headerValidation, setHeaderValidation] =
     useState<HeaderValidation | null>(null);
@@ -544,6 +1226,10 @@ export default function SalesAnalyticsPage() {
   }, [showAllHistory, historyPage]);
 
   async function handleFile(selected: File) {
+    setHistoricalRows(null);
+    setHistoricalSource(null);
+    setVerifiedFooterRow(null);
+    setValidationReport(null);
     setErrorMessage("");
     setSuccessMessage("");
     setPreview([]);
@@ -572,7 +1258,23 @@ export default function SalesAnalyticsPage() {
         throw new Error(headerValidationError(validation));
       }
 
-      const parsed = parseIseller(rows, validation);
+      const footerIndex = findVerifiedGrandTotal(rows, validation);
+
+      setVerifiedFooterRow(
+        footerIndex === null ? null : footerIndex + 1
+      );
+
+      const parsed = parseIseller(
+        rows,
+        validation,
+        footerIndex
+      );
+
+      if (importMode === "historical") {
+        setHistoricalSource({name:selected.name,hash:await hashFile(selected)});
+        setHistoricalRows(parsed);
+        return;
+      }
 
       const { data: latestBatch, error: latestError } = await supabase
         .from("iseller_import_batches")
@@ -622,6 +1324,10 @@ export default function SalesAnalyticsPage() {
       setSkippedToday(todayRows);
       setNewestImportedDate(latestDate);
     } catch (error) {
+      if (error instanceof SalesValidationError) {
+        setValidationReport(error.report);
+      }
+
       setErrorMessage(
         error instanceof Error
           ? error.message
@@ -734,6 +1440,11 @@ export default function SalesAnalyticsPage() {
   }, [preview]);
 
   async function handleImport() {
+    if (importMode !== "regular") return;
+    if (window.location.hostname !== "wms.hiprima.id") {
+      setErrorMessage("Localhost hanya untuk validasi. Import data operasional melalui wms.hiprima.id.");
+      return;
+    }
     if (
       !file ||
       !summary ||
@@ -896,7 +1607,8 @@ export default function SalesAnalyticsPage() {
           await supabase
             .from("iseller_import_batches")
             .delete()
-            .eq("id", createdBatchId);
+            .eq("id", createdBatchId)
+            .eq("status", "uploading");
 
         if (cleanupError) {
           setErrorMessage(
@@ -970,6 +1682,48 @@ export default function SalesAnalyticsPage() {
                 Gunakan Export Root Table,
                 format Excel 18 kolom (termasuk Pengguna) dan Semua Channel.
               </p>
+
+              <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
+                {([
+                  ["regular","Regular Sales Import","Import penjualan harian seperti biasa."],
+                  ["historical","Historical & Full Year Analytics","Analisis tahunan, audit histori dan preview backfill. Penulisan hanya di production setelah approval."]
+                ] as const).map(([mode,title,description])=>(
+                  <button
+                    key={mode}
+                    type="button"
+                    disabled={parsing || uploading}
+                    aria-pressed={importMode===mode}
+                    onClick={()=>{
+                      if (importMode===mode) return;
+                      setImportMode(mode);
+                      setHistoricalRows(null);
+                      setHistoricalSource(null);
+                      setPreview([]);
+                      setFile(null);
+                      setHeaderValidation(null);
+                      setValidationReport(null);
+                      setVerifiedFooterRow(null);
+                      setErrorMessage("");
+                      setSuccessMessage("");
+                      setSkippedExisting(0);
+                      setSkippedToday(0);
+                      setNewestImportedDate(null);
+                      setProgress(0);
+                    }}
+                    className={
+                      "min-w-0 rounded-2xl border p-4 text-left "+
+                      (importMode===mode
+                        ?"border-violet-500 bg-violet-50"
+                        :"border-slate-200 bg-white")
+                    }
+                  >
+                    <p className="font-bold">{title}</p>
+                    <p className="mt-2 text-xs text-slate-500">
+                      {description}
+                    </p>
+                  </button>
+                ))}
+              </div>
 
               <div id="iseller-header-checklist" className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1103,7 +1857,43 @@ export default function SalesAnalyticsPage() {
                 </div>
               )}
 
-              {summary && (
+              {verifiedFooterRow !== null && (
+                <div
+                  role="status"
+                  className="mt-5 min-w-0 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
+                      VERIFIED
+                    </span>
+                    <h3 className="text-sm font-bold">
+                      Grand Total iSeller Terdeteksi
+                    </h3>
+                  </div>
+
+                  <p className="mt-2 text-sm leading-6">
+                    Baris Excel {verifiedFooterRow.toLocaleString("id-ID")}
+                    {" "}merupakan rekap total laporan dan
+                    dilewati otomatis setelah seluruh delapan
+                    nilai rekap cocok dengan data transaksi.
+                  </p>
+
+                  <p className="mt-1 text-xs text-emerald-700">
+                    Tidak perlu menghapus baris total dari Excel.
+                    Tidak ada transaksi penjualan yang dihapus.
+                  </p>
+                </div>
+              )}
+
+              {validationReport && (
+                <SalesErrorPanel report={validationReport} />
+              )}
+
+              {importMode==="historical" && historicalRows && historicalSource && (
+                <HistoricalSalesAudit rows={historicalRows} source={historicalSource}/>
+              )}
+
+              {importMode==="regular" && summary && (
                 <div className="mt-6">
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                     {[
