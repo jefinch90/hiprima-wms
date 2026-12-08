@@ -342,6 +342,12 @@ export default function SalesDashboardPage() {
 
                 <div className="flex flex-wrap gap-2">
                   <Link
+  href="/sales-analytics/intelligence/"
+  className="rounded-xl bg-violet-600 px-4 py-3 text-sm font-semibold text-white hover:bg-violet-700"
+>
+  Deep Sales Analytics V5
+</Link>
+<Link
                     href="/sales-analytics/sku-mapping"
                     className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-medium hover:bg-slate-50"
                   >
