@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Circle, CircleCheck, CircleX, FileSpreadsheet, Upload } from "lucide-react";
 import HistoricalSalesAudit from "./HistoricalSalesAudit";
 
 // HP_SALES_INTELLIGENCE_V3
@@ -9,6 +10,7 @@ import HistoricalSalesAudit from "./HistoricalSalesAudit";
 import { useEffect, useMemo, useState } from "react";
 
 import { readSheet } from "read-excel-file/browser";
+import { readSafeXlsx } from "@/utils/xlsxSafety";
 
 import Sidebar from "@/components/Sidebar";
 import { createClient } from "@/utils/supabase/client";
@@ -1221,7 +1223,7 @@ export default function SalesAnalyticsPage() {
   }
 
   useEffect(() => {
-    void loadBatches();
+    void Promise.resolve().then(loadBatches);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showAllHistory, historyPage]);
 
@@ -1249,7 +1251,7 @@ export default function SalesAnalyticsPage() {
       }
 
       const rows = (await readSheet(
-        selected
+        await readSafeXlsx(selected)
       )) as unknown as unknown[][];
 
       const validation = validateIsellerHeaders(rows);
@@ -1636,15 +1638,15 @@ export default function SalesAnalyticsPage() {
       <div className="flex min-h-screen w-full max-w-full">
         <Sidebar />
 
-        <main data-hp-v6="sales" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
+        <main data-wms-module="sales" data-hp-v6="sales" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
           <div className="mx-auto w-full min-w-0 max-w-[1400px]">
-            <div className="mb-8">
+            <div data-wms-sales-import-hero="" className="mb-8">
               <p className="text-sm text-slate-500">
                 PT Prima Berkah Mulia
               </p>
 
-              <h1 data-hp-v6-title="" className="mt-2 text-3xl font-bold">
-                Sales Analytics
+              <h1 data-wms-page-title="" data-hp-v6-title="" className="mt-2 text-3xl font-bold">
+                Analitik Penjualan
               </h1>
 
               <p className="mt-2 text-sm text-slate-500">
@@ -1656,7 +1658,7 @@ export default function SalesAnalyticsPage() {
                   href="/sales-analytics/dashboard"
                   className="inline-flex items-center rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-800"
                 >
-                  Buka Dashboard Sales Analytics →
+                  Buka Dashboard Analitik →
                 </Link>
               </div>
             </div>
@@ -1675,7 +1677,7 @@ export default function SalesAnalyticsPage() {
 
             <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
               <h2 data-hp-v6-section="" className="text-lg font-semibold">
-                Import Excel iSeller
+                Impor Excel iSeller
               </h2>
 
               <p className="mt-2 text-sm text-slate-500">
@@ -1685,8 +1687,8 @@ export default function SalesAnalyticsPage() {
 
               <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
                 {([
-                  ["regular","Regular Sales Import","Import penjualan harian seperti biasa."],
-                  ["historical","Historical & Full Year Analytics","Analisis tahunan, audit histori dan preview backfill. Penulisan hanya di production setelah approval."]
+                  ["regular","Impor Penjualan Harian","Impor penjualan harian seperti biasa."],
+                  ["historical","Analisis Tahunan & Histori","Audit histori dan pratinjau backfill. Penulisan hanya setelah persetujuan."]
                 ] as const).map(([mode,title,description])=>(
                   <button
                     key={mode}
@@ -1713,7 +1715,7 @@ export default function SalesAnalyticsPage() {
                     className={
                       "min-w-0 rounded-2xl border p-4 text-left "+
                       (importMode===mode
-                        ?"border-violet-500 bg-violet-50"
+                        ?"border-wms-teal bg-wms-mint/30"
                         :"border-slate-200 bg-white")
                     }
                   >
@@ -1756,11 +1758,13 @@ export default function SalesAnalyticsPage() {
                         className={`flex min-w-0 items-center gap-2 rounded-lg border px-3 py-2 text-sm ${style}`}
                       >
                         <span className="shrink-0">
-                          {!headerValidation
-                            ? "\u2610"
-                            : found && !duplicate
-                              ? "\u2713"
-                              : "\u2717"}
+                          {!headerValidation ? (
+                            <><Circle size={16} aria-hidden="true" className="text-slate-400" /><span className="sr-only">Belum diperiksa</span></>
+                          ) : found && !duplicate ? (
+                            <><CircleCheck size={16} aria-hidden="true" className="text-emerald-700" /><span className="sr-only">Valid</span></>
+                          ) : (
+                            <><CircleX size={16} aria-hidden="true" className="text-red-700" /><span className="sr-only">Tidak valid</span></>
+                          )}
                         </span>
                         <span className="capitalize">
                           {index + 1}. {header}
@@ -1778,8 +1782,16 @@ export default function SalesAnalyticsPage() {
                 </p>
               </div>
 
-              <div className="mt-5 flex min-w-0 flex-wrap items-center gap-3">
+              <div data-wms-sales-upload="" className="mt-5 min-w-0 rounded-2xl border border-dashed border-wms-teal/50 bg-wms-mint/15 p-5">
+                <label htmlFor="iseller-sales-file" className={`flex min-w-0 flex-col items-center gap-2 text-center ${uploading || parsing ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}>
+                  <span className="rounded-xl bg-wms-mint/70 p-3 text-wms-teal"><FileSpreadsheet size={28} aria-hidden="true" /></span>
+                  <span className="font-semibold">Pilih file Excel iSeller</span>
+                  <span className="max-w-full break-all text-xs text-slate-500">{file ? file.name : "Format .xlsx · validasi otomatis"}</span>
+                  <span className="inline-flex items-center gap-2 rounded-xl bg-wms-teal px-4 py-3 text-sm font-semibold text-white"><Upload size={16} aria-hidden="true" />{parsing ? "Memvalidasi…" : uploading ? "Mengimpor…" : "Pilih File Excel"}</span>
+                </label>
                 <input
+                  id="iseller-sales-file"
+                  aria-label="Pilih file Excel iSeller"
                   type="file"
                   accept=".xlsx"
                   disabled={uploading || parsing}
@@ -1793,7 +1805,7 @@ export default function SalesAnalyticsPage() {
 
                     event.target.value = "";
                   }}
-                  className="block w-full min-w-0 rounded-xl border border-slate-300 p-3 text-sm"
+                  className="sr-only"
                 />
               </div>
 

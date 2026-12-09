@@ -5,10 +5,12 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
+import SmartLocationSettings from "./SmartLocationSettings";
 import { createClient } from "@/utils/supabase/client";
 
 type LocationRow = {
@@ -21,6 +23,8 @@ type LocationRow = {
   sku_count: number | string;
   total_qty: number | string;
   total_count: number | string;
+  warehouse_id?: string;
+  warehouse_name?: string;
 };
 
 type LocationInventoryRow = {
@@ -39,6 +43,11 @@ export default function LocationsPage() {
   const supabase = useMemo(() => createClient(), []);
 
   const pageSize = 50;
+  const [warehouseFilter,setWarehouseFilter]=useState("");
+  const [areaFilter,setAreaFilter]=useState("");
+  const [warehouseOptions,setWarehouseOptions]=useState<{warehouse_id:string;warehouse_name:string}[]>([]);
+  const [scopeNotice,setScopeNotice]=useState("");
+  const requestSeq=useRef(0);
 
   const [locations, setLocations] = useState<LocationRow[]>([]);
   const [inventory, setInventory] = useState<LocationInventoryRow[]>([]);
@@ -57,46 +66,46 @@ export default function LocationsPage() {
   const [errorMessage, setErrorMessage] = useState("");
 
   const loadLocations = useCallback(async () => {
-    setLoading(true);
-    setErrorMessage("");
-
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      router.replace("/login");
-      return;
-    }
-
-    const offset = (currentPage - 1) * pageSize;
-
-    const { data, error } = await supabase.rpc(
-      "get_locations_summary",
-      {
-        p_search: search || null,
-        p_limit: pageSize,
-        p_offset: offset,
+    const seq=++requestSeq.current;
+    try {
+      const {data:{user}}=await supabase.auth.getUser();
+      if(seq!==requestSeq.current)return;
+      if(!user){router.replace("/login");return;}
+      setLoading(true);setErrorMessage("");setScopeNotice("");
+      const wh=await supabase.rpc("wms_list_warehouses");
+      if(seq!==requestSeq.current)return;
+      const options=wh.error?[]:(wh.data??[]) as {warehouse_id:string;warehouse_name:string}[];
+      setWarehouseOptions(options);
+      const names=new Map(options.map(x=>[x.warehouse_id,x.warehouse_name]));
+      const all:LocationRow[]=[];const seen=new Set<string>();const chunk=200;
+      for(let offset=0;offset<20000;offset+=chunk){
+        const x=await supabase.rpc("get_locations_summary",{p_search:search||null,p_limit:chunk,p_offset:offset});
+        if(seq!==requestSeq.current)return;if(x.error)throw Error(x.error.message);
+        const rows=(x.data??[]) as LocationRow[];
+        for(const r of rows){if(seen.has(r.location_id))throw Error("Daftar berubah saat dibaca; ulangi pencarian.");seen.add(r.location_id);all.push(r);}
+        if(rows.length<chunk||all.length>=Number(rows[0]?.total_count??0))break;
+        if(offset+chunk>=20000)throw Error("Daftar terlalu besar; persempit pencarian.");
       }
-    );
-
-    if (error) {
-      setLocations([]);
-      setTotalCount(0);
-      setErrorMessage(error.message);
-      setLoading(false);
-      return;
-    }
-
-    const rows = (data ?? []) as LocationRow[];
-
-    setLocations(rows);
-    setTotalCount(Number(rows[0]?.total_count ?? 0));
-    setLoading(false);
-  }, [currentPage, router, search, supabase]);
+      // Resolve real warehouse IDs using existing RLS. Never infer from rack names.
+      let unavailable=false;
+      const metadata=new Map<string,string>();
+      for(let offset=0;offset<all.length;offset+=100){
+        const x=await supabase.from("locations").select("id,stock_areas(warehouse_id)").in("id",all.slice(offset,offset+100).map(r=>r.location_id));
+        if(seq!==requestSeq.current)return;
+        if(x.error){unavailable=true;break;}
+        for(const row of (x.data??[]) as unknown as {id:string;stock_areas:{warehouse_id:string}|{warehouse_id:string}[]|null}[]){const a=Array.isArray(row.stock_areas)?row.stock_areas[0]:row.stock_areas;if(a?.warehouse_id)metadata.set(row.id,a.warehouse_id);}
+      }
+      const resolved=all.map(r=>{const id=metadata.get(r.location_id);return {...r,warehouse_id:id,warehouse_name:id?names.get(id):undefined};});
+      if(unavailable||wh.error||resolved.some(r=>!r.warehouse_name))setScopeNotice("Sebagian identitas gudang belum dapat dibaca melalui akses akun ini. Lokasi tanpa identitas tidak dimasukkan dalam filter gudang.");
+      if(warehouseFilter&&(unavailable||wh.error))throw Error("Filter gudang belum dapat diverifikasi; reset filter atau hubungi Admin.");
+      const filtered=resolved.filter(r=>(!warehouseFilter||r.warehouse_id===warehouseFilter)&&(!areaFilter||r.area_code.toUpperCase()===areaFilter));
+      const offset=(currentPage-1)*pageSize;setLocations(filtered.slice(offset,offset+pageSize));setTotalCount(filtered.length);
+    }catch(e){if(seq===requestSeq.current){setLocations([]);setTotalCount(0);setErrorMessage(e instanceof Error?e.message:String(e));}}
+    finally{if(seq===requestSeq.current)setLoading(false);}
+  }, [currentPage, router, search, supabase, warehouseFilter, areaFilter]);
 
   useEffect(() => {
-    loadLocations();
+    void Promise.resolve().then(loadLocations);
   }, [loadLocations]);
 
   const totalPages = Math.max(
@@ -120,6 +129,7 @@ export default function LocationsPage() {
   function handleReset() {
     setSearchInput("");
     setSearch("");
+    setWarehouseFilter("");setAreaFilter("");
     setCurrentPage(1);
     setSelectedLocation(null);
     setInventory([]);
@@ -164,7 +174,7 @@ export default function LocationsPage() {
 
         <Sidebar />
 
-        <main data-hp-v6="locations" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
+        <main data-wms-module="locations" data-hp-v6="locations" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
           <div className="mx-auto w-full min-w-0 max-w-[1500px]">
 
             <header data-hp-v4-heading="" className="mb-8">
@@ -172,14 +182,22 @@ export default function LocationsPage() {
                 PT Prima Berkah Mulia
               </p>
 
-              <h1 data-hp-v6-title="" data-hp-v4-title="" className="mt-1 text-3xl font-bold">
-                Locations
+              <h1 data-wms-page-title="" data-hp-v6-title="" data-hp-v4-title="" className="mt-1 text-3xl font-bold">
+                Lokasi
               </h1>
 
               <p className="mt-2 text-sm text-slate-500">
                 Monitoring rack dan lokasi stok gudang
               </p>
             </header>
+            <SmartLocationSettings />
+            <section className="my-4 rounded-2xl border bg-white p-4">
+              <h2 className="mb-2 text-sm font-semibold">Filter lokasi fisik</h2>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="min-w-0 text-xs font-medium">Gudang<select className="mt-1 w-full rounded-xl border p-2.5 text-sm" value={warehouseFilter} onChange={e=>{setWarehouseFilter(e.target.value);setCurrentPage(1);setSelectedLocation(null);setInventory([]);}}><option value="">Semua gudang</option>{warehouseOptions.map(w=><option key={w.warehouse_id} value={w.warehouse_id}>{w.warehouse_name}</option>)}</select></label>
+                <label className="min-w-0 text-xs font-medium">Area QC<select className="mt-1 w-full rounded-xl border p-2.5 text-sm" value={areaFilter} onChange={e=>{setAreaFilter(e.target.value);setCurrentPage(1);setSelectedLocation(null);setInventory([]);}}><option value="">Semua area</option>{["NORMAL","DEFECT","REJECT"].map(a=><option key={a}>{a}</option>)}</select></label>
+              </div>{scopeNotice&&<p role="status" className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">{scopeNotice}</p>}
+            </section>
 
             {errorMessage && (
               <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">
@@ -193,7 +211,7 @@ export default function LocationsPage() {
                 <div className="flex flex-col gap-4 border-b border-slate-200 p-6 sm:flex-row sm:items-start sm:justify-between">
                   <div>
                     <div className="text-sm text-slate-500">
-                      Location Detail
+                      Detail Lokasi
                     </div>
 
                     <h2 className="mt-1 text-2xl font-bold">
@@ -328,7 +346,7 @@ export default function LocationsPage() {
                   onChange={(event) =>
                     setSearchInput(event.target.value)
                   }
-                  placeholder="Cari kode rack atau nama lokasi..."
+                  placeholder="Cari rak / lokasi..."
                   className="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-slate-500"
                 />
 
@@ -402,6 +420,7 @@ export default function LocationsPage() {
                             <div className="text-xs text-slate-400">
                               {location.location_name}
                             </div>
+                            <div className="mt-1 text-xs font-medium text-violet-700">{location.warehouse_name??"Gudang belum terverifikasi"}</div>
                           </td>
 
                           <td className="px-5 py-4">
