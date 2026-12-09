@@ -5,6 +5,7 @@ import {
   useRef, useState
 } from "react";
 import Link from "next/link";
+import QtyRefreshV473 from "./QtyRefreshV473";
 import { useRouter } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import IntegratedOpeningImport, {
@@ -143,6 +144,7 @@ const tabs = [
   ["transfer", "Transfer"],
   ["staff", "Staff Access"],
   ["import", "Opening Import"],
+  ["qty-refresh", "Pembaruan Stok Akhir"],
   ["opname", "Stock Opname Lama"],
   ["live", "Go Live"],
 ] as const;
@@ -903,6 +905,7 @@ export default function WarehouseControlPage() {
                     refresh={refresh}
                   />
                 )}
+                {tab === "qty-refresh" && admin && <QtyRefreshV473 owner={owner} phase={state.phase} rpc={rpc} refresh={refresh}/> }
                 {tab === "opname" && admin && (
                   <section className={panel}>
                     <h2 className="font-bold">Review Stock Opname Lama</h2>

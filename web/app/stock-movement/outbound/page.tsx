@@ -22,7 +22,7 @@ type SearchSkuRow = {
   total_qty: number;
 };
 
-type VariantRow = SearchSkuRow;
+type VariantRow = SearchSkuRow & { is_non_sale: boolean };
 
 type SourceLocationRow = {
   location_id: string;
@@ -214,7 +214,12 @@ export default function OutboundStockPage() {
       return;
     }
 
-    setSelectedVariant(variant);
+    const classification = await supabase.from("product_variants").select("is_non_sale").eq("id",variantId).single();
+    if (classification.error || typeof classification.data?.is_non_sale !== "boolean") {
+      setErrorMessage("Klasifikasi SKU tidak dapat diverifikasi."); setLoadingVariant(false); return;
+    }
+    setSelectedVariant({...variant,is_non_sale:classification.data.is_non_sale});
+    if (classification.data.is_non_sale) { setTransactionType("sample"); setSalesChannel(""); }
     setLoadingVariant(false);
   }
 
@@ -294,6 +299,9 @@ export default function OutboundStockPage() {
       return;
     }
 
+    if (selectedVariant.is_non_sale && transactionType === "sale") {
+      setErrorMessage("Sample Non-Sale tidak dapat dijual."); return;
+    }
     if (!transactionType) {
       setErrorMessage("Transaction Type wajib dipilih.");
       return;
@@ -357,6 +365,9 @@ export default function OutboundStockPage() {
       return;
     }
 
+    if (selectedVariant.is_non_sale && transactionType === "sale") {
+      setConfirmOpen(false); setModalError("Sample Non-Sale tidak dapat dijual."); return;
+    }
     const outboundQty = Number(quantity);
 
     setConfirmOpen(false);
@@ -715,6 +726,7 @@ export default function OutboundStockPage() {
 
                       <div className="mt-2 break-all text-xl font-bold">
                         {selectedVariant.sku}
+                        {selectedVariant.is_non_sale && <span className="ml-2 text-xs text-slate-600">Sample Non-Sale</span>}
                       </div>
 
                       <div className="mt-1 text-sm text-slate-500">
@@ -761,7 +773,7 @@ export default function OutboundStockPage() {
       className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3"
     >
       <option value="">Pilih Transaction Type</option>
-      <option value="sale">Sale</option>
+      <option value="sale" disabled={selectedVariant?.is_non_sale}>Sale</option>
       <option value="sample">Sample</option>
       <option value="giveaway">Giveaway</option>
       <option value="internal_use">Internal Use</option>

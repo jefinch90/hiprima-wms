@@ -37,6 +37,7 @@ type InventoryRow = {
 
 
 type PriceRow = {
+  is_non_sale: boolean;
   id: string;
   hpp: number | string | null;
   selling_price: number | string | null;
@@ -61,6 +62,7 @@ type ValuationSummary = {
 
 
 type InventoryDisplayRow = InventoryRow & {
+  is_non_sale: boolean;
   hpp: number;
   selling_price: number;
 
@@ -437,7 +439,7 @@ export default function InventoryPage() {
                 "product_variants"
               )
               .select(
-                "id, hpp, selling_price"
+                "id, hpp, selling_price, is_non_sale"
               )
               .in(
                 "id",
@@ -504,6 +506,9 @@ export default function InventoryPage() {
         // MERGE INVENTORY + PRICE
         // ------------------------------------------------------
 
+        if (priceMap.size !== new Set(variantIds).size || priceRows.some(p=>typeof p.is_non_sale !== "boolean")) {
+          setInventory([]); setSummary(null); setErrorMessage("Klasifikasi SKU belum lengkap."); setLoading(false); return;
+        }
         const merged =
           inventoryRows.map(
             (
@@ -583,14 +588,10 @@ export default function InventoryPage() {
                 hpp;
 
 
-              const potentialSales =
-                normalQty *
-                sellingPrice;
+              const potentialSales = price?.is_non_sale ? 0 : normalQty * sellingPrice;
 
 
-              const potentialGrossProfit =
-                normalQty *
-                grossProfit;
+              const potentialGrossProfit = price?.is_non_sale ? 0 : normalQty * grossProfit;
 
 
               const margin =
@@ -607,6 +608,7 @@ export default function InventoryPage() {
               return {
 
                 ...row,
+                is_non_sale: price?.is_non_sale === true,
 
                 hpp,
 
@@ -1176,7 +1178,7 @@ export default function InventoryPage() {
                 </p>
 
                 <p className="mt-2 text-xs text-slate-400">
-                  Siap jual
+                  Termasuk Sample Non-Sale
                 </p>
 
               </div>
@@ -1552,7 +1554,7 @@ export default function InventoryPage() {
                       </th>
 
                       <th className="px-5 py-4 text-right">
-                        Normal
+                        Normal (incl. Sample)
                       </th>
 
                       <th className="px-5 py-4 text-right">
@@ -1626,6 +1628,7 @@ export default function InventoryPage() {
                                 row.sku
                               }
                             </div>
+                            {row.is_non_sale && <span className="mt-1 inline-block rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">Sample Non-Sale</span>}
 
                             <div className="mt-1 text-xs text-slate-400">
                               {

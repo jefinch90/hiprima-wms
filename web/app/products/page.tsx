@@ -123,6 +123,7 @@ type ProfitabilityRow = {
 
 
 type VariantMaster = {
+  is_non_sale: boolean;
 
   id: string;
 
@@ -197,6 +198,7 @@ type ProductMaster = {
 
 
 type DetailVariant = VariantStockRow & {
+  is_non_sale: boolean;
 
   hpp: number;
 
@@ -905,7 +907,7 @@ export default function ProductsPage() {
 
         .select(
 
-          "id, sku, color, size, barcode, hpp, selling_price, cost_price, is_active, lifecycle_status, development_date, launch_date, planned_discontinue_date, discontinue_date, discontinue_reason, first_stock_in_date, first_sale_date, last_stock_in_date, last_sale_date"
+          "id, sku, color, size, barcode, hpp, selling_price, cost_price, is_active, is_non_sale, lifecycle_status, development_date, launch_date, planned_discontinue_date, discontinue_date, discontinue_reason, first_stock_in_date, first_sale_date, last_stock_in_date, last_sale_date"
 
         )
 
@@ -971,6 +973,7 @@ export default function ProductsPage() {
 
 
 
+    if (stockRows.some(row=>typeof metaMap.get(row.variant_id)?.is_non_sale !== "boolean")) { setVariants([]); setErrorMessage("Klasifikasi SKU belum lengkap."); setLoading(false); return; }
     const merged = stockRows.map((stockRow) => {
 
       const profit = profitabilityMap.get(stockRow.variant_id);
@@ -980,6 +983,7 @@ export default function ProductsPage() {
       return {
 
         ...stockRow,
+        is_non_sale: meta?.is_non_sale === true,
 
         hpp: Number(profit?.hpp ?? meta?.hpp ?? 0),
 
@@ -997,9 +1001,9 @@ export default function ProductsPage() {
 
         total_inventory_value_hpp: Number(profit?.total_inventory_value_hpp ?? 0),
 
-        potential_sales_value: Number(profit?.potential_sales_value ?? 0),
+        potential_sales_value: meta?.is_non_sale ? 0 : Number(profit?.potential_sales_value ?? 0),
 
-        potential_gross_profit: Number(profit?.potential_gross_profit ?? 0),
+        potential_gross_profit: meta?.is_non_sale ? 0 : Number(profit?.potential_gross_profit ?? 0),
 
         lifecycle_status: meta?.lifecycle_status ?? null,
 
@@ -2237,7 +2241,7 @@ export default function ProductsPage() {
 
                         <tr key={variant.variant_id} className="align-top hover:bg-slate-50">
 
-                          <td className="px-4 py-3 font-semibold">{variant.sku}</td>
+                          <td className="px-4 py-3 font-semibold">{variant.sku}{variant.is_non_sale && <span className="mt-1 block text-xs font-semibold text-slate-600">Sample Non-Sale</span>}</td>
 
                           <td className="px-4 py-3"><div>{variant.color ?? "-"}</div><div className="text-xs text-slate-400">Size: {variant.size ?? "-"}</div><div className="mt-1 text-xs text-slate-400">Barcode: {variant.barcode ?? "-"}</div></td>
 

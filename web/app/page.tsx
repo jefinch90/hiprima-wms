@@ -57,6 +57,7 @@ type Stock = {
 };
 
 type Price = {
+  is_non_sale: boolean;
   id: string;
   hpp: number | null;
   selling_price: number | null;
@@ -387,17 +388,19 @@ async function getPrices(
 
     const rows = array<Price>(
       await db.from("product_variants")
-        .select("id,hpp,selling_price")
+        .select("id,hpp,selling_price,is_non_sale")
         .in("id", chunk)
     );
 
     for (const row of rows) {
+      if (typeof row.is_non_sale !== "boolean") throw new Error("Klasifikasi SKU belum lengkap");
       if (result.has(row.id)) {
         throw new Error("Data harga duplikat");
       }
 
       result.set(row.id, {
         id: row.id,
+        is_non_sale: row.is_non_sale,
         hpp: maybe(row.hpp),
         selling_price: maybe(row.selling_price)
       });
@@ -768,6 +771,7 @@ function priceQuality(stocks: Stock[], core: Core) {
     if (row.total_qty <= 0) continue;
 
     const p = core.prices.value.get(row.variant_id);
+    if (p?.is_non_sale && p.hpp === 0 && p.selling_price === 0) continue;
 
     if (!p || p.hpp === null || p.hpp <= 0) {
       missingHpp++;
@@ -870,7 +874,7 @@ function QCChart({
 
   const segments = [
     {
-      name: "Normal",
+      name: "Normal (termasuk Sample)",
       color: "#0d9488",
       value: mode === "qty"
         ? v.normal_qty : v.normal_inventory_value_hpp
@@ -2083,6 +2087,7 @@ function ExecutiveDashboard() {
   const stockRows = scope === "ALL"
     ? data?.stocks : selected?.stocks;
 
+  const sampleNormal = data?.prices.value && stockRows ? stockRows.reduce((sum,r)=>sum+(data.prices.value?.get(r.variant_id)?.is_non_sale ? r.normal_qty : 0),0) : null;
   const quality = data && stockRows
     ? priceQuality(stockRows, data) : null;
 
@@ -2097,10 +2102,11 @@ function ExecutiveDashboard() {
       .map(s => {
         const p = prices.get(s.variant_id);
 
-        const missingHpp =
-          !p || p.hpp === null || p.hpp <= 0;
+        const validSample = p?.is_non_sale === true && p.hpp === 0 && p.selling_price === 0;
+        const missingHpp = !validSample &&
+          (!p || p.hpp === null || p.hpp <= 0);
 
-        const missingPrice =
+        const missingPrice = !validSample &&
           s.normal_qty > 0 &&
           (!p || p.selling_price === null ||
             p.selling_price <= 0);
@@ -2491,7 +2497,7 @@ function ExecutiveDashboard() {
                   <KPI tone="sales"
                     label="Potential Revenue"
                     value={money(v.potential_sales_value)}
-                    hint="Hanya stok normal"/>
+                    hint="Stok siap jual (Sample Rp0 tidak menyumbang revenue)"/>
                   <KPI tone="profit"
                     label="Potential Gross Profit"
                     value={money(v.potential_gross_profit)}
@@ -2514,6 +2520,7 @@ function ExecutiveDashboard() {
                   </p>
                 )}
 
+                {sampleNormal !== null && <section className="grid grid-cols-1 gap-3 sm:grid-cols-2"><Metric label="Normal siap jual (non-Sample)" value={fmt(v.normal_qty-sampleNormal)+" pcs"}/><Metric label="Sample Non-Sale (Normal)" value={fmt(sampleNormal)+" pcs"}/></section>}
                 <Panel id="v8-warehouse" title="Multi-Warehouse Performance"
                   subtitle="Saldo tercatat per gudang. Klik Quantity atau Nilai HPP untuk mengganti analisis QC.">
                   <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
@@ -3233,7 +3240,7 @@ function ExecutiveDashboard() {
                                 <p className="text-xs text-slate-500">
                                   Setiap SKU dihitung satu kali.
                                   HPP diperiksa untuk seluruh stok;
-                                  harga jual diperiksa untuk stok normal.
+                                  harga jual diperiksa untuk stok normal. Sample resmi dengan HPP dan harga Rp0 bukan kesalahan harga.
                                 </p>
                               </div>
                             </>
