@@ -8,8 +8,10 @@ import {
 } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ArrowLeftRight } from "lucide-react";
 import Sidebar from "@/components/Sidebar";
 import { createClient } from "@/utils/supabase/client";
+import { WmsPageHeader } from "@/components/wms/DesignSystem";
 
 type SearchSkuRow = {
   variant_id: string;
@@ -109,11 +111,11 @@ export default function OutboundStockPage() {
   ) => Number(value ?? 0).toLocaleString("id-ID");
 
   const transactionTypeLabels: Record<string, string> = {
-    sale: "Sale",
-    sample: "Sample",
-    giveaway: "Giveaway",
-    internal_use: "Internal Use",
-    other: "Other",
+    sale: "Penjualan",
+    sample: "Sampel",
+    giveaway: "Hadiah",
+    internal_use: "Pemakaian Internal",
+    other: "Lainnya",
   };
 
   function resetOutbound() {
@@ -132,6 +134,7 @@ export default function OutboundStockPage() {
     setConfirmOpen(false);
     setSuccessOpen(false);
     setSuccessResult(null);
+    setLoadingSources(false);
   }
 
   async function handleSearch(
@@ -178,6 +181,7 @@ export default function OutboundStockPage() {
   ) {
     setSelectedVariant(null);
     setLoadingVariant(true);
+    setLoadingSources(false);
     setErrorMessage("");
     setSuccessResult(null);
 
@@ -220,6 +224,12 @@ export default function OutboundStockPage() {
     }
     setSelectedVariant({...variant,is_non_sale:classification.data.is_non_sale});
     if (classification.data.is_non_sale) { setTransactionType("sample"); setSalesChannel(""); }
+    if (
+      transactionType &&
+      (transactionType !== "sale" || salesChannel)
+    ) {
+      setLoadingSources(true);
+    }
     setLoadingVariant(false);
   }
 
@@ -229,22 +239,16 @@ export default function OutboundStockPage() {
     setQuantity("");
     setErrorMessage("");
     setConfirmOpen(false);
+    setLoadingSources(false);
   }
 
   useEffect(() => {
     let active = true;
 
-    setSourceLocations([]);
-    setSelectedSource(null);
-    setQuantity("");
-
     if (!selectedVariant || !transactionType ||
         (transactionType === "sale" && !salesChannel)) {
-      setLoadingSources(false);
       return;
     }
-
-    setLoadingSources(true);
 
     void (async () => {
       try {
@@ -266,7 +270,7 @@ export default function OutboundStockPage() {
         }
 
         setSourceLocations(
-          (data ?? []) as SourceLocationRow[]
+          [...((data ?? []) as SourceLocationRow[])].sort((a,b)=>a.warehouse_id.localeCompare(b.warehouse_id)||Number(b.qty_on_hand)-Number(a.qty_on_hand)||a.location_code.localeCompare(b.location_code,undefined,{numeric:true}))
         );
       } catch {
         if (active) {
@@ -300,10 +304,10 @@ export default function OutboundStockPage() {
     }
 
     if (selectedVariant.is_non_sale && transactionType === "sale") {
-      setErrorMessage("Sample Non-Sale tidak dapat dijual."); return;
+      setErrorMessage("SKU Sampel Non-Sale tidak dapat dijual."); return;
     }
     if (!transactionType) {
-      setErrorMessage("Transaction Type wajib dipilih.");
+      setErrorMessage("Jenis transaksi wajib dipilih.");
       return;
     }
 
@@ -312,7 +316,7 @@ export default function OutboundStockPage() {
       !salesChannel.trim()
     ) {
       setErrorMessage(
-        "Sales Channel wajib dipilih untuk transaksi Sale."
+        "Kanal penjualan wajib dipilih untuk transaksi penjualan."
       );
       return;
     }
@@ -324,7 +328,7 @@ export default function OutboundStockPage() {
       outboundQty <= 0
     ) {
       setErrorMessage(
-        "Quantity harus berupa angka lebih dari 0."
+        "Jumlah harus berupa bilangan bulat lebih dari 0."
       );
       return;
     }
@@ -334,13 +338,13 @@ export default function OutboundStockPage() {
       Number(selectedSource.qty_on_hand)
     ) {
       setErrorMessage(
-        "Quantity melebihi stok tersedia."
+        "Jumlah melebihi stok yang tersedia."
       );
       return;
     }
 
     if (!referenceNo.trim()) {
-      setErrorMessage("Reference wajib diisi.");
+      setErrorMessage("Referensi wajib diisi.");
       return;
     }
 
@@ -366,7 +370,7 @@ export default function OutboundStockPage() {
     }
 
     if (selectedVariant.is_non_sale && transactionType === "sale") {
-      setConfirmOpen(false); setModalError("Sample Non-Sale tidak dapat dijual."); return;
+      setConfirmOpen(false); setModalError("SKU Sampel Non-Sale tidak dapat dijual."); return;
     }
     const outboundQty = Number(quantity);
 
@@ -414,7 +418,7 @@ export default function OutboundStockPage() {
 
     if (!result) {
       setModalError(
-        "Outbound berhasil diproses tetapi hasil transaksi tidak ditemukan."
+        "Barang keluar diproses, tetapi hasil transaksi tidak ditemukan."
       );
       setProcessing(false);
       return;
@@ -430,37 +434,27 @@ export default function OutboundStockPage() {
   }
 
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-slate-50 text-slate-900">
+    <div className="min-h-screen w-full max-w-full bg-wms-cloud text-wms-ocean">
       <div className="flex min-h-screen w-full max-w-full">
         <Sidebar />
 
-        <main data-hp-v6="stock-movement" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
+        <main data-wms-module="movement" data-hp-v6="stock-movement" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 p-4 md:p-6 xl:p-8">
           <div className="mx-auto w-full min-w-0 max-w-[1400px]">
-            <header className="mb-8">
-              <p className="text-sm text-slate-500">
-                PT Prima Berkah Mulia
-              </p>
-
-              <div className="mt-1 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                <div data-hp-v4-heading="">
-                  <h1 data-hp-v6-title="" data-hp-v4-title="" className="text-3xl font-bold">
-                    Outbound Stock
-                  </h1>
-
-                  <p className="mt-2 text-sm text-slate-500">
-                    Keluarkan stok dari rack NORMAL dan
-                    catat pergerakan barang
-                  </p>
-                </div>
-
-                <Link data-hp-v4-link="transfer"
+            <WmsPageHeader
+              eyebrow="Pergerakan stok"
+              title="Barang Keluar"
+              description="Catat pengeluaran stok dari rak NORMAL."
+              actions={
+                <Link
+                  data-hp-v4-link="transfer"
                   href="/stock-movement"
-                  className="shrink-0 rounded-xl border border-slate-300 bg-white px-5 py-3 text-center text-sm font-medium"
+                  className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-wms-ocean transition-colors hover:bg-wms-cloud"
                 >
-                  Back to Movement
+                  <ArrowLeftRight aria-hidden="true" size={16} />
+                  Kembali ke Pergerakan Stok
                 </Link>
-              </div>
-            </header>
+              }
+            />
 
             {successResult &&
               !successOpen &&
@@ -468,12 +462,11 @@ export default function OutboundStockPage() {
               selectedSource && (
                 <section className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-6">
                   <div className="text-lg font-semibold text-emerald-900">
-                    Outbound stock berhasil
+                    Barang keluar berhasil
                   </div>
 
                   <p className="mt-1 text-sm text-emerald-800">
-                    Inventory dan movement history sudah
-                    diperbarui.
+                    Persediaan dan riwayat pergerakan telah diperbarui.
                   </p>
 
                   <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -489,7 +482,7 @@ export default function OutboundStockPage() {
 
                     <div className="rounded-xl bg-white p-4">
                       <div className="text-xs text-slate-500">
-                        Movement No
+                        Nomor Pergerakan
                       </div>
 
                       <div className="mt-1 font-semibold">
@@ -499,7 +492,7 @@ export default function OutboundStockPage() {
 
                     <div className="rounded-xl bg-white p-4">
                       <div className="text-xs text-slate-500">
-                        Transaction Type
+                        Jenis Transaksi
                       </div>
 
                       <div className="mt-1 font-semibold">
@@ -509,7 +502,7 @@ export default function OutboundStockPage() {
 
                     <div className="rounded-xl bg-white p-4">
                       <div className="text-xs text-slate-500">
-                        Sales Channel
+                        Kanal Penjualan
                       </div>
 
                       <div className="mt-1 font-semibold">
@@ -519,7 +512,7 @@ export default function OutboundStockPage() {
 
                     <div className="rounded-xl bg-white p-4">
                       <div className="text-xs text-slate-500">
-                        Source Rack
+                        Rak Sumber
                       </div>
 
                       <div className="mt-1 font-semibold">
@@ -529,7 +522,7 @@ export default function OutboundStockPage() {
 
                     <div className="rounded-xl bg-white p-4">
                       <div className="text-xs text-slate-500">
-                        Stock After
+                        Sisa Stok
                       </div>
 
                       <div className="mt-1 font-semibold">
@@ -546,7 +539,7 @@ export default function OutboundStockPage() {
                       onClick={resetOutbound}
                       className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-medium text-white"
                     >
-                      Outbound Lagi
+                      Barang Keluar Lagi
                     </button>
 
                     <Link data-hp-v4-link="transfer"
@@ -562,7 +555,7 @@ export default function OutboundStockPage() {
             {errorMessage && (
               <section className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-5">
                 <div className="font-semibold text-red-800">
-                  Outbound gagal
+                  Pengeluaran gagal
                 </div>
 
                 <div className="mt-1 break-words text-sm text-red-700">
@@ -576,7 +569,7 @@ export default function OutboundStockPage() {
                 <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                   <div className="mb-5">
                     <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                      Step 1
+                      Langkah 1
                     </div>
 
                     <h2 data-hp-v6-section="" className="mt-1 text-lg font-semibold">
@@ -610,8 +603,8 @@ export default function OutboundStockPage() {
                       className="shrink-0 rounded-xl bg-slate-900 px-6 py-3 text-sm font-medium text-white disabled:opacity-50"
                     >
                       {searching
-                        ? "Searching..."
-                        : "Search SKU"}
+                        ? "Mencari..."
+                        : "Cari SKU"}
                     </button>
 
                     {(searchInput ||
@@ -621,7 +614,7 @@ export default function OutboundStockPage() {
                         onClick={resetOutbound}
                         className="shrink-0 rounded-xl border border-slate-300 bg-white px-5 py-3 text-center text-sm"
                       >
-                        Reset
+                        Atur Ulang
                       </button>
                     )}
                   </form>
@@ -678,7 +671,7 @@ export default function OutboundStockPage() {
                                   </div>
 
                                   <div className="mt-2 text-xs text-slate-500">
-                                    Normal stock (semua gudang):{" "}
+                                    Stok Normal (semua gudang):{" "}
                                     <span className="font-semibold text-slate-900">
                                       {formatNumber(
                                         item.total_qty
@@ -705,7 +698,7 @@ export default function OutboundStockPage() {
                                   }
                                 >
                                   {active
-                                    ? "Selected"
+                                    ? "Dipilih"
                                     : "Pilih SKU"}
                                 </button>
                               </div>
@@ -726,7 +719,7 @@ export default function OutboundStockPage() {
 
                       <div className="mt-2 break-all text-xl font-bold">
                         {selectedVariant.sku}
-                        {selectedVariant.is_non_sale && <span className="ml-2 text-xs text-slate-600">Sample Non-Sale</span>}
+                        {selectedVariant.is_non_sale && <span className="ml-2 text-xs text-slate-600">Sampel Non-Sale</span>}
                       </div>
 
                       <div className="mt-1 text-sm text-slate-500">
@@ -736,7 +729,7 @@ export default function OutboundStockPage() {
                       </div>
 
                       <div className="mt-3 inline-flex rounded-lg bg-slate-100 px-3 py-2 text-sm">
-                        Normal stock (semua gudang):{" "}
+                        Stok Normal (semua gudang):{" "}
                         <span className="ml-1 font-semibold">
                           {formatNumber(
                             selectedVariant.total_qty
@@ -747,60 +740,67 @@ export default function OutboundStockPage() {
 
                     <div className="mt-6 border-t border-slate-200 pt-5">
                       <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                        Step 2
+                        Langkah 2
                       </div>
 
                       <h2 data-hp-v6-section="" className="mt-1 text-lg font-semibold">
-                        Pilih Source Rack
+                        Pilih Rak Sumber
                       </h2>
 
                       <p className="mt-1 text-sm text-slate-500">
-                        Pilih rack NORMAL tempat barang
+                        Pilih rak NORMAL tempat barang
                         akan dikeluarkan.
                       </p>
 
                       <div className="mt-4 grid gap-4 sm:grid-cols-2">
   <label className="text-sm font-medium">
-    Transaction Type
+    Jenis Transaksi
     <select
       value={transactionType}
       disabled={processing || confirmOpen}
       onChange={e => {
         clearWarehouseSource();
-        setTransactionType(e.target.value as TransactionType | "");
+        const nextType = e.target.value as TransactionType | "";
+        setTransactionType(nextType);
         setSalesChannel("");
+        if (selectedVariant && nextType && nextType !== "sale") {
+          setLoadingSources(true);
+        }
       }}
       className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3"
     >
-      <option value="">Pilih Transaction Type</option>
-      <option value="sale" disabled={selectedVariant?.is_non_sale}>Sale</option>
-      <option value="sample">Sample</option>
-      <option value="giveaway">Giveaway</option>
-      <option value="internal_use">Internal Use</option>
-      <option value="other">Other</option>
+      <option value="">Pilih jenis transaksi</option>
+      <option value="sale" disabled={selectedVariant?.is_non_sale}>Penjualan</option>
+      <option value="sample">Sampel</option>
+      <option value="giveaway">Hadiah</option>
+      <option value="internal_use">Pemakaian Internal</option>
+      <option value="other">Lainnya</option>
     </select>
   </label>
 
   {transactionType === "sale" && (
     <label className="text-sm font-medium">
-      Sales Channel
+      Kanal Penjualan
       <select
         value={salesChannel}
         disabled={processing || confirmOpen}
         onChange={e => {
           clearWarehouseSource();
           setSalesChannel(e.target.value);
+          if (selectedVariant && e.target.value) {
+            setLoadingSources(true);
+          }
         }}
         className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3"
       >
-        <option value="">Pilih Sales Channel</option>
+        <option value="">Pilih kanal penjualan</option>
         {[
           "TikTok Shop","Shopee","Tokopedia","Lazada",
           "Website","WhatsApp","Offline Store",
           "Bazaar/Event","Wholesale/Reseller","Other"
         ].map(channel => (
           <option key={channel} value={channel}>
-            {channel}
+            {channel === "Other" ? "Lainnya" : channel}
           </option>
         ))}
       </select>
@@ -810,7 +810,7 @@ export default function OutboundStockPage() {
 
 {transactionType === "sale" && salesChannel && (
   <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-4">
-    <p className="text-xs text-blue-700">Gudang Asal - Otomatis</p>
+    <p className="text-xs text-blue-700">Gudang asal · otomatis</p>
     <p className="mt-1 font-semibold text-blue-900">
       {salesChannel === "Offline Store"
         ? "Gudang Offline Store"
@@ -821,7 +821,7 @@ export default function OutboundStockPage() {
 
 {!transactionType || (transactionType === "sale" && !salesChannel) ? (
   <p className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
-    Pilih jenis transaksi dan sales channel terlebih dahulu.
+    Pilih jenis transaksi dan kanal penjualan terlebih dahulu.
   </p>
 ) : loadingSources ? (
   <p className="mt-4 text-sm text-slate-500">
@@ -829,8 +829,10 @@ export default function OutboundStockPage() {
   </p>
 ) : sourceLocations.length > 0 ? (
                         <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                          <div className="rounded-xl border border-wms-teal/20 bg-wms-mint/30 p-3 text-xs text-wms-ocean sm:col-span-2 xl:col-span-3"><b>Smart Picking:</b> Rak diurutkan berdasarkan gudang dan stok terbanyak. Pilih rak sesuai kondisi fisik serta kebutuhan. Jika memakai beberapa rak, catat satu transaksi per rak.</div>
                           {sourceLocations.map(
-                            (location) => {
+                            (location,index) => {
+                              const preferred = sourceLocations.findIndex(r=>r.warehouse_id===location.warehouse_id)===index;
                               const active =
                                 selectedSource?.location_id ===
                                 location.location_id;
@@ -860,6 +862,7 @@ export default function OutboundStockPage() {
                                         {
                                           location.location_code
                                         }
+                                        {preferred && <span className="ml-2 rounded-full bg-wms-mint px-2 py-1 text-xs text-wms-ocean">Prioritas · Stok terbanyak</span>}
                                       </div>
 
                                       <div className="mt-1 text-xs text-slate-500">
@@ -889,8 +892,7 @@ export default function OutboundStockPage() {
                         </div>
                       ) : (
                         <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-                          SKU ini tidak memiliki stok
-                          tersedia di rack NORMAL.
+                          SKU ini tidak memiliki stok tersedia di rak NORMAL.
                         </div>
                       )}
                     </div>
@@ -902,18 +904,18 @@ export default function OutboundStockPage() {
                     <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                       <div className="mb-6">
                         <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                          Step 3
+                          Langkah 3
                         </div>
 
                         <h2 data-hp-v6-section="" className="mt-1 text-lg font-semibold">
-                          Detail Outbound
+                          Rincian Barang Keluar
                         </h2>
                       </div>
 
                       <div className="mb-6 grid gap-4 sm:grid-cols-2">
                         <div className="rounded-xl bg-slate-50 p-4">
                           <div className="text-xs text-slate-500">
-                            Source Rack
+                            Rak Sumber
                           </div>
 
                           <div className="mt-1 font-semibold">
@@ -925,7 +927,7 @@ export default function OutboundStockPage() {
 
                         <div className="rounded-xl bg-slate-50 p-4">
                           <div className="text-xs text-slate-500">
-                            Available Stock
+                            Stok Tersedia
                           </div>
 
                           <div className="mt-1 text-xl font-bold">
@@ -942,7 +944,7 @@ export default function OutboundStockPage() {
                       >
                         <div>
                           <label className="mb-2 block text-sm font-medium">
-                            Quantity
+                            Jumlah
                           </label>
 
                           <input
@@ -959,14 +961,14 @@ export default function OutboundStockPage() {
                                 event.target.value
                               )
                             }
-                            placeholder="Masukkan qty barang keluar"
+                            placeholder="Masukkan jumlah barang keluar"
                             className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-slate-500"
                           />
                         </div>
 
                         <div>
                           <label className="mb-2 block text-sm font-medium">
-                            Reference
+                            Referensi
                             <span className="ml-1 text-red-500">
                               *
                             </span>
@@ -993,9 +995,9 @@ export default function OutboundStockPage() {
 
                         <div>
                           <label className="mb-2 block text-sm font-medium">
-                            Notes{" "}
+                            Catatan{" "}
                             <span className="font-normal text-slate-400">
-                              (optional)
+                              (opsional)
                             </span>
                           </label>
 
@@ -1019,8 +1021,8 @@ export default function OutboundStockPage() {
                             className="w-full rounded-xl bg-slate-900 px-6 py-3 text-sm font-semibold text-white disabled:opacity-50 sm:w-auto"
                           >
                             {processing
-                              ? "Processing..."
-                              : "Confirm Outbound"}
+                              ? "Memproses..."
+                              : "Konfirmasi Barang Keluar"}
                           </button>
                         </div>
                       </form>
@@ -1055,12 +1057,11 @@ export default function OutboundStockPage() {
                   id="outbound-confirm-title"
                   className="mt-1 text-xl font-bold"
                 >
-                  Yakin proses Outbound?
+                  Yakin memproses barang keluar?
                 </h2>
 
                 <p className="mt-2 text-sm text-slate-500">
-                  Setelah dikonfirmasi, stok inventory akan
-                  berkurang dan movement akan tercatat.
+                  Setelah dikonfirmasi, stok persediaan berkurang dan pergerakan tercatat.
                 </p>
               </div>
 
@@ -1079,7 +1080,7 @@ export default function OutboundStockPage() {
 
                   <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-3">
                     <span className="text-sm text-slate-500">
-                      Transaction Type
+                      Jenis Transaksi
                     </span>
 
                     <span className="text-right text-sm font-semibold">
@@ -1092,7 +1093,7 @@ export default function OutboundStockPage() {
                   {transactionType === "sale" && (
                     <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-3">
                       <span className="text-sm text-slate-500">
-                        Sales Channel
+                        Kanal Penjualan
                       </span>
 
                       <span className="text-right text-sm font-semibold">
@@ -1103,7 +1104,7 @@ export default function OutboundStockPage() {
 
                   <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-3">
                     <span className="text-sm text-slate-500">
-                      Quantity
+                      Jumlah
                     </span>
 
                     <span className="text-right text-sm font-bold">
@@ -1113,7 +1114,7 @@ export default function OutboundStockPage() {
 
                   <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-3">
                     <span className="text-sm text-slate-500">
-                      Source Rack
+                      Rak Sumber
                     </span>
 
                     <span className="text-right text-sm font-semibold">
@@ -1123,7 +1124,7 @@ export default function OutboundStockPage() {
 
                   <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-3">
                     <span className="text-sm text-slate-500">
-                      Available Stock
+                      Stok Tersedia
                     </span>
 
                     <span className="text-right text-sm font-semibold">
@@ -1135,7 +1136,7 @@ export default function OutboundStockPage() {
 
                   <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-3">
                     <span className="text-sm text-slate-500">
-                      Reference
+                      Referensi
                     </span>
 
                     <span className="max-w-[65%] break-words text-right text-sm font-semibold">
@@ -1146,7 +1147,7 @@ export default function OutboundStockPage() {
                   {notes.trim() && (
                     <div className="flex items-start justify-between gap-4">
                       <span className="text-sm text-slate-500">
-                        Notes
+                        Catatan
                       </span>
 
                       <span className="max-w-[65%] break-words text-right text-sm">
@@ -1178,8 +1179,8 @@ export default function OutboundStockPage() {
                   className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50"
                 >
                   {processing
-                    ? "Processing..."
-                    : "Ya, Proses Outbound"}
+                    ? "Memproses..."
+                    : "Ya, proses barang keluar"}
                 </button>
 
               </div>
@@ -1209,7 +1210,7 @@ export default function OutboundStockPage() {
                 id="outbound-error-title"
                 className="mt-4 text-xl font-bold"
               >
-                Outbound gagal
+                Pengeluaran gagal
               </h2>
 
               <p className="mt-2 break-words text-sm leading-6 text-slate-600">
@@ -1254,19 +1255,18 @@ export default function OutboundStockPage() {
                   id="outbound-success-title"
                   className="mt-4 text-2xl font-bold"
                 >
-                  Outbound berhasil
+                  Barang keluar berhasil
                 </h2>
 
                 <p className="mt-2 text-sm text-slate-500">
-                  Inventory dan movement history sudah
-                  diperbarui.
+                  Persediaan dan riwayat pergerakan telah diperbarui.
                 </p>
 
                 <div className="mt-6 grid gap-3 sm:grid-cols-2">
 
                   <div className="rounded-xl bg-slate-50 p-4">
                     <div className="text-xs text-slate-500">
-                      Movement No
+                      Nomor Pergerakan
                     </div>
 
                     <div className="mt-1 font-bold">
@@ -1286,7 +1286,7 @@ export default function OutboundStockPage() {
 
                   <div className="rounded-xl bg-slate-50 p-4">
                     <div className="text-xs text-slate-500">
-                      Transaction Type
+                      Jenis Transaksi
                     </div>
 
                     <div className="mt-1 font-semibold">
@@ -1301,7 +1301,7 @@ export default function OutboundStockPage() {
 
                   <div className="rounded-xl bg-slate-50 p-4">
                     <div className="text-xs text-slate-500">
-                      Sales Channel
+                      Kanal Penjualan
                     </div>
 
                     <div className="mt-1 font-semibold">
@@ -1311,7 +1311,7 @@ export default function OutboundStockPage() {
 
                   <div className="rounded-xl bg-slate-50 p-4">
                     <div className="text-xs text-slate-500">
-                      Quantity
+                      Jumlah
                     </div>
 
                     <div className="mt-1 font-bold">
@@ -1321,7 +1321,7 @@ export default function OutboundStockPage() {
 
                   <div className="rounded-xl bg-slate-50 p-4">
                     <div className="text-xs text-slate-500">
-                      Source Rack
+                      Rak Sumber
                     </div>
 
                     <div className="mt-1 font-semibold">
@@ -1331,7 +1331,7 @@ export default function OutboundStockPage() {
 
                   <div className="rounded-xl bg-slate-50 p-4">
                     <div className="text-xs text-slate-500">
-                      Reference
+                      Referensi
                     </div>
 
                     <div className="mt-1 break-words font-semibold">
@@ -1341,7 +1341,7 @@ export default function OutboundStockPage() {
 
                   <div className="rounded-xl bg-slate-50 p-4">
                     <div className="text-xs text-slate-500">
-                      Stock After
+                      Sisa Stok
                     </div>
 
                     <div className="mt-1 font-bold">
@@ -1360,14 +1360,14 @@ export default function OutboundStockPage() {
                     onClick={resetOutbound}
                     className="flex-1 rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white"
                   >
-                    Outbound Lagi
+                    Barang Keluar Lagi
                   </button>
 
                   <Link
                     href="/stock-movement"
                     className="flex-1 rounded-xl border border-slate-300 bg-white px-5 py-3 text-center text-sm font-semibold"
                   >
-                    Lihat Movement
+                    Lihat Pergerakan Stok
                   </Link>
 
                 </div>

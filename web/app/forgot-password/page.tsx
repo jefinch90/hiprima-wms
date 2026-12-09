@@ -6,6 +6,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { WmsButton } from "@/components/wms/DesignSystem";
 import { createClient } from "@/utils/supabase/client";
 
 export default function ForgotPasswordPage() {
@@ -72,21 +73,19 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <main data-hp-v6-auth="" className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
+    <main data-wms-module="auth" data-hp-v6-auth="" className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
       <div data-hp-v6-auth-panel="" className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
         <div className="mb-8">
           <p className="text-sm font-medium text-slate-500">
             PT Prima Berkah Mulia
           </p>
 
-          <h1 className="mt-2 text-3xl font-bold text-slate-900">
-            Lupa Password
+          <h1 data-wms-page-title="" className="mt-2 text-3xl font-bold text-slate-900">
+            Lupa kata sandi
           </h1>
 
           <p className="mt-2 text-sm leading-6 text-slate-500">
-            Masukkan email akun WMS.
-            Kami akan mengirimkan link
-            untuk membuat password baru.
+            Masukkan email akun WMS untuk menerima tautan reset.
           </p>
         </div>
 
@@ -95,11 +94,12 @@ export default function ForgotPasswordPage() {
           className="space-y-5"
         >
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-700">
+            <label htmlFor="forgot-email" className="mb-2 block text-sm font-medium text-slate-700">
               Email
             </label>
 
             <input
+              id="forgot-email"
               type="email"
               required
               autoComplete="email"
@@ -115,32 +115,32 @@ export default function ForgotPasswordPage() {
           </div>
 
           {error && (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
               {error}
             </div>
           )}
 
           {success && (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm leading-6 text-emerald-800">
+            <div role="status" aria-live="polite" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm leading-6 text-emerald-800">
               {success}
             </div>
           )}
 
-          <button
+          <WmsButton
             type="submit"
             disabled={loading}
-            className="w-full rounded-xl bg-slate-900 px-4 py-3 font-medium text-white disabled:opacity-60"
+            className="w-full"
           >
             {loading
               ? "Mengirim..."
-              : "Kirim Link Reset Password"}
-          </button>
+              : "Kirim tautan reset"}
+          </WmsButton>
 
           <Link
             href="/login"
             className="block w-full rounded-xl border border-slate-300 px-4 py-3 text-center text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
-            Kembali ke Login
+            Kembali ke Masuk
           </Link>
         </form>
       </div>

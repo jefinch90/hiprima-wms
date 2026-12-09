@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { WmsButton } from "@/components/wms/DesignSystem";
 import { createClient } from "@/utils/supabase/client";
 
 export default function LoginPage() {
@@ -47,19 +48,19 @@ export default function LoginPage() {
   };
 
   return (
-    <main data-hp-v4-login="" className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
+    <main data-wms-module="auth" data-hp-v4-login="" className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
       <div data-hp-v4-login-panel="" className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
         <div className="mb-8">
           <p className="text-sm font-medium text-slate-500">
             PT Prima Berkah Mulia
           </p>
 
-          <h1 className="mt-2 text-3xl font-bold text-slate-900">
+          <h1 data-wms-page-title="" className="mt-2 text-3xl font-bold text-slate-900">
             Hi.PRIMA WMS
           </h1>
 
           <p className="mt-2 text-sm text-slate-500">
-            Login ke Warehouse Management System
+            Masuk ke sistem manajemen gudang
           </p>
         </div>
 
@@ -68,11 +69,12 @@ export default function LoginPage() {
           className="space-y-5"
         >
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-700">
+            <label htmlFor="login-email" className="mb-2 block text-sm font-medium text-slate-700">
               Email
             </label>
 
             <input
+              id="login-email"
               type="email"
               required
               autoComplete="email"
@@ -88,19 +90,20 @@ export default function LoginPage() {
 
           <div>
             <div className="mb-2 flex items-center justify-between gap-4">
-              <label className="block text-sm font-medium text-slate-700">
-                Password
+              <label htmlFor="login-password" className="block text-sm font-medium text-slate-700">
+                Kata sandi
               </label>
 
               <Link
                 href="/forgot-password"
                 className="text-sm font-medium text-slate-600 hover:text-slate-900"
               >
-                Lupa Password?
+                Lupa kata sandi?
               </Link>
             </div>
 
             <input
+              id="login-password"
               type="password"
               required
               autoComplete="current-password"
@@ -115,20 +118,20 @@ export default function LoginPage() {
           </div>
 
           {error && (
-            <div className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">
+            <div role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
               {error}
             </div>
           )}
 
-          <button
+          <WmsButton
             type="submit"
             disabled={loading}
-            className="w-full rounded-xl bg-slate-900 px-4 py-3 font-medium text-white disabled:opacity-60"
+            className="w-full"
           >
             {loading
-              ? "Signing in..."
-              : "Login"}
-          </button>
+              ? "Memproses..."
+              : "Masuk"}
+          </WmsButton>
         </form>
       </div>
     </main>

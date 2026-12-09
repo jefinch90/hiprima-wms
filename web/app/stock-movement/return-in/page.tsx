@@ -53,7 +53,6 @@ export default function ReturnInPage() {
 
 function ScopedPage({
   warehouseId,
-  warehouseName,
   renderWarehousePicker
 }: WarehousePageProps) {
   const router = useRouter();
@@ -376,7 +375,7 @@ function ScopedPage({
       <div className="flex min-h-screen w-full max-w-full">
         <Sidebar />
 
-        <main data-hp-v6="stock-movement" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
+        <main data-wms-module="movement" data-hp-v6="stock-movement" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
           <div className="mx-auto w-full min-w-0 max-w-[1400px]">
             <header className="mb-8">
               <p className="text-sm text-slate-500">
@@ -385,8 +384,8 @@ function ScopedPage({
 
               <div className="mt-1 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div data-hp-v4-heading="" className="min-w-0">
-                  <h1 data-hp-v6-title="" data-hp-v4-title="" className="text-3xl font-bold">
-                    Return In
+                  <h1 data-wms-page-title="" data-hp-v6-title="" data-hp-v4-title="" className="text-3xl font-bold">
+                    Retur Masuk
                   </h1>
 
                   <p className="mt-2 text-sm text-slate-500">
@@ -400,7 +399,7 @@ function ScopedPage({
                   href="/stock-movement"
                   className="shrink-0 rounded-xl border border-slate-300 bg-white px-5 py-3 text-center text-sm font-medium"
                 >
-                  Back to Movement
+                  Kembali ke Pergerakan Stok
                 </Link>
               </div>
             </header>

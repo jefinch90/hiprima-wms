@@ -1,7 +1,7 @@
 import {
-  Row, Rank, Agg, sum, add, zero, rank, norm,
-  shift, daysBetween, dateList, monthEnd,
-  ratio, growth, channel
+  Row, Rank, Agg, add, zero, norm,
+  shift, daysBetween, dateList,
+  ratio, channel
 } from "./analytics";
 
 export type ProRow = Row & {

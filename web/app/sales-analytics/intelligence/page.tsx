@@ -6,12 +6,8 @@ import ProUI from "./ProUI";
 import {proChannel,proHour,categoryLabel} from "./pro";
 import Sidebar from "@/components/Sidebar";
 import {createClient} from "@/utils/supabase/client";
-import {
-  Row,Rank,Agg,zero,add,sum,shift,daysBetween,dateList,
-  jakartaDate,monthEnd,previous,ratio,growth,norm,
-  channel,hourLabel,priceBand,weekday,calendarGroup,
-  periodKey,rank,matrix,pareto,csvCell
-} from "./analytics";
+import { WmsPageHeader } from "@/components/wms/DesignSystem";
+import {Row,dateList,jakartaDate,shift,sum} from "./analytics";
 
 type Batch = {
   id:string;
@@ -36,20 +32,9 @@ type Raw = Record<string,unknown>;
 const nf = new Intl.NumberFormat("id-ID",{
   maximumFractionDigits:0
 });
-const df = new Intl.NumberFormat("id-ID",{
-  maximumFractionDigits:2
-});
-const money = (v:number) => "Rp "+nf.format(v);
-const pct = (v:number|null) =>
-  v===null ? "N/A" : df.format(v)+"%";
 const number = (v:number) => nf.format(v);
 const label = (v:unknown) =>
   String(v??"").trim() || "Tidak diketahui";
-
-const box = "min-w-0 rounded-2xl border border-slate-200 bg-white p-4 md:p-5 shadow-sm";
-const btn = "rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-violet-50 disabled:opacity-40";
-const field = "min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm";
-const heading = "text-lg font-bold tracking-tight text-slate-800";
 
 function requiredNumber(v:unknown) {
   if(v===null || v===undefined || v==="")
@@ -86,20 +71,6 @@ function mapRow(r:Raw):Row {
     promo:requiredNumber(r.promotion_amount),
     net:requiredNumber(r.net_sales)
   };
-}
-
-function download(name:string, rows:unknown[][]) {
-  const csv="\uFEFF"+rows.map(
-    row=>row.map(csvCell).join(",")
-  ).join("\r\n");
-  const u=URL.createObjectURL(
-    new Blob([csv],{type:"text/csv;charset=utf-8"})
-  );
-  const a=document.createElement("a");
-  a.href=u;
-  a.download=name+".csv";
-  a.click();
-  setTimeout(()=>URL.revokeObjectURL(u),1000);
 }
 
 async function loadSnapshot(
@@ -336,29 +307,34 @@ async function loadSnapshot(
 export default function SalesIntelligencePage() {
 
   const db=useMemo(()=>createClient(),[]);
-  const [data,setData]=useState<Snapshot|null>(null);
-  const [error,setError]=useState("");
-  const [status,setStatus]=useState("Memuat histori...");
   const [reload,setReload]=useState(0);
+  const [snapshotState,setSnapshotState]=useState<{
+    attempt:number;data:Snapshot|null;error:string;status:string
+  }|null>(null);
+  const current=snapshotState?.attempt===reload?snapshotState:null;
+  const data=current?.data??null;
+  const error=current?.error??"";
+  const status=current?.status??"Memeriksa akses dan membaca histori...";
 
   useEffect(()=>{
 
     let active=true;
 
-    setData(null);
-    setError("");
-    setStatus("Memeriksa akses dan membaca histori...");
-
     loadSnapshot(
       db,
-      s=>{if(active)setStatus(s);},
+      s=>{if(active)setSnapshotState({
+        attempt:reload,data:null,error:"",status:s
+      });},
       ()=>active
     ).then(snapshot=>{
-      if(active)setData(snapshot);
+      if(active)setSnapshotState({
+        attempt:reload,data:snapshot,error:"",status:""
+      });
     }).catch(e=>{
-      if(active)setError(
-        e instanceof Error?e.message:String(e)
-      );
+      if(active)setSnapshotState({
+        attempt:reload,data:null,
+        error:e instanceof Error?e.message:String(e),status:""
+      });
     });
 
     return ()=>{active=false;};
@@ -368,37 +344,37 @@ export default function SalesIntelligencePage() {
   return (
     <div className="flex h-screen h-dvh w-full max-w-full min-w-0 overflow-hidden bg-slate-50">
       <Sidebar/>
-      <main className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-2 md:p-4">
+      <main data-wms-module="intelligence" data-hp-v6="sales-intelligence" className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-2 md:p-4">
         <div className="mx-auto max-w-[1600px] space-y-5">
 
-          <header className="rounded-xl bg-gradient-to-br from-indigo-950 via-violet-900 to-indigo-800 p-3 text-white md:p-4">
-            <p className="text-xs tracking-widest text-violet-200">
-              HI.PRIMA BUSINESS PERFORMANCE CENTER
-            </p>
-            <h1 style={{color:"#ffffff"}}
-              className="mt-1 text-xl md:text-2xl font-bold tracking-tight">
-              Sales Intelligence V5.1.6
-            </h1>
-            <p className="mt-2 text-sm text-violet-100">
-              Final Optimization | Read Only
-            </p>
-
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Link href="/sales-analytics/dashboard/"
-                className="rounded-xl bg-white px-4 py-2 text-sm font-semibold text-violet-800">
-                Dashboard V4 / Fashion
-              </Link>
-              <Link href="/sales-analytics/"
-                className="rounded-xl bg-white px-4 py-2 text-sm font-semibold text-violet-800">
-                Import & Audit
-              </Link>
-              <button
-                className="rounded-xl bg-white px-4 py-2 text-sm font-semibold text-violet-800"
-                onClick={()=>setReload(x=>x+1)}>
-                Refresh Snapshot
-              </button>
-            </div>
-          </header>
+          <WmsPageHeader
+            eyebrow="Analitik penjualan · hanya baca"
+            title="Intelijen Penjualan"
+            description="Ringkasan penjualan terverifikasi."
+            actions={
+              <>
+                <Link
+                  href="/sales-analytics/dashboard/"
+                  className="inline-flex min-h-10 items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-wms-ocean hover:bg-wms-cloud"
+                >
+                  Dashboard Penjualan
+                </Link>
+                <Link
+                  href="/sales-analytics/"
+                  className="inline-flex min-h-10 items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-wms-ocean hover:bg-wms-cloud"
+                >
+                  Impor & Audit
+                </Link>
+                <button
+                  type="button"
+                  className="inline-flex min-h-10 items-center rounded-xl bg-wms-teal px-4 py-2 text-sm font-semibold text-white hover:bg-wms-ocean"
+                  onClick={() => setReload(value => value + 1)}
+                >
+                  Muat Ulang Snapshot
+                </button>
+              </>
+            }
+          />
 
           {error&&(
             <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">

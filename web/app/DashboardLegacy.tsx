@@ -2,7 +2,17 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  AlertTriangle,
+  BadgeCheck,
+} from "lucide-react";
 import Sidebar from "@/components/Sidebar";
+import {
+  WmsDailyFocus,
+  WmsGreeting,
+  WmsPageHeader,
+  WmsQuickAccess,
+} from "@/components/wms/DesignSystem";
 import { createClient } from "@/utils/supabase/client";
 
 type ValuationSummary = {
@@ -21,7 +31,13 @@ type ValuationSummary = {
   margin_pct: number | string | null;
 };
 
-export default function Home() {
+export default function Home({
+  displayName,
+  role,
+}: {
+  displayName: string;
+  role: string;
+}) {
   const router = useRouter();
   const [supabase] = useState(() => createClient());
 
@@ -41,9 +57,6 @@ export default function Home() {
     useState<ValuationSummary | null>(null);
 
   const loadDashboard = useCallback(async () => {
-    setLoading(true);
-    setErrorMessage("");
-
     const {
       data: { user },
     } = await supabase.auth.getUser();
@@ -183,7 +196,10 @@ export default function Home() {
   }, [router, supabase]);
 
   useEffect(() => {
-    loadDashboard();
+    const timer = window.setTimeout(() => {
+      void loadDashboard();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [loadDashboard]);
 
   const totalStock =
@@ -264,20 +280,11 @@ export default function Home() {
         <main className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
           <div className="mx-auto w-full min-w-0 max-w-[1400px]">
 
-            {/* HEADER */}
-            <header data-hp-hero="dashboard" className="mb-8">
-              <p className="text-sm text-slate-500">
-                PT Prima Berkah Mulia
-              </p>
-
-              <h1 className="mt-1 text-3xl font-bold">
-                Warehouse Dashboard
-              </h1>
-
-              <p className="mt-2 text-sm text-slate-500">
-                Monitoring stok Hi.PRIMA • Live Database
-              </p>
-            </header>
+            <WmsPageHeader
+              eyebrow="PT Prima Berkah Mulia"
+              title={<WmsGreeting name={displayName} />}
+              description="Ringkasan stok dan aktivitas gudang."
+            />
 
             {/* ERROR */}
             {errorMessage && (
@@ -286,12 +293,41 @@ export default function Home() {
               </div>
             )}
 
+            {!loading && !errorMessage && (
+              <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
+                <WmsDailyFocus
+                  icon={
+                    defectStock + rejectStock > 0
+                      ? AlertTriangle
+                      : BadgeCheck
+                  }
+                  title={
+                    defectStock + rejectStock > 0
+                      ? `Tinjau ${formatNumber(defectStock + rejectStock)} pcs stok non-normal`
+                      : "Tidak ada stok non-normal yang tercatat"
+                  }
+                  description={
+                    defectStock + rejectStock > 0
+                      ? "Jumlah ini berasal dari stok berstatus Defect dan Reject."
+                      : "Ringkasan stok saat ini tidak mencatat Defect atau Reject."
+                  }
+                  href={defectStock + rejectStock > 0 ? "/inventory/" : undefined}
+                  actionLabel={
+                    defectStock + rejectStock > 0
+                      ? "Buka persediaan"
+                      : undefined
+                  }
+                />
+                <WmsQuickAccess role={role} />
+              </div>
+            )}
+
             {/* STOCK SUMMARY */}
             <section className="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
 
               <div data-hp-kpi="total" className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                 <p data-hp-kpi-label="" className="text-sm font-medium text-slate-500">
-                  Total Stock
+                  Total Persediaan
                 </p>
 
                 <p className="mt-3 text-3xl font-bold">
@@ -313,7 +349,7 @@ export default function Home() {
                 </p>
 
                 <p className="mt-2 text-xs text-slate-400">
-                  Siap Jual
+                  Siap jual
                 </p>
               </div>
 
@@ -327,7 +363,7 @@ export default function Home() {
                 </p>
 
                 <p className="mt-2 text-xs text-slate-400">
-                  Perlu pengecekan
+                  Perlu diperiksa
                 </p>
               </div>
 
@@ -341,7 +377,7 @@ export default function Home() {
                 </p>
 
                 <p className="mt-2 text-xs text-slate-400">
-                  Stok reject
+                  Stok ditolak
                 </p>
               </div>
 
@@ -352,15 +388,15 @@ export default function Home() {
                 <div className="hp-quality-heading">
                   <div>
                     <p className="hp-eyebrow">
-                      INVENTORY HEALTH
+                      KESEHATAN PERSEDIAAN
                     </p>
-                    <h2>Stock Quality Composition</h2>
+                    <h2>Komposisi Kualitas Stok</h2>
                     <p>
                       Distribusi stok berdasarkan kondisi QC
                     </p>
                   </div>
                   <span className="hp-live-chip">
-                    Live Inventory
+                    Inventori saat ini
                   </span>
                 </div>
 
@@ -401,7 +437,7 @@ export default function Home() {
                             })+"%"
                           : "-"}
                       </strong>
-                      <span>Normal Stock</span>
+                      <span>Stok normal</span>
                     </div>
                   </div>
 
@@ -460,7 +496,7 @@ export default function Home() {
 
               <div className="mb-4">
                 <h2 className="text-xl font-semibold">
-                  Warehouse Summary
+                  Ringkasan Gudang
                 </h2>
               </div>
 
@@ -468,7 +504,7 @@ export default function Home() {
 
                 <div data-hp-kpi="products" className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                   <p data-hp-kpi-label="" className="text-sm font-medium text-slate-500">
-                    Products
+                    Produk
                   </p>
 
                   <p className="mt-3 text-3xl font-bold">
@@ -488,7 +524,7 @@ export default function Home() {
 
                 <div data-hp-kpi="warehouse" className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                   <p data-hp-kpi-label="" className="text-sm font-medium text-slate-500">
-                    Warehouse
+                    Gudang
                   </p>
 
                   <p className="mt-3 text-3xl font-bold">
@@ -498,7 +534,7 @@ export default function Home() {
 
                 <div data-hp-kpi="areas" className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                   <p data-hp-kpi-label="" className="text-sm font-medium text-slate-500">
-                    Stock Areas
+                    Area Stok
                   </p>
 
                   <p className="mt-3 text-3xl font-bold">
@@ -514,7 +550,7 @@ export default function Home() {
 
               <div className="mb-4">
                 <h2 className="text-xl font-semibold">
-                  Inventory Valuation
+                  Valuasi Persediaan
                 </h2>
 
                 <p className="mt-1 text-sm text-slate-500">

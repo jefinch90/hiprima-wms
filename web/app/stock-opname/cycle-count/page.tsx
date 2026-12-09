@@ -77,7 +77,6 @@ export default function CycleCountPage() {
 
 function ScopedPage({
   warehouseId,
-  warehouseName,
   renderWarehousePicker
 }: WarehousePageProps) {
   const router = useRouter();
@@ -197,7 +196,7 @@ function ScopedPage({
     return () => {
       mounted = false;
     };
-  }, [router, supabase]);
+  }, [router, supabase, warehouseId]);
 
   const filteredLocations =
     useMemo(() => {
@@ -456,7 +455,7 @@ function ScopedPage({
       <div className="flex min-h-screen w-full max-w-full">
         <Sidebar />
 
-        <main data-hp-v6="stock-opname" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-4 pb-28 sm:p-6 sm:pb-28 lg:h-dvh lg:overflow-hidden lg:p-6 lg:pb-6">
+        <main data-wms-module="opname" data-hp-v6="stock-opname" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-4 pb-28 sm:p-6 sm:pb-28 lg:h-dvh lg:overflow-hidden lg:p-6 lg:pb-6">
           <div className="mx-auto w-full min-w-0 max-w-[1300px] lg:flex lg:h-full lg:flex-col">
             <header className="mb-6 shrink-0 lg:mb-4">
               <p className="text-sm text-slate-500">
@@ -465,7 +464,7 @@ function ScopedPage({
 
               <div className="mt-1 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div data-hp-v4-heading="">
-                  <h1 data-hp-v6-title="" data-hp-v4-title="" className="text-2xl font-bold sm:text-3xl">
+                  <h1 data-wms-page-title="" data-hp-v6-title="" data-hp-v4-title="" className="text-2xl font-bold sm:text-3xl">
                     New Cycle Count
                   </h1>
 

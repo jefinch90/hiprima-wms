@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import Rev62Converter, { rackCodeOK } from "./Rev62Converter";
 import type { Workbook, Worksheet, Cell } from "exceljs";
+import { readSafeXlsx } from "@/utils/xlsxSafety";
 
 type Product = {
   product_code: string;
@@ -116,6 +118,7 @@ type Props = {
 
 // Enable only after final release approval.
 const APPLY_ENABLED: boolean = false;
+const PREVIEW_ENABLED: boolean = false; // shared database: explicit release approval required
 
 const panel =
   "min-w-0 rounded-2xl border border-slate-200 bg-white p-4 md:p-5";
@@ -383,7 +386,7 @@ async function parseWorkbook(file: File) {
   const { Workbook } = await import("exceljs");
   const wb = new Workbook();
 
-  await wb.xlsx.load(await file.arrayBuffer());
+  await wb.xlsx.load(await readSafeXlsx(file));
 
   const products: Product[] = sheetRows(
     wb,"Master Product",productHeaders,10000
@@ -495,7 +498,7 @@ async function parseWorkbook(file: File) {
   for (const r of racks) {
     if (!["UTAMA","STORE"].includes(r.warehouse) ||
         !["NORMAL","DEFECT","REJECT"].includes(r.area) ||
-        !/^[A-Z0-9][A-Z0-9_-]{0,39}$/.test(r.rack)) {
+        !rackCodeOK(r.rack)) {
       throw Error("Format rak tidak valid: "+r.rack);
     }
   }
@@ -538,12 +541,14 @@ async function parseWorkbook(file: File) {
     throw Error("Opening Stock tidak boleh kosong total.");
   }
 
-  return {
-    p_products: products,
-    p_variants: variants,
-    p_racks: racks,
-    p_stock: stock
-  };
+  const defaultsSheet=wb.getWorksheet("Default Location");
+  const defaults: {sku:string;warehouse:string;rack:string}[] | null=defaultsSheet?[]:null;
+  if(defaultsSheet && defaults){
+    for(const [i,h] of ["SKU","Gudang","Kode Rak"].entries())if(readText(defaultsSheet.getRow(1).getCell(i+1),"Default Location")!==h)throw Error("Header Default Location salah");
+    defaultsSheet.eachRow((r,n)=>{if(n===1)return;const label="Default Location baris "+n;const sku=identity(r.getCell(1),label),warehouse=readText(r.getCell(2),label).toUpperCase(),rack=identity(r.getCell(3),label).toUpperCase();if(!sku&&!warehouse&&!rack)return;if(!skuMap.has(sku)||rackMap.get(warehouse+"/"+rack)?.area!=="NORMAL")throw Error(label+": pilih SKU dan rak NORMAL yang valid");defaults.push({sku,warehouse,rack});});
+    unique(defaults.map(d=>JSON.stringify([d.sku,d.warehouse])),"Default SKU/Gudang");
+  }
+  return {p_products:products,p_variants:variants,p_racks:racks,p_stock:stock,p_defaults:defaults};
 }
 
 export default function IntegratedOpeningImport({
@@ -654,7 +659,7 @@ export default function IntegratedOpeningImport({
         ["Area: NORMAL, DEFECT atau REJECT."],
         ["Setiap gudang wajib memiliki ketiga area QC."],
         ["Kode rak wajib baru dan unik dalam satu gudang."],
-        ["Gunakan kode rak huruf/angka, underscore atau tanda minus."],
+        ["Kode rak tunggal: huruf, angka, titik, underscore atau minus. Nama lemari dapat dipetakan melalui Nama Rak."],
         ["Satu kombinasi SKU + Gudang + Rak hanya satu baris."],
         ["Qty adalah bilangan bulat nonnegatif."],
         ["Rumus Excel tidak diperbolehkan pada sheet import."],
@@ -704,7 +709,7 @@ export default function IntegratedOpeningImport({
   }
 
   async function validate() {
-    if (!file || !prep || busy) return;
+    if (!PREVIEW_ENABLED || !file || !prep || busy) return;
 
     setDirty(true);
     setReviewed("");
@@ -714,9 +719,8 @@ export default function IntegratedOpeningImport({
     await run(async () => {
       const payload = await parseWorkbook(file);
 
-      const result = await rpc(
-        "wms_v462_preview",payload
-      ) as IntegratedBatch;
+      const {p_defaults,...legacy}=payload;
+      const result = await rpc(p_defaults===null?"wms_v462_preview":"wms_v47_preview",p_defaults===null?legacy:{...legacy,p_defaults}) as IntegratedBatch;
 
       if (
         !result?.batch_id ||
@@ -731,9 +735,15 @@ export default function IntegratedOpeningImport({
       setSearch("");
 
       setNotice(
-        "Preview berhasil. Master dan stok asli belum berubah."
+        "Preview berhasil. Master dan stok asli belum berubah. "+(p_defaults===null?"Template legacy tanpa default.":`${p_defaults.length} default location disiapkan untuk Final Apply.`)
       );
     });
+  }
+
+  async function validateLocal() {
+    if(!file || busy)return;
+    setDirty(true);setReviewed("");setConfirmation("");setNotice("");
+    await run(async()=>{const p=await parseWorkbook(file);setNotice(`Validasi struktur lokal berhasil: ${p.p_products.length} produk · ${p.p_variants.length} SKU · ${p.p_racks.length} rak · ${p.p_stock.reduce((sum,row)=>sum+row.qty,0)} pcs · ${p.p_defaults?.length??0} default. Belum divalidasi database; tidak ada perubahan stok.`);});
   }
 
   async function apply() {
@@ -788,10 +798,15 @@ export default function IntegratedOpeningImport({
 
   return (
     <div className="min-w-0 space-y-4">
-
+      <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
+        <p className="text-xs font-semibold text-violet-700">V4.7.1 · SMART LOCATION · SINGLE RACK</p>
+        <h2 className="mt-1 text-xl font-bold">Integrated Opening Import</h2>
+        <p className="mt-2 text-sm text-amber-900">Final Apply terkunci. Preview database terkunci selama DEV dan PROD menggunakan database bersama. Konversi dan validasi file lokal tetap tersedia.</p>
+        <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{["1 · Siapkan template","2 · Konversi Rev6.2","3 · Validasi & preview","4 · Owner approval"].map(s=><div key={s} className="rounded-lg border border-amber-200 bg-white px-3 py-2 text-xs font-semibold">{s}</div>)}</div>
+      </section>
       <section className={panel}>
         <p className="text-xs font-semibold text-blue-700">
-          V4.6.2 - FULL REPLACEMENT
+          LANGKAH 1 · FULL REPLACEMENT
         </p>
 
         <h2 className="mt-1 text-xl font-bold">
@@ -824,8 +839,10 @@ export default function IntegratedOpeningImport({
         </p>
       </section>
 
+      <Rev62Converter />
       <section className={panel}>
-        <h2 className="font-bold">Upload & Smart Validation</h2>
+        <p className="text-xs font-semibold text-violet-700">LANGKAH 3 · VALIDASI FILE</p>
+        <h2 className="mt-1 font-bold">Upload & Smart Validation</h2>
 
         <div className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
           Produk dan SKU yang tidak tercantum dalam file
@@ -847,11 +864,12 @@ export default function IntegratedOpeningImport({
           }}
         />
 
+        <button type="button" className={secondary+" mt-3 mr-2"} disabled={busy||!file} onClick={()=>void validateLocal()}>Validasi file lokal</button>
         <button
           className={button+" mt-3"}
-          disabled={!prep || busy || !file}
+          disabled={!PREVIEW_ENABLED || !prep || busy || !file}
           onClick={() => void validate()}>
-          {busy ? "Memproses..." : "Validate & Preview"}
+          {busy ? "Memproses..." : "Preview database (terkunci)"}
         </button>
 
         {notice && (
@@ -1116,7 +1134,7 @@ export default function IntegratedOpeningImport({
 
               {!APPLY_ENABLED && (
                 <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
-                  Final Apply dikunci selama pengujian V4.6.2.
+                  Final Apply dikunci selama pengujian V4.7.1.
                 </p>
               )}
 

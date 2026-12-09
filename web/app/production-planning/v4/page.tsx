@@ -236,15 +236,15 @@ export default function SmartPlanningV4Page() {
   const pageRows = visible.slice(startIndex, startIndex + tablePageSize);
 
   return (
-    <main className="min-w-0 w-full max-w-full overflow-x-hidden px-4 py-6 md:px-8">
+    <main data-wms-module="production" className="min-w-0 w-full max-w-full overflow-x-hidden px-4 py-6 md:px-8">
       <div className="mx-auto flex max-w-[1600px] min-w-0 flex-col gap-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-sm font-medium text-slate-500">
-              HI.PRIMA WMS / PRODUCTION PLANNING
+              HI.PRIMA WMS / PERENCANAAN PRODUKSI
             </p>
-            <h1 className="mt-1 text-2xl font-bold text-slate-900 md:text-3xl">
-              Smart Production Planning V4
+            <h1 data-wms-page-title="" className="mt-1 text-2xl font-bold text-slate-900 md:text-3xl">
+              Perencanaan Produksi Cerdas V4
             </h1>
             <p className="mt-2 text-sm text-slate-600">
               Perhitungan stok normal, incoming PO Final dan kebutuhan produksi bersih.

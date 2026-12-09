@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { createClient } from "@/utils/supabase/client";
+import { readSafeXlsx } from "@/utils/xlsxSafety";
 
 type Status = "pending" | "verified" | "rejected";
 type Category = "fashion" | "non_fashion" | "unclassified";
@@ -21,11 +22,6 @@ type Variant = {
   sku: string;
   color: string | null;
   size: string | null;
-};
-
-type SheetData = {
-  sheet: string;
-  data: unknown[][];
 };
 
 type Prepared = {
@@ -184,7 +180,7 @@ export default function SkuMappingExcelImport({
       const { default: readExcelFile } =
         await import("read-excel-file/browser");
 
-      const sheets = await readExcelFile(file);
+      const sheets = await readExcelFile(await readSafeXlsx(file, 5 * 1024 * 1024));
 
       let table: unknown[][] = [];
       let headerAt = -1;

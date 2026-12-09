@@ -142,6 +142,10 @@ function formatError(cause: unknown, context?: string) {
     typeof error?.code === "string" || typeof error?.code === "number"
       ? String(error.code)
       : "";
+  // Supabase includes the client stack in details when fetch itself fails.
+  if (!code && /^(?:TypeError: )?(?:Failed to fetch|NetworkError when attempting to fetch resource\.|Load failed)$/i.test(message)) {
+    return [context, "Koneksi gagal. Coba muat ulang halaman."].filter(Boolean).join(" — ");
+  }
   const details = typeof error?.details === "string" ? error.details : "";
   const hint = typeof error?.hint === "string" ? error.hint : "";
   const nextStep =
@@ -743,15 +747,15 @@ export default function ProductionOperationsPage() {
   const selectedHasPendingQuote = quotes.some((quote) => quote.vendor_id === quoteVendor && quote.variant_id === quoteVariant);
   const priceBefore = selectedPriceLine?.vendor_unit_price ?? selectedPriceLine?.hpp_master ?? null;
   if (loading) {
-    return <main className="p-6 text-sm text-slate-600">Memuat Production Planning…</main>;
+    return <main data-wms-module="production" className="p-6 text-sm text-slate-600">Memuat Production Planning…</main>;
   }
 
   return (
-    <main className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
+    <main data-wms-module="production" className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-sm font-semibold text-indigo-700">HI.PRIMA WMS · V4.3C</p>
-          <h1 className="mt-1 text-2xl font-bold text-slate-900">
+          <h1 data-wms-page-title="" className="mt-1 text-2xl font-bold text-slate-900">
             Review &amp; Persetujuan
           </h1>
           <p className="mt-2 max-w-3xl text-sm text-slate-600">

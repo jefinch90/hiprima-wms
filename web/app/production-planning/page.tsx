@@ -424,7 +424,7 @@ export default function ProductionPlanningPage() {
     "focus:border-slate-800";
 
   return (
-        <main className="min-w-0 flex-1 overflow-x-hidden p-4 md:p-8">
+        <main data-wms-module="production" className="min-w-0 flex-1 overflow-x-hidden p-4 md:p-8">
           <div className="mx-auto w-full min-w-0 max-w-[1500px] space-y-6">
 
             <div className="flex flex-wrap items-start justify-between gap-4">
@@ -432,17 +432,17 @@ export default function ProductionPlanningPage() {
                 <div className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
                   Hi.PRIMA WMS
                 </div>
-                <h1 className="mt-2 text-2xl font-bold tracking-tight md:text-3xl">
-                  Production Planning
+                <h1 data-wms-page-title="" className="mt-2 text-2xl font-bold tracking-tight md:text-3xl">
+                  Perencanaan Produksi
                 </h1>
                 <p className="mt-2 text-sm text-slate-500">
-                  Weekly Smart Replenishment · Fashion
+                  Pengisian Ulang Mingguan · Fashion
                 </p>
               </div>
 
               <div className="flex flex-wrap gap-2">
                 <span className="rounded-xl bg-amber-100 px-4 py-2.5 text-sm font-semibold text-amber-900">
-                  Simulation / Draft
+                  Simulasi / Draf
                 </span>
               </div>
             </div>

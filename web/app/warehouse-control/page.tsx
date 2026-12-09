@@ -5,6 +5,7 @@ import {
   useRef, useState
 } from "react";
 import Link from "next/link";
+import { Upload } from "lucide-react";
 import QtyRefreshV473 from "./QtyRefreshV473";
 import { useRouter } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
@@ -12,6 +13,7 @@ import IntegratedOpeningImport, {
   type IntegratedBatch
 } from "./IntegratedOpeningImport";
 import { createClient } from "@/utils/supabase/client";
+import { WmsPageHeader } from "@/components/wms/DesignSystem";
 
 type Warehouse = {
   id: string;
@@ -140,12 +142,12 @@ const panel =
   "min-w-0 rounded-2xl border border-slate-200 bg-white p-4 md:p-5";
 
 const tabs = [
-  ["overview", "Overview"],
+  ["overview", "Ringkasan"],
   ["transfer", "Transfer"],
-  ["staff", "Staff Access"],
-  ["import", "Opening Import"],
+  ["staff", "Akses Staf"],
+  ["import", "Impor Stok Awal"],
   ["qty-refresh", "Pembaruan Stok Akhir"],
-  ["opname", "Stock Opname Lama"],
+  ["opname", "Riwayat Stock Opname"],
   ["live", "Go Live"],
 ] as const;
 
@@ -185,6 +187,7 @@ export default function WarehouseControlPage() {
 
   const [integrated, setIntegrated] =
     useState<IntegratedBatch | null>(null);
+  const [cutover, setCutover] = useState<{ appliedAt: string | null; applied: boolean; ready: boolean } | null>(null);
   const [liveConfirmation, setLiveConfirmation] = useState("");
 
   const rpc = useCallback(async (
@@ -203,9 +206,22 @@ export default function WarehouseControlPage() {
     setVerified(release === "PASS");
 
     if (["owner","admin"].includes(control.role)) {
-      const latest = await rpc("wms_v462_latest");
-      setIntegrated(latest as IntegratedBatch | null);
+      setCutover(null);
+      setIntegrated(null);
+      const [audit, legacy] = await Promise.allSettled([
+        supabase.rpc("wms_v474_cutover_summary"),
+        rpc("wms_v462_latest"),
+      ]);
+      if (legacy.status === "fulfilled") setIntegrated(legacy.value as IntegratedBatch | null);
+      if (audit.status === "fulfilled" && !audit.value.error) {
+        const summary = audit.value.data as { applied_at?: string; final_apply_pass?: boolean; activation_ready?: boolean } | null;
+        const appliedAt = typeof summary?.applied_at === "string" && Number.isFinite(Date.parse(summary.applied_at))
+          ? summary.applied_at : null;
+        const applied = appliedAt !== null && summary?.final_apply_pass === true;
+        setCutover({ appliedAt, applied, ready: applied && summary?.activation_ready === true });
+      }
     } else {
+      setCutover(null);
       setIntegrated(null);
     }
 
@@ -223,7 +239,7 @@ export default function WarehouseControlPage() {
     } else {
       setOpnames([]);
     }
-  }, [rpc]);
+  }, [rpc, supabase]);
 
   useEffect(() => {
     let active = true;
@@ -517,7 +533,7 @@ export default function WarehouseControlPage() {
       if (
         !owner || !verified ||
         state?.phase !== "READY" ||
-        integrated?.status !== "APPLIED" ||
+        cutover?.ready !== true ||
         liveConfirmation !== "GO LIVE"
       ) return;
 
@@ -535,8 +551,6 @@ export default function WarehouseControlPage() {
     });
   }
 
-  const batch = state?.latest_batch;
-
   const visibleTabs = tabs.filter(([id]) =>
     id === "overview" ||
     (id === "transfer" && state?.role !== "viewer") ||
@@ -544,27 +558,23 @@ export default function WarehouseControlPage() {
   );
 
   return (
-    <div className="hiprima-wcc min-h-screen w-full overflow-x-hidden bg-slate-50 text-slate-900">
+    <div className="hiprima-wcc min-h-screen w-full bg-slate-50 text-slate-900">
       <div className="flex min-h-screen w-full">
         <Sidebar />
 
-        <main className="min-w-0 flex-1 overflow-x-hidden p-4 md:p-8">
+        <main data-wms-module="warehouse" className="min-w-0 flex-1 p-4 md:p-8">
           <div className="mx-auto max-w-[1400px] space-y-5">
 
-            <header className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-sm text-slate-500">Hi.PRIMA WMS</p>
-                <h1 className="text-2xl font-bold md:text-3xl">
-                  Warehouse Control Center
-                </h1>
-                <p className="mt-1 text-sm text-slate-600">
-                  Multi-Warehouse Operations
-                </p>
-              </div>
-              <Link href="/stock-movement" className={secondary}>
-                Stock Movement
-              </Link>
-            </header>
+            <WmsPageHeader
+              eyebrow="OPERASI GUDANG"
+              title="Pusat Kontrol Gudang"
+              description="Kelola kesiapan, transfer, dan akses gudang."
+              actions={
+                <Link href="/stock-movement" className={secondary}>
+                  Pergerakan Stok
+                </Link>
+              }
+            />
 
             {error && (
               <div className="break-words rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
@@ -580,7 +590,7 @@ export default function WarehouseControlPage() {
 
             {!state ? (
               <section className={panel}>
-                Memuat Warehouse Control Center...
+                Memuat Pusat Kontrol Gudang...
                 <button className={secondary + " ml-3"}
                   onClick={() => void run(refresh)}>
                   Coba lagi
@@ -591,7 +601,7 @@ export default function WarehouseControlPage() {
                 <section className={panel}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <p className="text-xs text-slate-500">Operational Status</p>
+                      <p className="text-xs text-slate-500">Status Operasional</p>
                       <h2 className={"text-xl font-bold " +
                         (live ? "text-green-700" : "text-amber-700")}>
                         {state.phase}
@@ -599,7 +609,7 @@ export default function WarehouseControlPage() {
                     </div>
                     <button className={secondary} disabled={busy}
                       onClick={() => void run(refresh)}>
-                      Refresh
+                      Perbarui
                     </button>
                   </div>
 
@@ -611,7 +621,7 @@ export default function WarehouseControlPage() {
 
                   {!verified && (
                     <p className="mt-2 text-sm text-red-700">
-                      Final regression belum terverifikasi.
+                      Pemeriksaan akhir belum terverifikasi.
                     </p>
                   )}
                 </section>
@@ -622,6 +632,9 @@ export default function WarehouseControlPage() {
                       disabled={busy}
                       className={tab === id ? btn : secondary}
                       onClick={() => setTab(id)}>
+                      {id === "qty-refresh" && (
+                        <Upload aria-hidden="true" className="pointer-events-none absolute top-1/2 left-[10px] size-[17px] -translate-y-1/2 sm:left-[13px] sm:size-[19px]" />
+                      )}
                       {label}
                     </button>
                   ))}
@@ -656,7 +669,7 @@ export default function WarehouseControlPage() {
                       {[
                         ["Backend Final Regression", verified],
                         ["Stock Opname lama ditutup", state.open_opnames === 0],
-                        ["Integrated Opening Applied", (admin ? integrated?.status === "APPLIED" : batch?.status === "APPLIED") || live],
+                        ["Audit Opening V4.7.2", admin && cutover?.applied === true],
                         ["Dua gudang aktif", activeWarehouses.length === 2],
                         ["Owner Go Live Approval", live]
                       ].map(([label, done]) => (
@@ -964,7 +977,15 @@ export default function WarehouseControlPage() {
                       sistem telah di-deploy dan staf siap bekerja.
                     </p>
 
-                    {owner && state.phase === "READY" && verified && integrated?.status === "APPLIED" && (
+                    {cutover?.appliedAt && cutover.applied && (
+                      <p className="mt-2 text-sm text-slate-600">
+                        Audit V4.7.2 tercatat pada {new Date(cutover.appliedAt).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })} WIB.
+                      </p>
+                    )}
+                    {!cutover?.ready && (
+                      <p className="mt-2 text-sm text-amber-800">Bukti kesiapan aktivasi belum terverifikasi.</p>
+                    )}
+                    {owner && state.phase === "READY" && verified && cutover?.ready === true && (
                       <>
                         <input className={field}
                           placeholder="Ketik GO LIVE"

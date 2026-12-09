@@ -41,7 +41,7 @@ export default function ProductionOrdersPage() {
   const [message,setMessage]=useState("");
   const [error,setError]=useState("");
   const [tab,setTab]=useState<"po"|"initial">("po");
-  const [selected,setSelected]=useState("");
+  const [selected,setSelectedState]=useState("");
   const [vendorId,setVendorId]=useState("");
   const [poNumber,setPoNumber]=useState("");
   const [poDate,setPoDate]=useState(nowDate());
@@ -74,6 +74,16 @@ export default function ProductionOrdersPage() {
   const [verifiedPo,setVerifiedPo]=useState<VerifiedCommercialPo|null>(null);
   const [verifiedPoBusy,setVerifiedPoBusy]=useState(false);
   const [verifiedPoMessage,setVerifiedPoMessage]=useState("");
+  const setSelected = (id: string) => {
+    setSelectedState(id);
+    setEtaOrigin({ id, mode: "checking" });
+    setPoSkuQuery("");
+    setPoProductFilter("ALL");
+    setPoSkuPage(1);
+    setVerifiedPo(null);
+    setVerifiedPoBusy(false);
+    setVerifiedPoMessage("");
+  };
 
   const [showPoPreview,setShowPoPreview]=useState(false);
   const [bulkConfirmed,setBulkConfirmed]=useState(false);
@@ -145,7 +155,6 @@ export default function ProductionOrdersPage() {
   // Read-only, fail-closed bila hubungan PO tidak dapat diverifikasi.
   useEffect(()=>{
     let active=true;
-    setEtaOrigin({id:selected,mode:"checking"});
     if(!selected)return ()=>{active=false;};
     void (async()=>{
       try{
@@ -252,7 +261,6 @@ const poVendorName=(vendorId:string)=>vendors.find(v=>v.id===vendorId)?.vendor_n
     }catch(e){setError("Gagal membuat PDF: "+(e instanceof Error?e.message:String(e)));}
   }
 
-  useEffect(()=>{setPoSkuQuery("");setPoProductFilter("ALL");setPoSkuPage(1);},[selected]);
   const poProductName=(l:Line)=>String(l.source_product_name||"Tanpa Nama Produk").trim()||"Tanpa Nama Produk";
   const poProducts=Array.from(new Set(selectedLines.map(poProductName))).sort((a,b)=>a.localeCompare(b,"id"));
   const filteredPoLines=selectedLines.filter(l=>{
@@ -337,8 +345,6 @@ const poVendorName=(vendorId:string)=>vendors.find(v=>v.id===vendorId)?.vendor_n
 
 
   // Data selalu diambil ulang ketika dokumen RESMI akan diunduh.
-  useEffect(()=>{setVerifiedPo(null);setVerifiedPoMessage("");},[selected]);
-
   async function checkAndReadOfficialPo():Promise<VerifiedCommercialPo>{
     if(!owner)throw new Error("Hanya Owner/Admin boleh melihat atau mengekspor harga PO resmi.");
     const po=selectedOrder;
@@ -597,11 +603,11 @@ const poVendorName=(vendorId:string)=>vendors.find(v=>v.id===vendorId)?.vendor_n
   const inp="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm";
   const soft="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm disabled:opacity-40";
 
-  return <main className="min-w-0 flex-1 overflow-x-hidden p-4 md:p-6 lg:p-8">
+  return <main data-wms-module="production" className="min-w-0 flex-1 overflow-x-hidden p-4 md:p-6 lg:p-8">
       <div className="mx-auto max-w-7xl min-w-0 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><h1 className="text-2xl font-bold">Production Order & Incoming</h1><p className="text-sm text-slate-500">PO Final, Ready at Vendor, pengiriman, dan penerimaan WMS</p></div>
-          <button className={soft} disabled={busy} onClick={()=>void run("Refresh",reload)}>Refresh Data</button>
+          <div><h1 data-wms-page-title="" className="text-2xl font-bold">Pesanan Produksi & Barang Masuk</h1><p className="text-sm text-slate-500">PO Final, kesiapan vendor, pengiriman, dan penerimaan WMS</p></div>
+          <button className={soft} disabled={busy} onClick={()=>void run("Refresh",reload)}>Perbarui Data</button>
         </div>
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Data Excel awal masih <b>Review/Draft</b>. Barang Ready berarti selesai diproduksi di vendor, <b>bukan</b> sudah diterima gudang. Incoming aktif hanya dari PO Final; stok bertambah hanya melalui Inbound WMS.</div>
         {error && <div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">{error}</div>}

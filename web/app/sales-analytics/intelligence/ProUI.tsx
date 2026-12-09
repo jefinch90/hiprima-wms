@@ -9,8 +9,8 @@ import {
   rank as baseRank,matrix,csvCell,norm
 } from "./analytics";
 import {
-  ProRow,Range,SnapshotView,unknown,clean,variantKey,
-  proHour,shiftMonth,validRange,coverage,previousRange,
+  ProRow,Range,SnapshotView,unknown,variantKey,
+  shiftMonth,validRange,coverage,previousRange,
   inRange,abc,decline,band,groupTime,enrich,
   returnRank
 } from "./pro";
@@ -165,22 +165,22 @@ const pct=(v:number|null)=>v===null?"N/A":df.format(v)+"%";
 const unitValue=(a:Agg)=>a.units>0?money(a.net/a.units):"N/A";
 
 const card="min-w-0 rounded-xl border border-slate-200 bg-white p-3 md:p-4 shadow-sm";
-const button="shrink-0 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold hover:bg-violet-50 disabled:opacity-40";
+const button="shrink-0 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold hover:bg-wms-cloud disabled:opacity-40";
 const field="min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm";
-const selected="!bg-violet-700 !text-white !border-violet-700";
+const selected="!bg-wms-teal !text-white !border-wms-teal";
 const title="text-lg font-bold text-slate-900";
-const colors=["#6d28d9","#ea580c","#0f766e","#2563eb","#db2777","#ca8a04","#64748b","#0891b2"];
+const colors=["#6366f1","#ea580c","#0f766e","#2563eb","#db2777","#ca8a04","#64748b","#0891b2"];
 
 const modules=[
-  {id:"overview",name:"Overview",icon:"01",subs:["Executive"]},
-  {id:"trend",name:"Sales Trends",icon:"02",subs:["Trend","Comparison","Decline Analyzer"]},
-  {id:"channel",name:"Channel & Account",icon:"03",subs:["Overview","Channel Detail","Accounts","Sales Users"]},
-  {id:"product",name:"Product & SKU",icon:"04",subs:["Overview","Master Product","SKU","Variant","Category","ABC & Pareto","Growth Matrix"]},
-  {id:"pricing",name:"Price & Promotion",icon:"05",subs:["Overview","Price Distribution","Promotion","Simulation"]},
-  {id:"returns",name:"Return Analytics",icon:"06",subs:["Overview","Return Trend","Return SKU","Return Channel"]},
-  {id:"time",name:"Time Intelligence",icon:"07",subs:["Heatmap","Weekday","Hour","Campaign Calendar"]},
-  {id:"forecast",name:"Target & Forecast",icon:"08",subs:["Target & Run Rate","Scenario Simulator"]},
-  {id:"opportunity",name:"Opportunity",icon:"09",subs:["Priority Actions","Data Quality"]}
+  {id:"overview",name:"Ringkasan",icon:"01",subs:["Eksekutif"]},
+  {id:"trend",name:"Tren Penjualan",icon:"02",subs:["Tren","Perbandingan","Analisis Penurunan"]},
+  {id:"channel",name:"Kanal & Akun",icon:"03",subs:["Ringkasan","Rincian Kanal","Akun","Pengguna Penjualan"]},
+  {id:"product",name:"Produk & SKU",icon:"04",subs:["Ringkasan","Produk Master","SKU","Varian","Kategori","ABC & Pareto","Matriks Pertumbuhan"]},
+  {id:"pricing",name:"Harga & Promosi",icon:"05",subs:["Ringkasan","Sebaran Harga","Promosi","Simulasi"]},
+  {id:"returns",name:"Analisis Retur",icon:"06",subs:["Ringkasan","Tren Retur","SKU Retur","Kanal Retur"]},
+  {id:"time",name:"Analisis Waktu",icon:"07",subs:["Peta Kepadatan","Hari","Jam","Kalender Kampanye"]},
+  {id:"forecast",name:"Target & Proyeksi",icon:"08",subs:["Target & Laju","Simulasi Skenario"]},
+  {id:"opportunity",name:"Peluang",icon:"09",subs:["Prioritas Tindakan","Kualitas Data"]}
 ];
 
 type GroupKey=(r:ProRow)=>string;
@@ -328,7 +328,7 @@ function Kpi({name,value,detail,tone="violet"}:{
 }) {
 
   const style:Record<string,string>={
-    violet:"border-violet-100 bg-violet-50 text-violet-900",
+    violet:"border-indigo-100 bg-indigo-50 text-indigo-900",
     teal:"border-emerald-100 bg-emerald-50 text-emerald-900",
     rose:"border-rose-100 bg-rose-50 text-rose-900",
     amber:"border-amber-100 bg-amber-50 text-amber-900",
@@ -404,7 +404,7 @@ function BarList({rows,onPick,value="net",limit=12}:{
 
 function OrderedBars({rows,metric="net",onPick}:{rows:Rank[];metric?:"net"|"units"|"returned"|"refund";onPick?:(n:string)=>void}) {
   const max=Math.max(1,...rows.map(r=>Math.abs(r[metric])));
-  return <div className="mt-4 overflow-x-auto"><div className="flex min-w-[520px] items-end gap-1 border-b border-slate-200">{rows.map(r=><button key={r.name} className="flex min-w-[38px] flex-1 flex-col items-center justify-end gap-1 text-xs" title={r.name+": "+(metric==="net"||metric==="refund"?money(r[metric]):num(r[metric]))} onClick={()=>onPick?.(r.name)}><span className="text-[10px]">{compact.format(r[metric])}</span><span className="w-3/4 rounded-t" style={{height:Math.max(2,Math.abs(r[metric])/max*110),background:r[metric]<0?"#e11d48":"#7c3aed"}}/><span className="pb-1 text-[10px]">{r.name.replace(" ribu"," ").replace("Rp","")}</span></button>)}</div></div>;
+  return <div className="mt-4 overflow-x-auto"><div className="flex min-w-[520px] items-end gap-1 border-b border-slate-200">{rows.map(r=><button key={r.name} className="flex min-w-[38px] flex-1 flex-col items-center justify-end gap-1 text-xs" title={r.name+": "+(metric==="net"||metric==="refund"?money(r[metric]):num(r[metric]))} onClick={()=>onPick?.(r.name)}><span className="text-[10px]">{compact.format(r[metric])}</span><span className="w-3/4 rounded-t" style={{height:Math.max(2,Math.abs(r[metric])/max*110),background:r[metric]<0?"#e11d48":"#6366f1"}}/><span className="pb-1 text-[10px]">{r.name.replace(" ribu"," ").replace("Rp","")}</span></button>)}</div></div>;
 }
 
 function Donut({rows,onPick,value="net"}:{
@@ -455,7 +455,7 @@ function Waterfall({a}:{a:Agg}) {
   const items=[
     {name:"Gross",low:0,high:a.gross,c:"#0f766e",v:a.gross},
     {name:"Diskon",low:a.gross-a.discount,high:a.gross,c:"#ca8a04",v:a.discount},
-    {name:"Promosi",low:a.gross-a.discount-a.promo,high:a.gross-a.discount,c:"#7c3aed",v:a.promo},
+    {name:"Promosi",low:a.gross-a.discount-a.promo,high:a.gross-a.discount,c:"#6366f1",v:a.promo},
     {name:"Refund",low:calculated,high:calculated+a.refund,c:"#e11d48",v:a.refund},
     {name:"Net",low:0,high:a.net,c:"#0f766e",v:a.net}
   ];
@@ -579,7 +579,7 @@ function TrendChart({rows,metric="net",onPick}:{
               <line key={"line"+r.name}
                 x1={x(i-1)} y1={y(p)}
                 x2={x(i)} y2={y(v)}
-                stroke="#7c3aed" strokeWidth="3"
+                stroke="#6366f1" strokeWidth="3"
                 strokeDasharray={
                   r.covered<r.days||rows[i-1].covered<rows[i-1].days||partialMonth(r)||partialMonth(rows[i-1])
                     ?"5 5":undefined
@@ -604,7 +604,7 @@ function TrendChart({rows,metric="net",onPick}:{
                 }}>
                 <circle cx={x(i)} cy={y(v)}
                   r={hover===i?6:rows.length>100?2:4}
-                  fill="#7c3aed" stroke="white" strokeWidth="1"/>
+                  fill="#6366f1" stroke="white" strokeWidth="1"/>
                 <title>{r.name}: {fmt(v)}</title>
               </g>
             );
@@ -620,7 +620,7 @@ function TrendChart({rows,metric="net",onPick}:{
       </div>
       {rows.some(partialMonth)&&<p className="text-xs text-amber-800">* Bulan parsial, bukan perbandingan bulan penuh.</p>}
       {hover!==null&&rows[hover]&&values[hover]!==null&&
-        <p aria-live="polite" className="rounded-lg bg-violet-50 p-3 text-sm">
+        <p aria-live="polite" className="rounded-lg bg-wms-cloud p-3 text-sm">
           <b>{rows[hover].name}</b>
           {" | "}{fmt(values[hover]!)}
           {" | Cakupan "}{rows[hover].covered}/{rows[hover].days}
@@ -694,13 +694,22 @@ function DataTable({
   const [search,setSearch]=useState("");
   const [sort,setSort]=useState(initialSort);
   const [size,setSize]=useState(25);
-  const [page,setPage]=useState(1);
+  const [pageState,setPageState]=useState<{filter:string|undefined;value:number}>({
+    filter:externalClass,value:1
+  });
+  const page=pageState.filter===externalClass?pageState.value:1;
+  const setPage=(value:number|((page:number)=>number))=>{
+    setPageState(current=>({
+      filter:externalClass,
+      value:typeof value==="function"
+        ?value(current.filter===externalClass?current.value:1)
+        :value
+    }));
+  };
   const [cols,setCols]=useState(initialColumns);
   const [localClass,setLocalClass]=useState("");
   const cls=externalClass??localClass;
   const setCls=onClassChange??setLocalClass;
-  useEffect(()=>setPage(1),[externalClass]);
-
   const validCols=cols.filter(c=>
     comparable||!["Previous","Delta","Growth"].includes(c)
   );
@@ -812,7 +821,7 @@ function DataTable({
 
       <div className="max-h-[650px] w-full overflow-auto rounded-xl border border-slate-100">
         <table className="w-full min-w-[650px] text-left text-xs">
-          <thead className="sticky top-0 z-10 bg-violet-50 text-slate-600">
+          <thead className="sticky top-0 z-10 bg-wms-cloud text-slate-600">
             <tr>
               <th className="p-3">Nama / Detail</th>
               {validCols.map(c=><th key={c} className="whitespace-nowrap p-3">{c}</th>)}
@@ -820,10 +829,10 @@ function DataTable({
           </thead>
           <tbody className="divide-y divide-slate-100">
             {display.map(r=>(
-              <tr key={r.name} className="hover:bg-violet-50">
+              <tr key={r.name} className="hover:bg-wms-cloud">
                 <td className="max-w-[320px] p-3 font-semibold">
                   {onPick?
-                    <button className="text-left text-violet-800 underline-offset-4 hover:underline" title={r.name}
+                    <button className="text-left text-wms-teal underline-offset-4 hover:underline" title={r.name}
                       onClick={()=>onPick(r.name)}>{displayName(r.name)}</button>:displayName(r.name)}
                 </td>
                 {validCols.map(c=>(
@@ -952,7 +961,30 @@ export default function ProUI({snapshot}:{
   const [elapsed,setElapsed]=useState(0);
   const [search,setSearch]=useState("");
 
-  const [detail,setDetail]=useState<Detail|null>(null);
+  const detailIdentity=useMemo(()=>[
+    range.start,range.end,compareMode,customCompare.start,
+    customCompare.end,preset,channelFilter,account,category,
+    segment,search,tab,sub
+  ],[
+    range.start,range.end,compareMode,customCompare.start,
+    customCompare.end,preset,channelFilter,account,category,
+    segment,search,tab,sub
+  ]);
+  const targetIdentity=useMemo(()=>[
+    range.start,range.end,preset,channelFilter,account,
+    category,segment,search
+  ],[
+    range.start,range.end,preset,channelFilter,account,
+    category,segment,search
+  ]);
+  const [detailState,setDetailState]=useState<{
+    identity:object;value:Detail|null
+  }|null>(null);
+  const detail=detailState?.identity===detailIdentity
+    ?detailState.value:null;
+  const setDetail=(value:Detail|null)=>{
+    setDetailState({identity:detailIdentity,value});
+  };
   const [trendMode,setTrendMode]=useState("monthly");
   const [trendMetric,setTrendMetric]=useState<"net"|"units"|"refund"|"returned">("net");
   const [matrixDays,setMatrixDays]=useState(30);
@@ -961,8 +993,22 @@ export default function ProUI({snapshot}:{
   const [minPromo,setMinPromo]=useState(40);
   const [priceStep,setPriceStep]=useState(100000);
 
-  const [target,setTarget]=useState("");
-  const [monthTarget,setMonthTarget]=useState("");
+  const [targetState,setTargetState]=useState<{
+    identity:object;value:string
+  }|null>(null);
+  const target=targetState?.identity===targetIdentity
+    ?targetState.value:"";
+  const setTarget=(value:string)=>{
+    setTargetState({identity:targetIdentity,value});
+  };
+  const [monthTargetState,setMonthTargetState]=useState<{
+    identity:object;value:string
+  }|null>(null);
+  const monthTarget=monthTargetState?.identity===targetIdentity
+    ?monthTargetState.value:"";
+  const setMonthTarget=(value:string)=>{
+    setMonthTargetState({identity:targetIdentity,value});
+  };
   const [scenario,setScenario]=useState(20);
   const [grossChange,setGrossChange]=useState(0);
   const [promoChange,setPromoChange]=useState(0);
@@ -976,14 +1022,20 @@ export default function ProUI({snapshot}:{
   const [advanced,setAdvanced]=useState(false);
   const [abcClass,setAbcClass]=useState("");
   const [matrixClass,setMatrixClass]=useState("");
-  const [campaignApplied,setCampaignApplied]=useState(false);
+  const [campaignAppliedState,setCampaignAppliedState]=useState<{
+    identity:object;value:boolean
+  }|null>(null);
+  const campaignApplied=campaignAppliedState?.identity===targetIdentity
+    ?campaignAppliedState.value:false;
+  const setCampaignApplied=(value:boolean)=>{
+    setCampaignAppliedState({identity:targetIdentity,value});
+  };
   const [refundReduction,setRefundReduction]=useState(20);
   const [hourMetric,setHourMetric]=useState<"net"|"units"|"returned"|"refund">("net");
 
   useEffect(()=>{
     let active=true;
 
-    setSegmentsReady(false);setRows([]);setElapsed(0);setMappingStatus("Memuat master read-only...");
     const started=Date.now();
     const timer=window.setInterval(()=>{if(active)setElapsed(Math.floor((Date.now()-started)/1000));},1000);
     const subscription=subscribeEnrichment(db,snapshot,p=>{if(active)setProgress(p);});
@@ -1033,7 +1085,6 @@ export default function ProUI({snapshot}:{
       } else {
         setTab("overview");setSub(0);
       }
-      setDetail(null);
     };
 
     sync();
@@ -1184,7 +1235,7 @@ export default function ProUI({snapshot}:{
     const prior=cmp?inRange(base,compare):[];
 
     return {
-      current,prior,cv,pc,valid,
+      current,rows:current,prior,cv,pc,valid,
       a:sum(current),b:sum(prior)
     };
   },[base,range,compare,snapshot]);
@@ -1208,7 +1259,7 @@ export default function ProUI({snapshot}:{
   const groups=useMemo(()=>{
 
     const get=(key:GroupKey)=>
-      rank(report.current,report.prior,key,report.valid);
+      rank(report.rows,report.prior,key,report.valid);
 
     return {
       channels:get(r=>r.channel),
@@ -1221,11 +1272,11 @@ export default function ProUI({snapshot}:{
       categories:get(r=>r.category)
     };
 
-  },[report]);
+  },[report.rows,report.prior,report.valid]);
 
   const trend=useMemo(()=>
-    buildTrend(report.current,range,snapshot.covered,trendMode),
-    [report.current,range,snapshot,trendMode]
+    buildTrend(report.rows,range,snapshot.covered,trendMode),
+    [report.rows,range,snapshot,trendMode]
   );
 
   const abcData=useMemo(()=>abc(groups.skus.filter(r=>r.rows>0)),[groups.skus]);
@@ -1287,15 +1338,15 @@ export default function ProUI({snapshot}:{
 
   const completeDays=useMemo(()=>dateList(range.start,range.end).filter(d=>snapshot.covered.has(d)),[range,snapshot]);
 
-  const weekdayStats=useMemo(()=>groupTime(report.current,completeDays,weekday).sort((a,b)=>b.average-a.average),[report.current,completeDays]);
+  const weekdayStats=useMemo(()=>groupTime(report.rows,completeDays,weekday).sort((a,b)=>b.average-a.average),[report.rows,completeDays]);
 
-  const calendarStats=useMemo(()=>groupTime(report.current,completeDays,calendarGroup).sort((a,b)=>b.average-a.average),[report.current,completeDays]);
+  const calendarStats=useMemo(()=>groupTime(report.rows,completeDays,calendarGroup).sort((a,b)=>b.average-a.average),[report.rows,completeDays]);
 
-  const validHours=useMemo(()=>report.current.filter(r=>r.hour!==unknown),[report.current]);
+  const validHours=useMemo(()=>report.rows.filter(r=>r.hour!==unknown),[report.rows]);
 
   const unknownHours=report.current.length-validHours.length;
 
-  const topMonth=useMemo(()=>buildTrend(report.current,range,snapshot.covered,"monthly").filter(r=>r.covered===r.days&&r.first.endsWith("-01")&&r.last===monthEnd(r.first)),[report.current,range,snapshot]);
+  const topMonth=useMemo(()=>buildTrend(report.rows,range,snapshot.covered,"monthly").filter(r=>r.covered===r.days&&r.first.endsWith("-01")&&r.last===monthEnd(r.first)),[report.rows,range,snapshot]);
 
   const recentMonth=topMonth[topMonth.length-1];
   const precedingMonth=topMonth[topMonth.length-2];
@@ -1305,16 +1356,11 @@ export default function ProUI({snapshot}:{
 
   const decomposition=decline(a,b,report.valid);
 
-  useEffect(()=>setDetail(null),[
-    range,compare,channelFilter,account,category,segment,search
-  ]);
-  useEffect(()=>{setTarget("");setMonthTarget("");setCampaignApplied(false);},[channelFilter,account,category,segment,search]);
-
-  if(!segmentsReady){const failed=mappingStatus.startsWith("Validasi");return <div className="rounded-2xl border border-violet-200 bg-white p-5 shadow-sm" role={failed?"alert":"status"}><h2 className="text-base font-bold">{failed?"Validasi segmen belum berhasil":"Menyiapkan Sales Intelligence"}</h2><p className="mt-2 text-sm text-slate-600">{failed?mappingStatus:"Histori sudah dibaca. Memvalidasi klasifikasi resmi V8 dan master produk."}</p>{!failed&&<><div className="mt-4 h-2 overflow-hidden rounded-full bg-violet-100"><div className="h-full w-1/3 animate-pulse rounded-full bg-violet-600"/></div><div className="mt-4 grid gap-2 sm:grid-cols-2"><div className="rounded-xl bg-slate-50 p-3 text-sm"><b>Master produk: {progress.masters}/3</b><p className="text-xs text-slate-500">Alias, varian dan produk</p></div><div className="rounded-xl bg-slate-50 p-3 text-sm"><b>Segmen V8: {progress.official?"selesai":"sedang diperiksa"}</b><p className="text-xs text-slate-500">Rekonsiliasi periode dan pembagian segmen</p></div></div><p className="mt-3 text-xs text-slate-500">Waktu tahap ini: {elapsed} detik. Tidak perlu klik Refresh Snapshot berulang.</p></>}<p className="mt-2 text-xs text-slate-500">Analisis ditampilkan hanya setelah validasi resmi lulus. Tidak ada perubahan database.</p></div>;}
+  if(!segmentsReady){const failed=mappingStatus.startsWith("Validasi");return <div className="rounded-2xl border border-wms-teal/20 bg-white p-5 shadow-sm" role={failed?"alert":"status"}><h2 className="text-base font-bold">{failed?"Validasi segmen belum berhasil":"Menyiapkan Sales Intelligence"}</h2><p className="mt-2 text-sm text-slate-600">{failed?mappingStatus:"Histori sudah dibaca. Memvalidasi klasifikasi resmi V8 dan master produk."}</p>{!failed&&<><div className="mt-4 h-2 overflow-hidden rounded-full bg-wms-mint"><div className="h-full w-1/3 animate-pulse rounded-full bg-wms-teal"/></div><div className="mt-4 grid gap-2 sm:grid-cols-2"><div className="rounded-xl bg-slate-50 p-3 text-sm"><b>Master produk: {progress.masters}/3</b><p className="text-xs text-slate-500">Alias, varian dan produk</p></div><div className="rounded-xl bg-slate-50 p-3 text-sm"><b>Segmen V8: {progress.official?"selesai":"sedang diperiksa"}</b><p className="text-xs text-slate-500">Rekonsiliasi periode dan pembagian segmen</p></div></div><p className="mt-3 text-xs text-slate-500">Waktu tahap ini: {elapsed} detik. Tidak perlu klik Refresh Snapshot berulang.</p></>}<p className="mt-2 text-xs text-slate-500">Analisis ditampilkan hanya setelah validasi resmi lulus. Tidak ada perubahan database.</p></div>;}
 
   const segmentPanel=<Panel name="Komposisi segmen produk" note="Basis periode dan filter dimensi aktif, sebelum filter segmen. Tiga segmen saling terpisah; klik untuk menganalisis.">
-    <div className="grid gap-2 sm:grid-cols-3">{segmentStats.map(v=><button key={v.name} aria-pressed={segment===v.name} onClick={()=>setSegment(v.name)} className={"rounded-2xl text-left "+(segment===v.name?"ring-2 ring-violet-600":"")}><Kpi name={v.name} value={money(v.net)} detail={num(v.rows)+" baris · "+num(v.units)+" unit · "+num(v.skus)+" SKU sumber"} tone={v.name==="Fashion"?"teal":v.name==="Perlu Review"?"amber":"blue"}/></button>)}</div>
-    <p className="mt-3 text-xs text-slate-600">Semua segmen: {money(sum(segmentScope).net)} · {num(segmentScope.length)} baris. <button className="text-violet-800 underline" onClick={()=>setSegment("")}>Lihat Semua Produk</button></p>
+    <div className="grid gap-2 sm:grid-cols-3">{segmentStats.map(v=><button key={v.name} aria-pressed={segment===v.name} onClick={()=>setSegment(v.name)} className={"rounded-2xl text-left "+(segment===v.name?"ring-2 ring-wms-teal":"")}><Kpi name={v.name} value={money(v.net)} detail={num(v.rows)+" baris · "+num(v.units)+" unit · "+num(v.skus)+" SKU sumber"} tone={v.name==="Fashion"?"teal":v.name==="Perlu Review"?"amber":"blue"}/></button>)}</div>
+    <p className="mt-3 text-xs text-slate-600">Semua segmen: {money(sum(segmentScope).net)} · {num(segmentScope.length)} baris. <button className="text-wms-teal underline" onClick={()=>setSegment("")}>Lihat Semua Produk</button></p>
   </Panel>;
   return (
     <div className="min-w-0 space-y-5">
@@ -1331,14 +1377,14 @@ export default function ProUI({snapshot}:{
       </div>
 
       <div id="si-nav-anchor"/>
-      <div id="si-sticky-nav" className="sticky top-0 z-30 min-w-0 rounded-xl border border-violet-200 bg-white p-2 shadow-md">
+      <div id="si-sticky-nav" className="sticky top-0 z-30 min-w-0 rounded-xl border border-slate-200 bg-white p-2 shadow-md">
 
         <nav aria-label="Sales Intelligence modules"
           className="hidden gap-1 overflow-x-auto pb-1 md:flex">
           {modules.map(m=>(
             <button key={m.id}
               aria-current={tab===m.id?"page":undefined}
-              className={"shrink-0 whitespace-nowrap rounded-lg px-2.5 py-2 text-xs font-semibold border "+(tab===m.id?selected:"border-slate-200 hover:bg-violet-50")}
+              className={"shrink-0 whitespace-nowrap rounded-lg px-2.5 py-2 text-xs font-semibold border "+(tab===m.id?selected:"border-slate-200 hover:bg-wms-cloud")}
               onClick={()=>go(m.id)}>
               {m.name}
             </button>
@@ -1358,13 +1404,13 @@ export default function ProUI({snapshot}:{
           {["",...options.channels].map((v,i)=><button key={v} aria-pressed={channelFilter===v} className="shrink-0 rounded-lg border px-2 py-1.5 text-xs font-semibold" style={{borderColor:channelColor(v,i),background:channelFilter===v?channelColor(v,i):"white",color:channelFilter===v?"white":channelColor(v,i)}} onClick={()=>{setChannel(v);setAccount("");}}>{v||"Semua channel"}</button>)}
         </div>
         <div className="hidden items-center gap-1 overflow-x-auto py-1 md:flex" aria-label="Segmen produk cepat">
-          <span className="mr-1 shrink-0 text-xs font-semibold text-slate-500">Segmen</span>{segmentOptions.map(v=><button key={v} aria-pressed={segment===v} onClick={()=>setSegment(v)} className={"shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-semibold "+(segment===v?selected:"border-slate-200 hover:bg-violet-50")}>{v||"Semua Produk"}</button>)}
+          <span className="mr-1 shrink-0 text-xs font-semibold text-slate-500">Segmen</span>{segmentOptions.map(v=><button key={v} aria-pressed={segment===v} onClick={()=>setSegment(v)} className={"shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-semibold "+(segment===v?selected:"border-slate-200 hover:bg-wms-cloud")}>{v||"Semua Produk"}</button>)}
         </div>
         <div className="flex flex-wrap items-center gap-2 py-1 text-xs text-slate-600">
           <b>{range.start} — {range.end}</b><span>• {report.cv.covered}/{report.cv.days} hari</span><span className="hidden lg:inline">vs {compare.start} — {compare.end}</span>
           <span className="hidden truncate md:inline">{account||"Semua akun"} · {category||"Semua kategori"} · {segment||"Semua produk"}</span>
           <input className={field+" hidden md:block flex-1 max-w-[240px] py-1"} aria-label="Cari produk atau SKU" placeholder="Cari produk / SKU" value={search} onChange={e=>setSearch(e.target.value)}/>
-          <button className="text-violet-800 underline" onClick={()=>{quick("YTD");setChannel("");setAccount("");setCategory("");setSegmentChoice(null);setAbcClass("");setMatrixClass("");setSearch("");}}>Reset</button>
+          <button className="text-wms-teal underline" onClick={()=>{quick("YTD");setChannel("");setAccount("");setCategory("");setSegmentChoice(null);setAbcClass("");setMatrixClass("");setSearch("");}}>Reset</button>
           {!report.valid&&<span className="text-amber-800">Pembanding belum lengkap</span>}
         </div>
         {rangeError&&<p role="alert" className="text-xs text-rose-700">{rangeError}</p>}
@@ -1567,7 +1613,7 @@ export default function ProUI({snapshot}:{
           <Panel name="Trend Detail" note="MoM hanya untuk dua bulan penuh yang tercakup.">
             <div className="max-h-[650px] overflow-auto">
               <table className="w-full min-w-[760px] text-left text-xs">
-                <thead className="sticky top-0 bg-violet-50">
+                <thead className="sticky top-0 bg-wms-cloud">
                   <tr>{["Periode","Cakupan","Net","Unit","Refund","MoM","Status"]
                     .map(x=><th key={x} className="p-3">{x}</th>)}</tr>
                 </thead>
@@ -1789,7 +1835,7 @@ export default function ProUI({snapshot}:{
             {["A","B","C","Review"].map(c=>{
               const list=abcData.rows.filter(r=>r.matrix===c);
               const net=list.reduce((a,r)=>a+r.net,0);
-              return <button key={c} aria-pressed={abcClass===c} className={"rounded-2xl text-left "+(abcClass===c?"ring-2 ring-violet-600":"")} onClick={()=>{setAbcClass(old=>old===c?"":c);jumpTo("si-abc-table");}}><Kpi name={"ABC "+c} value={num(list.length)+" SKU"} detail={money(net)+(c!=="Review"?" · "+pct(ratio(net,abcData.total)):"")} tone={c==="A"?"teal":c==="Review"?"rose":"violet"}/></button>;
+              return <button key={c} aria-pressed={abcClass===c} className={"rounded-2xl text-left "+(abcClass===c?"ring-2 ring-wms-teal":"")} onClick={()=>{setAbcClass(old=>old===c?"":c);jumpTo("si-abc-table");}}><Kpi name={"ABC "+c} value={num(list.length)+" SKU"} detail={money(net)+(c!=="Review"?" · "+pct(ratio(net,abcData.total)):"")} tone={c==="A"?"teal":c==="Review"?"rose":"violet"}/></button>;
             })}
           </div>
 
@@ -1806,7 +1852,7 @@ export default function ProUI({snapshot}:{
                     textAnchor="end" fontSize="11">{v}%</text>
                 </g>
               ))}
-              <polyline fill="none" stroke="#7c3aed" strokeWidth="3"
+              <polyline fill="none" stroke="#6366f1" strokeWidth="3"
                 points={[
                   "45,225",
                   ...abcData.rows.filter(r=>r.cumulative!==null)
@@ -1839,7 +1885,7 @@ export default function ProUI({snapshot}:{
             {!matrixData.valid?<Notice>Pembanding belum lengkap.</Notice>:<>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 {["Rising Star","Star Product","Low Performer","Cash Cow"].map(c=>(
-                  <button key={c} aria-pressed={matrixClass===c} className={"rounded-2xl text-left "+(matrixClass===c?"ring-2 ring-violet-600":"")} onClick={()=>{setMatrixClass(v=>v===c?"":c);jumpTo("si-matrix-table");}}><Kpi name={c} value={num(matrixData.list.filter(r=>r.matrix===c).length)+" SKU"} detail={c==="Star Product"?"Omzet tinggi, growth positif · pertahankan":c==="Rising Star"?"Omzet rendah, growth positif · evaluasi potensi":c==="Cash Cow"?"Omzet tinggi, growth nonpositif · jaga omzet":"Omzet rendah, growth nonpositif · cek stok dan demand"} tone={c==="Star Product"?"teal":c==="Low Performer"?"rose":"violet"}/></button>
+                  <button key={c} aria-pressed={matrixClass===c} className={"rounded-2xl text-left "+(matrixClass===c?"ring-2 ring-wms-teal":"")} onClick={()=>{setMatrixClass(v=>v===c?"":c);jumpTo("si-matrix-table");}}><Kpi name={c} value={num(matrixData.list.filter(r=>r.matrix===c).length)+" SKU"} detail={c==="Star Product"?"Omzet tinggi, growth positif · pertahankan":c==="Rising Star"?"Omzet rendah, growth positif · evaluasi potensi":c==="Cash Cow"?"Omzet tinggi, growth nonpositif · jaga omzet":"Omzet rendah, growth nonpositif · cek stok dan demand"} tone={c==="Star Product"?"teal":c==="Low Performer"?"rose":"violet"}/></button>
                 ))}
               </div>
 
@@ -1849,7 +1895,7 @@ export default function ProUI({snapshot}:{
                 SKU tanpa baseline tidak masuk kuadran.
               </p>
 
-              <p className="mt-2 text-sm">Di luar kuadran: {num(matrixData.list.filter(r=>!["Star Product","Rising Star","Cash Cow","Low Performer"].includes(r.matrix??"")).length)} SKU. <button className="text-violet-800 underline" onClick={()=>setMatrixClass("")}>Semua SKU</button></p>
+              <p className="mt-2 text-sm">Di luar kuadran: {num(matrixData.list.filter(r=>!["Star Product","Rising Star","Cash Cow","Low Performer"].includes(r.matrix??"")).length)} SKU. <button className="text-wms-teal underline" onClick={()=>setMatrixClass("")}>Semua SKU</button></p>
               <details className="mt-3"><summary className="cursor-pointer text-sm font-semibold">Grafik scatter lanjutan</summary>
               <StrategyScatter rows={matrixData.list} active={matrixClass} onPick={n=>pick(n,keySku,inRange(base,matrixData.r),matrixData.r)}/>
               </details>
@@ -1960,7 +2006,7 @@ export default function ProUI({snapshot}:{
             <Kpi name="Refund / Gross" value={pct(ratio(a.refund,a.gross))} tone="amber"/>
           </div>
 
-          <Panel name="Return Rate per Channel" note="Rasio periode laporan, bukan cohort order.">{[...groups.channels].filter(r=>r.units>0).sort((x,y)=>(ratio(y.returned,y.units)??0)-(ratio(x.returned,x.units)??0)).map(r=><button key={r.name} className="mb-2 block w-full rounded-lg p-2 text-left hover:bg-violet-50" onClick={()=>pick(r.name,keyChannel)}><div className="flex justify-between text-sm"><b>{r.name}</b><b>{pct(ratio(r.returned,r.units))}</b></div><div className="mt-1 h-2 rounded bg-slate-100"><div className="h-2 rounded bg-rose-500" style={{width:Math.min(100,Math.max(0,ratio(r.returned,r.units)??0))+"%"}}/></div><p className="text-xs text-slate-500">Refund {money(r.refund)}</p></button>)}</Panel>
+          <Panel name="Return Rate per Channel" note="Rasio periode laporan, bukan cohort order.">{[...groups.channels].filter(r=>r.units>0).sort((x,y)=>(ratio(y.returned,y.units)??0)-(ratio(x.returned,x.units)??0)).map(r=><button key={r.name} className="mb-2 block w-full rounded-lg p-2 text-left hover:bg-wms-cloud" onClick={()=>pick(r.name,keyChannel)}><div className="flex justify-between text-sm"><b>{r.name}</b><b>{pct(ratio(r.returned,r.units))}</b></div><div className="mt-1 h-2 rounded bg-slate-100"><div className="h-2 rounded bg-rose-500" style={{width:Math.min(100,Math.max(0,ratio(r.returned,r.units)??0))+"%"}}/></div><p className="text-xs text-slate-500">Refund {money(r.refund)}</p></button>)}</Panel>
           <Panel name="Return Contribution">
             <Donut rows={groups.channels} value="returned"
               onPick={n=>pick(n,keyChannel)}/>
@@ -2055,8 +2101,8 @@ export default function ProUI({snapshot}:{
             const top=[...slots].sort((a,b)=>b.value-a.value).slice(0,5);
             return (
               <div className="space-y-4">
-                <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">{top.map((r,i)=><button key={r.d+r.h} className="rounded-xl border border-violet-200 bg-violet-50 p-3 text-left" onClick={()=>setDetail({name:r.d+" "+r.h,rows:validHours.filter(x=>weekday(x.date)===r.d&&x.hour===r.h)})}><p className="text-xs">#{i+1} · {r.d} {r.h}</p><b>{money(r.value)}</b><p className="text-xs text-slate-500">rata-rata per hari</p></button>)}</div>
-                <div className="flex flex-wrap items-center gap-2 text-xs"><span>Rendah</span>{[0,.25,.5,.75,1].map(f=><span key={f} className="flex items-center gap-1"><i className="inline-block h-4 w-4 rounded" style={{background:"#6d28d9",opacity:.08+.92*f}}/>{money(max*f)}</span>)}<span className="text-rose-700">Merah = net negatif</span></div>
+                <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">{top.map((r,i)=><button key={r.d+r.h} className="rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-left" onClick={()=>setDetail({name:r.d+" "+r.h,rows:validHours.filter(x=>weekday(x.date)===r.d&&x.hour===r.h)})}><p className="text-xs">#{i+1} · {r.d} {r.h}</p><b>{money(r.value)}</b><p className="text-xs text-slate-500">rata-rata per hari</p></button>)}</div>
+                <div className="flex flex-wrap items-center gap-2 text-xs"><span>Rendah</span>{[0,.25,.5,.75,1].map(f=><span key={f} className="flex items-center gap-1"><i className="inline-block h-4 w-4 rounded" style={{background:"#6366f1",opacity:.08+.92*f}}/>{money(max*f)}</span>)}<span className="text-rose-700">Merah = net negatif</span></div>
                 <div className="w-full overflow-x-auto"><div className="min-w-[870px]">
                   <div className="flex gap-1">
                     <div className="w-20 shrink-0"/>
@@ -2068,9 +2114,9 @@ export default function ProUI({snapshot}:{
                       <div className="w-20 shrink-0 text-xs">{d}</div>
                       {hours.map(h=>(
                         <button key={h}
-                          className="h-8 flex-1 rounded-md border border-white focus:ring-2 focus:ring-violet-600" disabled={!(counts.get(d)??0)}
+                          className="h-8 flex-1 rounded-md border border-white focus:ring-2 focus:ring-wms-teal" disabled={!(counts.get(d)??0)}
                           style={{
-                            background:!(counts.get(d)??0)?"#94a3b8":v(d,h)<0?"#e11d48":"#6d28d9",
+                            background:!(counts.get(d)??0)?"#94a3b8":v(d,h)<0?"#e11d48":"#6366f1",
                             opacity:.08+.92*Math.abs(v(d,h))/max
                           }}
                           title={d+" "+h+" "+money(v(d,h))}
@@ -2116,7 +2162,7 @@ export default function ProUI({snapshot}:{
                   <b>{money(r.average)}/hari</b>
                 </div>
                 <div className="mt-2 h-3 rounded-full bg-slate-200">
-                  <div className="h-3 rounded-full bg-violet-600"
+                  <div className="h-3 rounded-full bg-wms-teal"
                     style={{width:Math.abs(r.average)/
                       Math.max(1,...weekdayStats.map(x=>Math.abs(x.average)))*100+"%"}}/>
                 </div>
@@ -2220,7 +2266,7 @@ export default function ProUI({snapshot}:{
               value={monthTarget}
               onChange={e=>setMonthTarget(e.target.value)}/>
             {monthlyGoal>0&&<p className="mt-1 text-sm font-semibold">{money(monthlyGoal)} · simulasi bulan {mStart.slice(0,7)}</p>}
-            {monthlyGoal>0&&mValid&&<div className="mt-2 h-3 rounded-full bg-slate-100"><div className="h-3 rounded-full bg-violet-600" style={{width:Math.max(0,Math.min(100,mtd.net/monthlyGoal*100))+"%"}}/></div>}
+            {monthlyGoal>0&&mValid&&<div className="mt-2 h-3 rounded-full bg-slate-100"><div className="h-3 rounded-full bg-wms-teal" style={{width:Math.max(0,Math.min(100,mtd.net/monthlyGoal*100))+"%"}}/></div>}
             {monthlyGoal>0&&mValid&&pace!==null&&pace>0&&remaining>0&&<p className="mt-2 text-sm">Peningkatan pace yang diperlukan: <b>{pct((Math.max(0,monthlyGoal-mtd.net)/remaining/pace-1)*100)}</b></p>}
             {periodGoal>0&&monthlyGoal>0&&preset==="YTD"&&range.end.slice(5,7)==="12"&&mValid&&report.cv.covered===report.cv.days&&<Notice>Jika target Desember tercapai, proyeksi total tahun {money(a.net-mtd.net+monthlyGoal)}. Gap terhadap target tahun {money(periodGoal-(a.net-mtd.net+monthlyGoal))}.</Notice>}
             <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -2320,11 +2366,11 @@ export default function ProUI({snapshot}:{
               action:()=>go("opportunity",1)
             }
           ].map(item=>(
-            <div key={item.name} className={card+" border-l-4 border-l-violet-500"}>
+            <div key={item.name} className={card+" border-l-4 border-l-wms-indigo"}>
               <div className="flex flex-wrap justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-slate-500">{item.name}</p>
-                  <p className="mt-2 text-xl font-bold text-violet-900">{item.value}</p>
+                  <p className="mt-2 text-xl font-bold text-wms-ocean">{item.value}</p>
                   <p className="mt-2 text-sm text-slate-600">{item.note}</p>
                 </div>
                 <button className={button+" self-center"} onClick={item.action}>
@@ -2389,7 +2435,7 @@ export default function ProUI({snapshot}:{
             </div>
 
             <div className="space-y-4">
-              <p className="rounded-lg bg-violet-50 p-3 text-xs text-slate-700">Periode detail: {(detail.period??range).start} — {(detail.period??range).end} · {channelFilter||"Semua channel"} · {account||"Semua akun"} · {category||"Semua kategori"} · {segment||"Semua produk"}</p>
+              <p className="rounded-lg bg-wms-cloud p-3 text-xs text-slate-700">Periode detail: {(detail.period??range).start} — {(detail.period??range).end} · {channelFilter||"Semua channel"} · {account||"Semua akun"} · {category||"Semua kategori"} · {segment||"Semua produk"}</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Kpi name="Net Sales" value={money(sum(detail.rows).net)} tone="teal"/>
                 <Kpi name="Unit Terjual" value={num(sum(detail.rows).units)}/>

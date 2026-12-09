@@ -21,10 +21,11 @@ import {
 } from "react";
 
 import { useRouter } from "next/navigation";
-
 import Sidebar from "@/components/Sidebar";
+import SmartLocationSettings from "../locations/SmartLocationSettings";
 
 import { createClient } from "@/utils/supabase/client";
+import { useLocationSearch } from "@/utils/useLocationSearch";
 
 
 
@@ -603,6 +604,15 @@ export default function ProductsPage() {
   const router = useRouter();
 
   const supabase = useMemo(() => createClient(), []);
+  const locationSearch = useLocationSearch();
+  const urlParams =
+    locationSearch === null ? null : new URLSearchParams(locationSearch);
+  const initialSearch = urlParams?.get("q")?.trim() ?? "";
+  const initialPage = Math.max(
+    Number(urlParams?.get("page") ?? "1") || 1,
+    1,
+  );
+  const initialProductId = urlParams?.get("product") ?? "";
 
   const pageSize = 50;
 
@@ -621,13 +631,48 @@ export default function ProductsPage() {
 
 
 
-  const [searchInput, setSearchInput] = useState("");
+  const [searchInputState, setSearchInputState] =
+    useState<{ url: string | null; value: string } | null>(null);
+  const searchInput =
+    searchInputState?.url === locationSearch
+      ? searchInputState.value
+      : initialSearch;
+  const setSearchInput = (value: string) =>
+    setSearchInputState({ url: locationSearch, value });
 
-  const [search, setSearch] = useState("");
+  const [searchState, setSearchState] =
+    useState<{ url: string | null; value: string } | null>(null);
+  const search =
+    searchState?.url === locationSearch ? searchState.value : initialSearch;
+  const setSearch = (value: string) => {
+    setLoading(true);
+    setErrorMessage("");
+    setSearchState({ url: locationSearch, value });
+  };
 
-  const [currentPage, setCurrentPage] = useState(1);
+  const [currentPageState, setCurrentPageState] =
+    useState<{ url: string | null; value: number } | null>(null);
+  const currentPage =
+    currentPageState?.url === locationSearch
+      ? currentPageState.value
+      : initialPage;
+  const setCurrentPage = (value: number) => {
+    setLoading(true);
+    setErrorMessage("");
+    setCurrentPageState({ url: locationSearch, value });
+  };
 
-  const [selectedProductId, setSelectedProductId] = useState("");
+  const [selectedProductState, setSelectedProductState] =
+    useState<{ url: string | null; value: string } | null>(null);
+  const selectedProductId =
+    selectedProductState?.url === locationSearch
+      ? selectedProductState.value
+      : initialProductId;
+  const setSelectedProductId = (value: string) => {
+    setLoading(true);
+    setErrorMessage("");
+    setSelectedProductState({ url: locationSearch, value });
+  };
 
   const [selectedProduct, setSelectedProduct] = useState<ProductRow | null>(null);
 
@@ -639,7 +684,7 @@ export default function ProductsPage() {
 
   const [successMessage, setSuccessMessage] = useState("");
 
-  const [urlReady, setUrlReady] = useState(false);
+  const urlReady = locationSearch !== null;
 
   const [role, setRole] = useState("");
 
@@ -684,24 +729,6 @@ export default function ProductsPage() {
 
 
   const canManageMaster = role === "owner" || role === "admin";
-
-
-
-  useEffect(() => {
-
-    const params = new URLSearchParams(window.location.search);
-
-    setSearchInput(params.get("q")?.trim() ?? "");
-
-    setSearch(params.get("q")?.trim() ?? "");
-
-    setCurrentPage(Math.max(Number(params.get("page") ?? "1") || 1, 1));
-
-    setSelectedProductId(params.get("product") ?? "");
-
-    setUrlReady(true);
-
-  }, []);
 
 
 
@@ -754,14 +781,6 @@ export default function ProductsPage() {
   const loadProducts = useCallback(async () => {
 
     if (!urlReady) return;
-
-
-
-    setLoading(true);
-
-    setErrorMessage("");
-
-
 
     const offset = (currentPage - 1) * pageSize;
 
@@ -1143,8 +1162,7 @@ export default function ProductsPage() {
 
 
   useEffect(() => {
-
-    loadProducts();
+    void Promise.resolve().then(loadProducts);
 
   }, [loadProducts]);
 
@@ -1510,7 +1528,7 @@ export default function ProductsPage() {
 
       let productId = editingProduct?.id ?? "";
 
-      let oldImagePath = editingProduct?.image_path ?? null;
+      const oldImagePath = editingProduct?.image_path ?? null;
 
 
 
@@ -1822,7 +1840,7 @@ export default function ProductsPage() {
 
 
 
-        <main data-hp-v6="products" data-hp-v4-main="" data-hp-polish="products" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
+        <main data-wms-module="products" data-hp-v6="products" data-hp-v4-main="" data-hp-polish="products" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
 
           <div className="mx-auto w-full min-w-0 max-w-[1600px]">
 
@@ -1832,7 +1850,7 @@ export default function ProductsPage() {
 
                 <p className="text-sm text-slate-500">PT Prima Berkah Mulia</p>
 
-                <h1 data-hp-v6-title="" data-hp-v4-title="" className="mt-1 text-3xl font-bold">Master Produk</h1>
+                <h1 data-wms-page-title="" data-hp-v6-title="" data-hp-v4-title="" className="mt-1 text-3xl font-bold">Master Produk</h1>
 
                 <p className="mt-2 text-sm text-slate-500">Master produk, SKU, lifecycle, harga, dan stok Hi.PRIMA.</p>
 
@@ -2422,6 +2440,8 @@ export default function ProductsPage() {
               </div>
 
               <div className="grid gap-4 md:grid-cols-2"><label className="block"><span className="mb-2 block text-sm font-medium">Lifecycle Variant</span><select value={variantForm.lifecycle_status} onChange={(event) => setVariantForm((current) => { const lifecycle = event.target.value; return { ...current, lifecycle_status: lifecycle, is_active: lifecycle === "discontinued" ? false : current.is_active }; })} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm">{lifecycleOptionsForValue(variantForm.lifecycle_status).map((option) => <option key={option} value={option}>{VARIANT_LIFECYCLE_OPTIONS.includes(option) ? lifecycleLabel(option) : `Legacy: ${lifecycleLabel(option)}`}</option>)}</select><span className="mt-1 block text-xs text-slate-500">Draft = belum siap • Active = digunakan • Discontinued = dihentikan.</span></label><label className="flex items-center gap-3 rounded-xl border border-slate-200 p-4"><input type="checkbox" checked={variantForm.is_active} onChange={(event) => setVariantForm((current) => ({ ...current, is_active: event.target.checked }))} /><span><span className="block text-sm font-medium">Variant aktif</span><span className="block text-xs text-slate-500">ON = boleh dipakai transaksi baru. OFF = tidak dipakai transaksi baru; history tetap ada.</span></span></label></div>
+
+              {editingVariant && canManageMaster && <SmartLocationSettings key={editingVariant.variant_id} initialSku={editingVariant.sku} initialVariantId={editingVariant.variant_id} />}
 
               <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end"><button type="button" disabled={savingVariant} onClick={() => setShowVariantEditor(false)} className="rounded-xl border border-slate-300 px-5 py-3 text-sm font-medium">Batal</button><button type="submit" disabled={savingVariant} className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{savingVariant ? "Menyimpan..." : "Simpan Variant"}</button></div>
 

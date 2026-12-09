@@ -1,8 +1,10 @@
 import type { Workbook as ExcelWorkbook } from "exceljs";
+import { assertSafeXlsx } from "@/utils/xlsxSafety";
 
 // ExcelJS needs unprefixed SpreadsheetML tags for some generated workbooks.
 // Only normalize the known SpreadsheetML namespace, never cell values.
 export async function loadQtyWorkbook(buffer: ArrayBuffer): Promise<ExcelWorkbook> {
+  await assertSafeXlsx(buffer);
   const { Workbook } = await import("exceljs");
   try {
     const wb = new Workbook();

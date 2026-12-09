@@ -60,12 +60,12 @@ export default function UsersPage() {
   const [totalCount, setTotalCount] = useState(0);
 
   const loadUsers = useCallback(async () => {
-    setLoading(true);
-    setErrorMessage("");
-
     const {
       data: { user },
     } = await supabase.auth.getUser();
+
+    setLoading(true);
+    setErrorMessage("");
 
     if (!user) {
       router.replace("/login");
@@ -167,7 +167,7 @@ export default function UsersPage() {
   ]);
 
   useEffect(() => {
-    loadUsers();
+    void Promise.resolve().then(loadUsers);
   }, [loadUsers]);
 
   const totalPages = Math.max(
@@ -439,15 +439,15 @@ export default function UsersPage() {
       <div className="flex min-h-screen w-full max-w-full">
         <Sidebar />
 
-        <main data-hp-v6="users" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
+        <main data-wms-module="users" data-hp-v6="users" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
           <div className="mx-auto w-full min-w-0 max-w-[1500px]">
             <header className="mb-8">
               <p className="text-sm text-slate-500">
                 PT Prima Berkah Mulia
               </p>
 
-              <h1 data-hp-v6-title="" data-hp-v4-title="" className="mt-1 text-3xl font-bold">
-                Users
+              <h1 data-wms-page-title="" data-hp-v6-title="" data-hp-v4-title="" className="mt-1 text-3xl font-bold">
+                Manajemen Pengguna
               </h1>
 
               <p className="mt-2 text-sm text-slate-500">

@@ -1,1331 +1,953 @@
 "use client";
+
+import {
+  FormEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  Activity,
+  Archive,
+  ArrowLeftRight,
+  ArrowDown,
+  ArrowUp,
+  CircleAlert,
+  CircleCheck,
+  FileClock,
+  PackageMinus,
+  PackagePlus,
+  RotateCcw,
+  SlidersHorizontal,
+  Warehouse,
+} from "lucide-react";
+import Sidebar from "@/components/Sidebar";
+import {
+  WmsEmptyState,
+  WmsLoadingState,
+  WmsMetricCard,
+  WmsPageHeader,
+} from "@/components/wms/DesignSystem";
 import {
   WarehouseScope,
-  type WarehousePageProps
+  type WarehousePageProps,
 } from "@/components/WarehouseScope";
-
-
-
-import {
-
-  FormEvent,
-
-  useCallback,
-
-  useEffect,
-
-  useMemo,
-
-  useState,
-
-} from "react";
-
-import Link from "next/link";
-
-import { useRouter } from "next/navigation";
-
-import Sidebar from "@/components/Sidebar";
-
 import { createClient } from "@/utils/supabase/client";
-
-
+import {
+  classifyMovements,
+  type MovementRow,
+  type MovementTab,
+  type RuntimePhase,
+} from "./movementHistory";
 
 type AppRole =
-
   | "owner"
-
   | "admin"
-
   | "warehouse_manager"
-
   | "warehouse_staff"
-
   | "viewer";
 
-
-
-type MovementRow = {
-
-  movement_id: string;
-
-  movement_no: number | string;
-
-  movement_type: string;
-
-  created_at: string;
-
-  variant_id: string;
-
-  sku: string;
-
-  product_code: string;
-
-  product_name: string;
-
-  quantity: number | string;
-
-  from_location: string | null;
-
-  to_location: string | null;
-
-  reason: string | null;
-
-  reference_no: string | null;
-  sales_channel: string | null;
-
-  notes: string | null;
-
-  created_by: string | null;
-
-  total_count: number | string;
-
+type MovementFilters = {
+  search: string;
+  type: string;
+  reference: string;
+  salesChannel: string;
+  dateFrom: string;
+  dateTo: string;
 };
-
-
 
 const movementLabels: Record<string, string> = {
-
-  opening: "Opening",
-
-  inbound: "Inbound",
-
-  outbound: "Outbound",
-
+  opening: "Stok Awal",
+  inbound: "Barang Masuk",
+  outbound: "Barang Keluar",
   transfer: "Transfer",
-
-  adjustment_in: "Adjustment In",
-
-  adjustment_out: "Adjustment Out",
-
-  return_in: "Return In",
-
-  return_out: "Return Out",
-
+  adjustment_in: "Penyesuaian Masuk",
+  adjustment_out: "Penyesuaian Keluar",
+  return_in: "Retur Masuk",
+  return_out: "Retur Keluar",
 };
 
+const movementPageSize = 500;
+const tabLabels: Record<MovementTab, string> = {
+  operational: "Operasional",
+  migration: "Migrasi Stok",
+  archive: "Arsip Lama",
+  unclassified: "Perlu Verifikasi",
+};
 
+const officialSalesChannels = [
+  "TikTok Shop",
+  "Shopee",
+  "Tokopedia",
+  "Lazada",
+  "Website",
+  "WhatsApp",
+  "Offline Store",
+  "Bazaar/Event",
+  "Wholesale/Reseller",
+  "Other",
+];
+
+const emptyFilters: MovementFilters = {
+  search: "",
+  type: "",
+  reference: "",
+  salesChannel: "",
+  dateFrom: "",
+  dateTo: "",
+};
+
+function isAppRole(value: string): value is AppRole {
+  return [
+    "owner",
+    "admin",
+    "warehouse_manager",
+    "warehouse_staff",
+    "viewer",
+  ].includes(value);
+}
+
+function localDate(value: string) {
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(value));
+}
+
+function subscribeToSearchQuery(onChange: () => void) {
+  window.addEventListener("popstate", onChange);
+  return () => window.removeEventListener("popstate", onChange);
+}
+
+function getSearchQuerySnapshot() {
+  return new URLSearchParams(window.location.search).get("q")?.trim() ?? "";
+}
 
 export default function StockMovementPage() {
-  return <WarehouseScope history={true} render={props =>
-    <ScopedPage key={props.warehouseId || "ALL"} {...props} />
-  } />;
+  return (
+    <WarehouseScope
+      history
+      render={(props) => (
+        <ScopedPage key={props.warehouseId || "ALL"} {...props} />
+      )}
+    />
+  );
 }
 
 function ScopedPage({
   warehouseId,
   warehouseName,
-  renderWarehousePicker
+  renderWarehousePicker,
 }: WarehousePageProps) {
-
   const router = useRouter();
-
   const supabase = useMemo(() => createClient(), []);
-
-
-
+  const searchQuery = useSyncExternalStore(
+    subscribeToSearchQuery,
+    getSearchQuerySnapshot,
+    () => "",
+  );
+  const [userRole, setUserRole] = useState<AppRole | null>(null);
+  const [phase, setPhase] = useState<RuntimePhase | null>(null);
+  const [goLiveAt, setGoLiveAt] = useState<string | null>(null);
+  const [movements, setMovements] = useState<MovementRow[]>([]);
+  const [tab, setTab] = useState<MovementTab>("operational");
   const [pageSize, setPageSize] = useState(10);
-
-
-
-  const [userRole, setUserRole] = useState<AppRole | null>(
-
-    null
-
-  );
-
-
-
-  const [movements, setMovements] = useState<MovementRow[]>(
-
-    []
-
-  );
-
-
-
-  const [searchInput, setSearchInput] = useState("");
-
-  const [typeInput, setTypeInput] = useState("");
-
-
-
-  const [search, setSearch] = useState("");
-
-  const [typeFilter, setTypeFilter] = useState("");
-
-
-
   const [currentPage, setCurrentPage] = useState(1);
-
-  const [totalCount, setTotalCount] = useState(0);
-
-
-
   const [loading, setLoading] = useState(true);
-
   const [errorMessage, setErrorMessage] = useState("");
-
-  const [urlReady, setUrlReady] = useState(false);
-
-
+  const [searchInput, setSearchInput] = useState("");
+  const [searchDirty, setSearchDirty] = useState(false);
+  const [searchSubmitted, setSearchSubmitted] = useState(false);
+  const [typeInput, setTypeInput] = useState("");
+  const [referenceInput, setReferenceInput] = useState("");
+  const [channelInput, setChannelInput] = useState("");
+  const [dateFromInput, setDateFromInput] = useState("");
+  const [dateToInput, setDateToInput] = useState("");
+  const [filters, setFilters] = useState<MovementFilters>(emptyFilters);
 
   const loadMovements = useCallback(async () => {
-
     setLoading(true);
-
     setErrorMessage("");
 
+    try {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
 
-
-    const {
-
-      data: { user },
-
-    } = await supabase.auth.getUser();
-
-
-
-    if (!user) {
-
-      router.replace("/login");
-
-      return;
-
-    }
-
-
-
-    const { data: profile, error: profileError } =
-
-      await supabase
-
-        .from("profiles")
-
-        .select("role, is_active")
-
-        .eq("id", user.id)
-
-        .single();
-
-
-
-    if (profileError || !profile) {
-
-      setErrorMessage(
-
-        profileError?.message ??
-
-          "Profile WMS tidak ditemukan."
-
-      );
-
-      setLoading(false);
-
-      return;
-
-    }
-
-
-
-    if (!profile.is_active) {
-
-      setErrorMessage("Akun WMS tidak aktif.");
-
-      setLoading(false);
-
-      return;
-
-    }
-
-
-
-    setUserRole(profile.role as AppRole);
-
-
-
-    const offset = (currentPage - 1) * pageSize;
-
-
-
-    const { data, error } = await supabase.rpc(
-
-      "wms_stock_movements_scoped", {p_warehouse_id: warehouseId || null,
-
-        p_search: search || null,
-
-        p_type: typeFilter || null,
-
-        p_limit: pageSize,
-
-        p_offset: offset,
-
+      if (authError) throw Error(authError.message);
+      if (!user) {
+        router.replace("/login");
+        return;
       }
 
-    );
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("role, is_active")
+        .eq("id", user.id)
+        .single();
 
+      if (profileError) throw Error(profileError.message);
+      if (!profile) throw Error("Profile WMS tidak ditemukan.");
+      if (!profile.is_active) throw Error("Akun WMS tidak aktif.");
+      if (!isAppRole(profile.role)) {
+        throw Error("Role akun WMS tidak dikenali.");
+      }
+      setUserRole(profile.role);
 
+      const { data: runtimeData, error: runtimeError } =
+        await supabase.rpc("wms_control_state");
+      if (runtimeError) throw Error(runtimeError.message);
 
-    if (error) {
+      const runtime = runtimeData as { phase?: RuntimePhase } | null;
+      if (
+        !runtime?.phase ||
+        !["PREPARATION", "IMPORTING", "READY", "LIVE"].includes(
+          runtime.phase,
+        )
+      ) {
+        throw Error("Status runtime WMS tidak valid.");
+      }
+      setPhase(runtime.phase);
 
-      setMovements([]);
+      let activationTime: string | null = null;
+      if (runtime.phase === "LIVE") {
+        const { data, error } = await supabase.rpc(
+          "wms_stock_movement_go_live_at",
+        );
+        if (error) {
+          throw Error(
+            `Timestamp Go Live resmi tidak dapat dibaca. Tinjau SQL terpisah V4.7.4 terlebih dahulu. Detail: ${error.message}`,
+          );
+        }
+        if (typeof data !== "string" || Number.isNaN(Date.parse(data))) {
+          throw Error("Timestamp Go Live resmi tidak valid.");
+        }
+        activationTime = data;
+      }
 
-      setTotalCount(0);
+      let loadedRows: MovementRow[] | null = null;
+      let lastPagingError = "Jumlah histori berubah saat sedang dimuat.";
 
-      setErrorMessage(error.message);
+      for (let attempt = 0; attempt < 3 && !loadedRows; attempt += 1) {
+        let expectedCount: number | null = null;
+        let offset = 0;
+        const pageRows: MovementRow[] = [];
+        const movementIds = new Set<string>();
+        let restart = false;
 
-      setLoading(false);
+        while (expectedCount === null || offset < expectedCount) {
+          const { data, error } = await supabase.rpc(
+            "wms_stock_movements_scoped",
+            {
+              p_warehouse_id: warehouseId || null,
+              p_search: null,
+              p_type: null,
+              p_limit: movementPageSize,
+              p_offset: offset,
+            },
+          );
+          if (error) throw Error(error.message);
 
-      return;
+          const page = (data ?? []) as MovementRow[];
+          const pageCount = Number(page[0]?.total_count ?? 0);
 
-    }
+          if (!Number.isSafeInteger(pageCount) || pageCount < 0) {
+            throw Error("Jumlah histori movement dari server tidak valid.");
+          }
 
+          if (expectedCount === null) expectedCount = pageCount;
+          if (pageCount !== expectedCount) {
+            lastPagingError =
+              "Jumlah histori berubah saat sedang dimuat; pemuatan akan dicoba ulang.";
+            restart = true;
+            break;
+          }
 
+          if (pageCount === 0) {
+            if (page.length !== 0) {
+              throw Error("Data histori kosong memiliki jumlah yang tidak valid.");
+            }
+            break;
+          }
 
-    const rows = (data ?? []) as MovementRow[];
+          if (page.length === 0 || page.length > movementPageSize) {
+            lastPagingError =
+              "Halaman histori tidak lengkap; pemuatan akan dicoba ulang.";
+            restart = true;
+            break;
+          }
 
+          if (page.some((row) => movementIds.has(row.movement_id))) {
+            lastPagingError =
+              "Paginasi histori tumpang tindih; pemuatan akan dicoba ulang.";
+            restart = true;
+            break;
+          }
 
+          for (const row of page) {
+            movementIds.add(row.movement_id);
+            pageRows.push(row);
+          }
+          offset += page.length;
 
-    setMovements(rows);
+          if (offset < expectedCount && page.length < movementPageSize) {
+            lastPagingError =
+              "Paginasi histori tidak mencakup seluruh data; pemuatan akan dicoba ulang.";
+            restart = true;
+            break;
+          }
+        }
 
-    setTotalCount(Number(rows[0]?.total_count ?? 0));
+        if (restart) continue;
 
-    setLoading(false);
+        if (expectedCount === 0 || pageRows.length === expectedCount) {
+          loadedRows = pageRows;
+        } else {
+          lastPagingError =
+            "Rekonsiliasi histori tidak cocok; pemuatan akan dicoba ulang.";
+        }
+      }
 
-  }, [
+      if (!loadedRows) {
+        throw Error(`${lastPagingError} Silakan muat ulang halaman.`);
+      }
 
-    currentPage,
-
-    pageSize,
-    router,
-
-    search,
-
-    supabase,
-
-    typeFilter,
-
-  ]);
-
-
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const query = params.get("q")?.trim() ?? "";
-
-    if (query) {
-      setSearchInput(query);
-      setSearch(query);
+      setMovements(loadedRows);
+      setGoLiveAt(activationTime);
       setCurrentPage(1);
+    } catch (error) {
+      setMovements([]);
+      setGoLiveAt(null);
+      setPhase(null);
+      setUserRole(null);
+      setErrorMessage(
+        error instanceof Error ? error.message : String(error),
+      );
+    } finally {
+      setLoading(false);
     }
-
-    setUrlReady(true);
-  }, []);
+  }, [router, supabase, warehouseId]);
 
   useEffect(() => {
-    if (!urlReady) return;
-    loadMovements();
-  }, [loadMovements, urlReady]);
+    void Promise.resolve().then(loadMovements);
+  }, [loadMovements]);
 
-
-
-  const totalPages = Math.max(
-
-    Math.ceil(totalCount / pageSize),
-
-    1
-
+  const classified = useMemo(
+    () => classifyMovements(movements, phase, goLiveAt),
+    [goLiveAt, movements, phase],
   );
 
+  const channels = useMemo(
+    () => {
+      const historicalChannels = movements
+        .map((movement) => movement.sales_channel?.trim())
+        .filter((channel): channel is string => Boolean(channel));
+      const official = new Set(officialSalesChannels);
+      const legacyChannels = Array.from(new Set(historicalChannels))
+        .filter((channel) => !official.has(channel))
+        .sort((left, right) => left.localeCompare(right, "id"));
+      return [...officialSalesChannels, ...legacyChannels];
+    },
+    [movements],
+  );
 
+  const rowsForTab = useMemo(() => {
+    return classified[tab];
+  }, [classified, tab]);
 
+  const effectiveFilters = useMemo(
+    () => ({
+      ...filters,
+      search: searchSubmitted ? filters.search : searchQuery,
+    }),
+    [filters, searchQuery, searchSubmitted],
+  );
+
+  const filteredRows = useMemo(() => {
+    const searchTerm = effectiveFilters.search.toLocaleLowerCase("id-ID");
+    const referenceTerm = effectiveFilters.reference.toLocaleLowerCase("id-ID");
+    return rowsForTab.filter((movement) => {
+      const searchableText = [
+        movement.sku,
+        movement.product_code,
+        movement.product_name,
+        movement.from_location,
+        movement.to_location,
+        movement.reference_no,
+        movement.reason,
+        movement.notes,
+        movement.sales_channel,
+        movement.movement_no,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLocaleLowerCase("id-ID");
+      const date = localDate(movement.created_at);
+
+      return (
+        (!searchTerm || searchableText.includes(searchTerm)) &&
+        (!effectiveFilters.type ||
+          movement.movement_type === effectiveFilters.type) &&
+        (!referenceTerm ||
+          (movement.reference_no ?? "")
+            .toLocaleLowerCase("id-ID")
+            .includes(referenceTerm)) &&
+        (!effectiveFilters.salesChannel ||
+          movement.sales_channel === effectiveFilters.salesChannel) &&
+        (!effectiveFilters.dateFrom ||
+          date >= effectiveFilters.dateFrom) &&
+        (!effectiveFilters.dateTo || date <= effectiveFilters.dateTo)
+      );
+    });
+  }, [effectiveFilters, rowsForTab]);
+
+  const totalPages = Math.max(
+    Math.ceil(filteredRows.length / pageSize),
+    1,
+  );
+  const pageRows = filteredRows.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize,
+  );
   const canWarehouseTransaction =
-
     userRole === "owner" ||
-
     userRole === "admin" ||
-
     userRole === "warehouse_manager" ||
-
     userRole === "warehouse_staff";
-
-
-
   const canAdjustment =
-
     userRole === "owner" ||
-
     userRole === "admin" ||
-
     userRole === "warehouse_manager";
 
-
-
-  const isViewer = userRole === "viewer";
-
-
-
-  const formatNumber = (
-
-    value: number | string | null | undefined
-
-  ) => Number(value ?? 0).toLocaleString("id-ID");
-
-
-
-  const formatDate = (value: string) =>
-
-    new Date(value).toLocaleString("id-ID", {
-
-      timeZone: "Asia/Jakarta",
-
-      day: "2-digit",
-
-      month: "short",
-
-      year: "numeric",
-
-      hour: "2-digit",
-
-      minute: "2-digit",
-
-    });
-
-
-
-  function handleSearch(
-
-    event: FormEvent<HTMLFormElement>
-
-  ) {
-
-    event.preventDefault();
-
-
-
-    setCurrentPage(1);
-
-    setSearch(searchInput.trim());
-
-    setTypeFilter(typeInput);
-
+  function formatNumber(value: number | string | null | undefined) {
+    return Number(value ?? 0).toLocaleString("id-ID");
   }
 
+  function formatDate(value: string) {
+    return new Date(value).toLocaleString("id-ID", {
+      timeZone: "Asia/Jakarta",
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
 
+  function handleSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (dateFromInput && dateToInput && dateFromInput > dateToInput) {
+      setErrorMessage("Tanggal awal tidak boleh melewati tanggal akhir.");
+      return;
+    }
 
-  function handleReset() {
+    setErrorMessage("");
+    setCurrentPage(1);
+    const appliedSearch = searchDirty
+      ? searchInput.trim()
+      : searchQuery;
+    setSearchDirty(true);
+    setSearchSubmitted(true);
+    setFilters({
+      search: appliedSearch,
+      type: typeInput,
+      reference: referenceInput.trim(),
+      salesChannel: channelInput,
+      dateFrom: dateFromInput,
+      dateTo: dateToInput,
+    });
+  }
+
+  function resetFilters() {
     setSearchInput("");
+    setSearchDirty(true);
+    setSearchSubmitted(true);
     setTypeInput("");
-    setSearch("");
-    setTypeFilter("");
+    setReferenceInput("");
+    setChannelInput("");
+    setDateFromInput("");
+    setDateToInput("");
+    setFilters(emptyFilters);
     setCurrentPage(1);
     setErrorMessage("");
     router.replace("/stock-movement");
   }
 
-
+  const activeFilters = Object.values(effectiveFilters).some(Boolean);
+  const reconciledCount =
+    classified.operational.length +
+    classified.migration.length +
+    classified.archive.length +
+    classified.unclassified.length;
 
   return (
-
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-slate-50 text-slate-900">
-
       <div className="flex min-h-screen w-full max-w-full">
-
         <Sidebar />
 
-
-
-        <main className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
-
+        <main data-wms-module="movement" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-4 sm:p-6 md:p-10">
           <div className="mx-auto w-full min-w-0 max-w-[1400px]">
-
-            <header data-hp-hero="movement" className="mb-8">
-
-              <p className="text-sm text-slate-500">
-
-                PT Prima Berkah Mulia
-
-              </p>
-
-
-
-              <div className="mt-1 flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
-
-                <div data-hp-movement-heading="" className="min-w-0">
-
-                  <h1 className="text-3xl font-bold">
-
-                    Stock Movement
-
-                  </h1>
-
-
-
-                  <p className="mt-2 text-sm text-slate-500">
-
-                    Riwayat pergerakan stok Warehouse
-
-                    Management System
-
-                  </p>
-
-                </div>
-
-
-
-                {canWarehouseTransaction && (
-
-                  <div data-hp-actions="" className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:w-auto xl:min-w-[720px]">
-
-                    <Link data-hp-action="inbound" data-hp-desc="Penerimaan barang"
-
-                      href="/stock-movement/inbound"
-
-                      className="w-full rounded-xl bg-slate-900 px-5 py-3 text-center text-sm font-medium text-white"
-
+            <WmsPageHeader
+              eyebrow="PT Prima Berkah Mulia"
+              title="Pergerakan Stok"
+              description={`Histori pergerakan stok${warehouseName ? ` · ${warehouseName}` : ""}`}
+              actions={
+                phase ? (
+                  <span
+                    className={`inline-flex items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold ${
+                      phase === "LIVE"
+                        ? "bg-wms-mint text-wms-ocean"
+                        : "bg-wms-lemon text-wms-ocean"
+                    }`}
+                  >
+                    <Activity aria-hidden="true" size={16} />
+                    {phase}
+                    {phase === "PREPARATION" && " · Go Live terkunci"}
+                  </span>
+                ) : undefined
+              }
+            >
+              {canWarehouseTransaction && (
+                <nav
+                  aria-label="Aksi pergerakan stok"
+                  className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-7"
+                >
+                  {[
+                    {
+                      href: "/stock-movement/inbound",
+                      label: "Barang Masuk",
+                      icon: PackagePlus,
+                    },
+                    {
+                      href: "/stock-movement/outbound",
+                      label: "Barang Keluar",
+                      icon: PackageMinus,
+                    },
+                    {
+                      href: "/stock-movement/transfer",
+                      label: "Transfer",
+                      icon: ArrowLeftRight,
+                    },
+                    {
+                      href: "/warehouse-control",
+                      label: "Kontrol Gudang",
+                      icon: Warehouse,
+                    },
+                    ...(canAdjustment
+                      ? [{
+                          href: "/stock-movement/adjustment",
+                          label: "Penyesuaian",
+                          icon: SlidersHorizontal,
+                        }]
+                      : []),
+                    {
+                      href: "/stock-movement/return-in",
+                      label: "Retur Masuk",
+                      icon: ArrowDown,
+                    },
+                    {
+                      href: "/stock-movement/return-out",
+                      label: "Retur Keluar",
+                      icon: ArrowUp,
+                    },
+                  ].map(({ href, label, icon: Icon }) => (
+                    <Link
+                      key={href}
+                      href={href}
+                      className="inline-flex min-w-0 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-3 text-center text-xs font-semibold text-wms-ocean transition hover:border-wms-teal hover:bg-wms-mint/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wms-teal"
                     >
-
-                      Inbound Stock
-
+                      <Icon aria-hidden="true" className="shrink-0 text-wms-teal" size={17} />
+                      <span className="min-w-0">{label}</span>
                     </Link>
+                  ))}
+                </nav>
+              )}
+            </WmsPageHeader>
 
-
-
-                    <Link data-hp-action="outbound" data-hp-desc="Pengeluaran barang"
-
-                      href="/stock-movement/outbound"
-
-                      className="w-full rounded-xl border border-slate-900 bg-white px-5 py-3 text-center text-sm font-medium text-slate-900"
-
-                    >
-
-                      Outbound Stock
-
-                    </Link>
-
-
-
-                    <Link data-hp-action="transfer" data-hp-desc="Perpindahan stok"
-
-                      href="/stock-movement/transfer"
-
-                      className="w-full rounded-xl border border-slate-300 bg-white px-5 py-3 text-center text-sm font-medium text-slate-900"
-
-                    >
-
-                      Transfer Stock
-
-                    </Link>
-                    <Link data-hp-action="warehouse" data-hp-desc="Operasional gudang"
-                      href="/warehouse-control"
-                      className="w-full rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-center text-sm font-semibold text-blue-900"
-                    >
-                      Warehouse Control Center
-                    </Link>
-
-
-
-                    {canAdjustment && (
-
-                      <Link data-hp-action="adjustment" data-hp-desc="Koreksi saldo stok"
-
-                        href="/stock-movement/adjustment"
-
-                        className="w-full rounded-xl border border-slate-300 bg-white px-5 py-3 text-center text-sm font-medium text-slate-900"
-
-                      >
-
-                        Stock Adjustment
-
-                      </Link>
-
-                    )}
-
-
-
-                    <Link data-hp-action="return-in" data-hp-desc="Penerimaan retur"
-
-                      href="/stock-movement/return-in"
-
-                      className="w-full rounded-xl border border-slate-300 bg-white px-5 py-3 text-center text-sm font-medium text-slate-900"
-
-                    >
-
-                      Return In
-
-                    </Link>
-
-
-
-                    <Link data-hp-action="return-out" data-hp-desc="Pengeluaran retur"
-
-                      href="/stock-movement/return-out"
-
-                      className="w-full rounded-xl border border-slate-300 bg-white px-5 py-3 text-center text-sm font-medium text-slate-900"
-
-                    >
-
-                      Return Out
-
-                    </Link>
-
-                  </div>
-
-                )}
-
-
-
-                {isViewer && (
-
-                  <div className="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm text-slate-500">
-
-                    Read-only access
-
-                  </div>
-
-                )}
-
-              </div>
-
-            </header>
-{renderWarehousePicker(false)}
-
-
+            {renderWarehousePicker(false)}
 
             {errorMessage && (
-
-              <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">
-
+              <div
+                role="alert"
+                className="my-5 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+              >
                 {errorMessage}
-
               </div>
-
             )}
 
-
-
-            <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-
-              <form
-
-                onSubmit={handleSearch}
-
-                className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_180px_auto_auto]"
-
-              >
-
-                <input
-
-                  value={searchInput}
-
-                  onChange={(event) =>
-
-                    setSearchInput(event.target.value)
-
-                  }
-
-                  placeholder="Cari SKU, produk, reference, lokasi..."
-
-                  className="min-w-0 rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-slate-500"
-
+            <section
+              aria-label="Ringkasan histori"
+              className="my-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5"
+            >
+              {[
+                {
+                  label: "Total histori",
+                  value: movements.length,
+                  icon: FileClock,
+                  accent: "ocean" as const,
+                },
+                {
+                  label: "Operasional",
+                  value: classified.operational.length,
+                  icon: Activity,
+                  accent: "teal" as const,
+                },
+                {
+                  label: "Migrasi stok",
+                  value: classified.migration.length,
+                  icon: PackagePlus,
+                  accent: "indigo" as const,
+                },
+                {
+                  label: "Arsip lama",
+                  value: classified.archive.length,
+                  icon: Archive,
+                  accent: "ocean" as const,
+                },
+                {
+                  label: "Perlu verifikasi",
+                  value: classified.unclassified.length,
+                  icon: CircleAlert,
+                  accent: "lemon" as const,
+                },
+              ].map((card) => (
+                <WmsMetricCard
+                  key={card.label}
+                  label={card.label}
+                  value={loading ? "…" : formatNumber(card.value)}
+                  icon={card.icon}
+                  accent={card.accent}
                 />
+              ))}
+            </section>
+            <div
+              role="status"
+              className={`mb-5 flex items-center gap-2 rounded-xl border px-3 py-2.5 text-sm ${
+                reconciledCount === movements.length
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                  : "border-amber-200 bg-amber-50 text-amber-900"
+              }`}
+            >
+              {reconciledCount === movements.length ? (
+                <CircleCheck aria-hidden="true" className="shrink-0" size={18} />
+              ) : (
+                <CircleAlert aria-hidden="true" className="shrink-0" size={18} />
+              )}
+              <span>
+                Rekonsiliasi: {formatNumber(reconciledCount)} dari{" "}
+                {formatNumber(movements.length)} movement
+                {reconciledCount === movements.length
+                  ? " tercakup tanpa duplikasi."
+                  : " belum cocok; periksa kembali data."}
+              </span>
+            </div>
 
-
-
-                <select
-
-                  value={typeInput}
-
-                  onChange={(event) =>
-
-                    setTypeInput(event.target.value)
-
-                  }
-
-                  className="min-w-0 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm outline-none focus:border-slate-500"
-
-                >
-
-                  <option value="">All Movement</option>
-
-                  <option value="opening">Opening</option>
-
-                  <option value="inbound">Inbound</option>
-
-                  <option value="outbound">Outbound</option>
-
-                  <option value="transfer">Transfer</option>
-
-                  <option value="adjustment_in">
-
-                    Adjustment In
-
-                  </option>
-
-                  <option value="adjustment_out">
-
-                    Adjustment Out
-
-                  </option>
-
-                  <option value="return_in">
-
-                    Return In
-
-                  </option>
-
-                  <option value="return_out">
-
-                    Return Out
-
-                  </option>
-
-                </select>
-
-
-
-                <button
-
-                  type="submit"
-
-                  className="rounded-xl bg-slate-900 px-6 py-3 text-sm font-medium text-white"
-
-                >Cari</button>
-
-
-
-                {(search || typeFilter) && (
-
-                  <button
-
-                    type="button"
-
-                    onClick={handleReset}
-
-                    className="rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm"
-
+            <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+              <form
+                onSubmit={handleSearch}
+                className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-12"
+              >
+                <label className="flex min-w-0 flex-col gap-1 text-xs text-slate-500 sm:col-span-2 2xl:col-span-3">
+                  Cari histori
+                  <input
+                    value={searchDirty ? searchInput : searchQuery}
+                    onChange={(event) => {
+                      setSearchInput(event.target.value);
+                      setSearchDirty(true);
+                    }}
+                    placeholder="SKU, produk, lokasi, catatan"
+                    aria-label="Cari SKU, produk, lokasi, atau catatan"
+                    className="h-11 w-full min-w-0 rounded-xl border border-slate-300 px-4 text-sm text-slate-900 outline-none focus:border-slate-500"
+                  />
+                </label>
+                <label className="flex min-w-0 flex-col gap-1 text-xs text-slate-500 2xl:col-span-2">
+                  Jenis Transaksi
+                  <select
+                    value={typeInput}
+                    onChange={(event) => setTypeInput(event.target.value)}
+                    aria-label="Jenis Transaksi"
+                    className="h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900"
                   >
-
-                    Reset
-
+                    <option value="">Semua Jenis Transaksi</option>
+                    {Object.entries(movementLabels).map(([type, label]) => (
+                      <option key={type} value={type}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex min-w-0 flex-col gap-1 text-xs text-slate-500 2xl:col-span-2">
+                  Referensi
+                  <input
+                    value={referenceInput}
+                    onChange={(event) => setReferenceInput(event.target.value)}
+                    placeholder="Cari referensi"
+                    aria-label="Referensi"
+                    className="h-11 w-full min-w-0 rounded-xl border border-slate-300 px-4 text-sm text-slate-900"
+                  />
+                </label>
+                <label className="flex min-w-0 flex-col gap-1 text-xs text-slate-500 2xl:col-span-2">
+                  Kanal Penjualan
+                  <select
+                    value={channelInput}
+                    onChange={(event) => setChannelInput(event.target.value)}
+                    aria-label="Kanal Penjualan"
+                    className="h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900"
+                  >
+                    <option value="">Semua Kanal Penjualan</option>
+                    {channels.map((channel) => (
+                      <option key={channel} value={channel}>
+                        {channel}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="grid min-w-0 grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-2 2xl:col-span-3">
+                  <label className="min-w-0 text-xs text-slate-500">
+                    Dari Tanggal
+                    <input
+                      type="date"
+                      value={dateFromInput}
+                      onChange={(event) => setDateFromInput(event.target.value)}
+                      aria-label="Dari Tanggal"
+                      className="mt-1 h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-2 text-sm text-slate-900 sm:px-3"
+                    />
+                  </label>
+                  <label className="min-w-0 text-xs text-slate-500">
+                    Sampai Tanggal
+                    <input
+                      type="date"
+                      value={dateToInput}
+                      onChange={(event) => setDateToInput(event.target.value)}
+                      aria-label="Sampai Tanggal"
+                      className="mt-1 h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-2 text-sm text-slate-900 sm:px-3"
+                    />
+                  </label>
+                </div>
+                <div className="flex min-w-0 flex-wrap gap-2 sm:col-span-2 2xl:col-span-12">
+                  <button
+                    type="submit"
+                    className="min-h-11 rounded-xl bg-wms-teal px-5 py-2 text-sm font-semibold text-white transition hover:bg-wms-ocean"
+                  >
+                    Terapkan filter
                   </button>
-
-                )}
-
+                  {activeFilters && (
+                    <button
+                      type="button"
+                      onClick={resetFilters}
+                      className="rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm"
+                    >
+                      Hapus filter
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void loadMovements()}
+                    disabled={loading}
+                    className="rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm disabled:opacity-50"
+                  >
+                    Muat ulang
+                  </button>
+                </div>
               </form>
-
             </section>
 
-
-
-            <section className="w-full min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-
-              <div className="flex flex-col gap-2 border-b border-slate-200 p-6 sm:flex-row sm:items-center sm:justify-between">
-
-                <div>
-
-                  <h2 className="text-lg font-semibold">
-
-                    Movement History
-
-                  </h2>
-
-
-
-                  <p className="text-sm text-slate-500">
-
-                    {formatNumber(totalCount)} movement
-
-                    ditemukan
-
-                  </p>
-
-                </div>
-
-
-
-                <div className="text-sm text-slate-500">
-
-                  Page {currentPage} of {totalPages}
-
-                </div>
-
+            <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <div
+                role="tablist"
+                aria-label="Kategori histori stock movement"
+                className="flex min-w-0 flex-wrap gap-1 border-b border-slate-200 px-3 pt-3 sm:px-5"
+              >
+                {(Object.keys(tabLabels) as MovementTab[])
+                  .filter(
+                    (key) =>
+                      key !== "unclassified" ||
+                      classified.unclassified.length > 0,
+                  )
+                  .map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      role="tab"
+                      aria-selected={tab === key}
+                      onClick={() => {
+                        setTab(key);
+                        setCurrentPage(1);
+                      }}
+                      className={`shrink-0 rounded-t-xl border-b-2 px-4 py-3 text-sm font-semibold transition-colors ${
+                        tab === key
+                          ? "border-wms-teal bg-wms-mint/40 text-wms-ocean"
+                          : "border-transparent text-slate-500 hover:bg-slate-50 hover:text-wms-ocean"
+                      }`}
+                    >
+                      {tabLabels[key]}
+                      <span className="ml-2 rounded-full bg-white px-2 py-0.5 text-xs text-slate-600">
+                        {formatNumber(classified[key].length)}
+                      </span>
+                    </button>
+                  ))}
               </div>
 
-
-
-              {loading ? (
-
-                <div className="p-12 text-center text-sm text-slate-500">
-
-                  Memuat stock movement...
-
+              <div className="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                <div>
+                  <h2 className="text-lg font-semibold">{tabLabels[tab]}</h2>
+                  <p className="text-sm text-slate-500">
+                    {formatNumber(filteredRows.length)} movement sesuai filter
+                    {warehouseName ? ` · ${warehouseName}` : ""}
+                  </p>
                 </div>
-
-              ) : (
-
-                <>
-
-                  <div className="hidden lg:block">
-
-                    <table className="w-full table-fixed text-left text-sm [&_th:nth-child(4)]:whitespace-nowrap [&_td:nth-child(4)]:whitespace-nowrap">
-
-                      <colgroup>
-                        <col className="w-[5%]" />
-                        <col className="w-[11%]" />
-                        <col className="w-[8%]" />
-                        <col className="w-[10%]" />
-                        <col className="w-[16%]" />
-                        <col className="w-[6%]" />
-                        <col className="w-[10%]" />
-                        <col className="w-[11%]" />
-                        <col className="w-[9%]" />
-                        <col className="w-[14%]" />
-                      </colgroup>
-
-
-
-                      <thead className="bg-slate-50 text-slate-500">
-
-                        <tr>
-
-                          <th className="px-3 py-4">
-
-                            No
-
-                          </th>
-
-                          <th className="px-3 py-4">
-
-                            Date
-
-                          </th>
-
-                          <th className="px-3 py-4">
-
-                            Type
-
-                          </th>
-
-                          <th className="px-3 py-4">
-
-                            SKU
-
-                          </th>
-
-                          <th className="px-3 py-4">
-
-                            Product
-
-                          </th>
-
-                          <th className="px-3 py-4 text-right">
-
-                            Qty
-
-                          </th>
-
-                          <th className="px-3 py-4">
-
-                            Movement
-
-                          </th>
-
-                          <th className="px-3 py-4">
-
-                            Reference
-
-                          </th>
-                          <th className="px-3 py-4">
-                            Sales Channel
-                          </th>
-
-                          <th className="px-3 py-4">
-
-                            Notes
-
-                          </th>
-
-                        </tr>
-
-                      </thead>
-
-
-
-                      <tbody className="divide-y divide-slate-100">
-
-                        {movements.map(
-
-                          (movement) => (
-
-                            <tr
-
-                              key={
-
-                                movement.movement_id
-
-                              }
-
-                              className="align-top hover:bg-slate-50"
-
-                            >
-
-                              <td className="whitespace-nowrap px-2 py-5 font-semibold text-xs">
-
-                                #
-
-                                {
-
-                                  movement.movement_no
-
-                                }
-
-                              </td>
-
-
-
-                              <td className="break-words px-3 py-5">
-
-                                {formatDate(
-
-                                  movement.created_at
-
-                                )}
-
-                              </td>
-
-
-
-                              <td className="break-words px-3 py-5">
-
-                                <span className="inline-flex rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium">
-
-                                  {movementLabels[
-
-                                    movement
-
-                                      .movement_type
-
-                                  ] ??
-
-                                    movement.movement_type}
-
-                                </span>
-
-                              </td>
-
-
-
-                              <td className="break-all px-3 py-5 font-semibold">
-
-                                {movement.sku}
-
-                              </td>
-
-
-
-                              <td className="break-words px-3 py-5">
-
-                                <div>
-
-                                  {
-
-                                    movement.product_name
-
-                                  }
-
-                                </div>
-
-
-
-                                <div className="mt-1 text-xs text-slate-400">
-
-                                  {
-
-                                    movement.product_code
-
-                                  }
-
-                                </div>
-
-                              </td>
-
-
-
-                              <td className="px-3 py-5 text-right font-bold">
-
-                                {formatNumber(
-
-                                  movement.quantity
-
-                                )}
-
-                              </td>
-
-
-
-                              <td className="break-words px-3 py-5">
-
-                                {movement.from_location ??
-
-                                  "-"}{" "}
-
-                                →{" "}
-
-                                {movement.to_location ??
-
-                                  "-"}
-
-                              </td>
-
-
-
-                              <td className="break-words px-3 py-5">
-
-                                <div>
-
-                                  {movement.reference_no ??
-
-                                    "-"}
-
-                                </div>
-
-
-
-                                {movement.reason && (
-
-                                  <div className="mt-1 text-xs text-slate-400">
-
-                                    {
-
-                                      movement.reason
-
-                                    }
-
-                                  </div>
-
-                                )}
-
-                              </td>
-                            <td className="break-words px-3 py-5">
-                              {movement.sales_channel ?? "-"}
-                            </td>
-
-
-
-                              <td className="break-words px-3 py-5 text-slate-500">
-
-                                {movement.notes ??
-
-                                  "-"}
-
-                              </td>
-
-                            </tr>
-
-                          )
-
-                        )}
-
-
-
-                        {movements.length === 0 && (
-
-                          <tr>
-
-                            <td
-
-                              colSpan={10}
-
-                              className="px-5 py-12 text-center text-slate-500"
-
-                            >
-
-                              Tidak ada stock movement
-
-                              ditemukan.
-
-                            </td>
-
-                          </tr>
-
-                        )}
-
-                      </tbody>
-
-                    </table>
-
-                  </div>
-
-
-
-                  <div className="divide-y divide-slate-100 lg:hidden">
-
-                    {movements.map(
-
-                      (movement) => (
-
-                        <div
-
-                          key={
-
-                            movement.movement_id
-
-                          }
-
-                          className="p-5"
-
-                        >
-
-                          <div className="flex items-start justify-between gap-4">
-
-                            <div className="min-w-0">
-
-                              <div className="font-semibold">
-
-                                #
-
-                                {
-
-                                  movement.movement_no
-
-                                }
-
-                              </div>
-
-
-
-                              <div className="mt-1 break-words font-semibold lg:whitespace-nowrap">
-
-                                {movement.sku}
-
-                              </div>
-
-                            </div>
-
-
-
-                            <span className="shrink-0 rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium">
-
-                              {movementLabels[
-
-                                movement
-
-                                  .movement_type
-
-                              ] ??
-
-                                movement.movement_type}
-
-                            </span>
-
-                          </div>
-
-
-
-                          <div className="mt-4 grid grid-cols-2 gap-4 text-sm">
-
-                            <div>
-
-                              <div className="text-xs text-slate-400">
-
-                                Date
-
-                              </div>
-
-
-
-                              <div className="mt-1">
-
-                                {formatDate(
-
-                                  movement.created_at
-
-                                )}
-
-                              </div>
-
-                            </div>
-
-
-
-                            <div>
-
-                              <div className="text-xs text-slate-400">
-
-                                Qty
-
-                              </div>
-
-
-
-                              <div className="mt-1 font-semibold">
-
-                                {formatNumber(
-
-                                  movement.quantity
-
-                                )}
-
-                              </div>
-
-                            </div>
-
-
-
-                            <div className="col-span-2">
-
-                              <div className="text-xs text-slate-400">
-
-                                Product
-
-                              </div>
-
-
-
-                              <div className="mt-1 break-words">
-
-                                {
-
-                                  movement.product_name
-
-                                }
-
-                              </div>
-
-                            </div>
-
-
-
-                            <div className="col-span-2">
-
-                              <div className="text-xs text-slate-400">
-
-                                Movement
-
-                              </div>
-
-
-
-                              <div className="mt-1 break-words">
-
-                                {movement.from_location ??
-
-                                  "-"}{" "}
-
-                                →{" "}
-
-                                {movement.to_location ??
-
-                                  "-"}
-
-                              </div>
-
-                            </div>
-
-
-
-                            <div className="col-span-2">
-
-                              <div className="text-xs text-slate-400">
-
-                                Reference
-
-                              </div>
-
-
-
-                              <div className="mt-1 break-words">
-
-                                {movement.reference_no ??
-
-                                  "-"}
-
-                              </div>
-                          <div>
-                            <div className="text-xs text-slate-400">
-                              Sales Channel
-                            </div>
-                            <div className="mt-1 font-medium">
-                              {movement.sales_channel ?? "-"}
-                            </div>
-                          </div>
-
-
-
-
-                              {movement.reason && (
-
-                                <div className="mt-1 text-xs text-slate-400">
-
-                                  {
-
-                                    movement.reason
-
-                                  }
-
-                                </div>
-
-                              )}
-
-                            </div>
-
-
-
-                            <div className="col-span-2">
-
-                              <div className="text-xs text-slate-400">
-
-                                Notes
-
-                              </div>
-
-
-
-                              <div className="mt-1 break-words text-slate-500">
-
-                                {movement.notes ??
-
-                                  "-"}
-
-                              </div>
-
-                            </div>
-
-                          </div>
-
-                        </div>
-
-                      )
-
-                    )}
-
-
-
-                    {movements.length === 0 && (
-
-                      <div className="p-10 text-center text-sm text-slate-500">
-
-                        Tidak ada stock movement
-
-                        ditemukan.
-
-                      </div>
-
-                    )}
-
-                  </div>
-
-                </>
-
+                <p className="text-sm text-slate-500">
+                  Halaman {currentPage} dari {totalPages}
+                </p>
+              </div>
+
+              {classified.unclassified.length > 0 && !loading && (
+                <div
+                  role="status"
+                  className="border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:px-5"
+                >
+                  {formatNumber(classified.unclassified.length)} histori belum
+                  terklasifikasi karena metadata cutover atau timestamp Go Live
+                  resmi tidak cukup. Histori ini tetap tersedia terpisah pada
+                  tab Perlu Verifikasi dan tidak dihitung sebagai Arsip Lama.
+                </div>
               )}
 
+              {loading ? (
+                <WmsLoadingState label="Memuat dan merekonsiliasi seluruh histori movement…" />
+              ) : pageRows.length === 0 ? (
+                <WmsEmptyState
+                  icon={
+                    tab === "operational"
+                      ? Activity
+                      : tab === "migration"
+                        ? PackagePlus
+                        : tab === "archive"
+                          ? Archive
+                          : RotateCcw
+                  }
+                  title={
+                    tab === "operational" && phase === "PREPARATION"
+                      ? "Belum ada transaksi operasional"
+                      : activeFilters
+                        ? "Tidak ada histori yang sesuai"
+                        : "Belum ada histori pada kategori ini"
+                  }
+                  description={
+                    tab === "operational" && phase === "PREPARATION"
+                      ? "WMS masih dalam fase PREPARATION. Operasional akan tampil setelah aktivasi Go Live resmi."
+                      : "Histori database tetap utuh. Periksa filter gudang atau kriteria pencarian, atau muat ulang data."
+                  }
+                />
+              ) : (
+                <div className="w-full min-w-0 overflow-x-auto">
+                  <table className="w-full min-w-[1120px] table-fixed text-left text-sm">
+                    <colgroup>
+                      <col className="w-[5%]" />
+                      <col className="w-[11%]" />
+                      <col className="w-[9%]" />
+                      <col className="w-[10%]" />
+                      <col className="w-[15%]" />
+                      <col className="w-[6%]" />
+                      <col className="w-[12%]" />
+                      <col className="w-[12%]" />
+                      <col className="w-[9%]" />
+                      <col className="w-[11%]" />
+                    </colgroup>
+                    <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      <tr>
+                        <th className="px-3 py-4">No.</th>
+                        <th className="px-3 py-4">Tanggal</th>
+                        <th className="px-3 py-4">Jenis</th>
+                        <th className="px-3 py-4">SKU</th>
+                        <th className="px-3 py-4">Produk</th>
+                        <th className="px-3 py-4 text-right">Qty</th>
+                        <th className="px-3 py-4">Pergerakan</th>
+                        <th className="px-3 py-4">Referensi</th>
+                        <th className="px-3 py-4">Kanal Penjualan</th>
+                        <th className="px-3 py-4">Catatan</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {pageRows.map((movement) => (
+                        <tr
+                          key={movement.movement_id}
+                          className="align-top hover:bg-slate-50"
+                        >
+                          <td className="break-all px-3 py-4 text-xs font-semibold">
+                            #{movement.movement_no}
+                          </td>
+                          <td className="px-3 py-4">
+                            {formatDate(movement.created_at)}
+                          </td>
+                          <td className="px-3 py-4">
+                            <span className="inline-flex rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium">
+                              {movementLabels[movement.movement_type] ??
+                                movement.movement_type}
+                            </span>
+                            {(tab === "archive" || tab === "unclassified") && (
+                              <span
+                                className={`mt-1 block text-[11px] font-medium ${
+                                  tab === "unclassified"
+                                    ? "text-amber-700"
+                                    : "text-slate-500"
+                                }`}
+                              >
+                                {tab === "unclassified"
+                                  ? "Perlu verifikasi"
+                                  : "Arsip lama"}
+                              </span>
+                            )}
+                          </td>
+                          <td className="break-all px-3 py-4 font-semibold">
+                            {movement.sku}
+                          </td>
+                          <td className="break-words px-3 py-4">
+                            <div>{movement.product_name}</div>
+                            <div className="mt-1 text-xs text-slate-400">
+                              {movement.product_code}
+                            </div>
+                          </td>
+                          <td className="px-3 py-4 text-right font-bold">
+                            {formatNumber(movement.quantity)}
+                          </td>
+                          <td className="break-words px-3 py-4">
+                            {movement.from_location ?? "–"} →{" "}
+                            {movement.to_location ?? "–"}
+                          </td>
+                          <td className="break-words px-3 py-4">
+                            <div>{movement.reference_no ?? "–"}</div>
+                            {movement.reason && (
+                              <div className="mt-1 text-xs text-slate-400">
+                                {movement.reason}
+                              </div>
+                            )}
+                          </td>
+                          <td className="break-words px-3 py-4">
+                            {movement.sales_channel ?? "–"}
+                          </td>
+                          <td className="break-words px-3 py-4 text-slate-500">
+                            {movement.notes ?? "–"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
 
-
-              <div className="flex flex-col gap-4 border-t border-slate-200 p-5 sm:flex-row sm:items-center sm:justify-between">
-
+              <div className="flex flex-col gap-4 border-t border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                 <div className="flex flex-wrap items-center gap-3 text-sm text-slate-500">
-                  <span>Tampilkan</span>
+                  <label htmlFor="movement-page-size">Tampilkan</label>
                   <select
+                    id="movement-page-size"
                     aria-label="Jumlah movement per halaman"
                     value={pageSize}
                     onChange={(event) => {
@@ -1340,81 +962,35 @@ function ScopedPage({
                   </select>
                   <span>transaksi per halaman</span>
                 </div>
-
-
-
                 <div className="flex gap-2">
-
                   <button
-
+                    type="button"
                     disabled={currentPage <= 1}
-
                     onClick={() =>
-
-                      setCurrentPage((page) =>
-
-                        Math.max(page - 1, 1)
-
-                      )
-
+                      setCurrentPage((page) => Math.max(page - 1, 1))
                     }
-
                     className="rounded-lg border border-slate-300 px-4 py-2 text-sm disabled:border-slate-200 disabled:text-slate-300"
-
                   >
-
-                    Previous
-
+                    Sebelumnya
                   </button>
-
-
-
                   <button
-
-                    disabled={
-
-                      currentPage >= totalPages
-
-                    }
-
+                    type="button"
+                    disabled={currentPage >= totalPages}
                     onClick={() =>
-
                       setCurrentPage((page) =>
-
-                        Math.min(
-
-                          page + 1,
-
-                          totalPages
-
-                        )
-
+                        Math.min(page + 1, totalPages),
                       )
-
                     }
-
                     className="rounded-lg border border-slate-300 px-4 py-2 text-sm disabled:border-slate-200 disabled:text-slate-300"
-
                   >
-
-                    Next
-
+                    Berikutnya
                   </button>
-
                 </div>
-
               </div>
-
             </section>
-
           </div>
-
         </main>
-
       </div>
-
     </div>
-
   );
-
 }

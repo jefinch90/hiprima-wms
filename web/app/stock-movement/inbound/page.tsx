@@ -36,7 +36,7 @@ type RackTip = {
   current_qty: number;
   last_used_at: string | null;
   last_movement_no: number | null;
-  recommendation_reason: "CURRENT" | "HISTORY" | "IMPORT";
+  recommendation_reason: "CURRENT" | "HISTORY" | "IMPORT" | "DEFAULT";
 };
 type Line = {
   sku: Sku;
@@ -186,13 +186,14 @@ function ScopedPage({
           rackTipError = true;
         } else {
           const tips = suggestion.data as RackTip[];
-          rackTip = tips.find(t => ["CURRENT", "HISTORY", "IMPORT"].includes(t.recommendation_reason) && options.NORMAL.some(r => r.location_id === t.location_id)) ?? null;
+          const eligible=tips.filter(t => ["DEFAULT", "CURRENT", "HISTORY", "IMPORT"].includes(t.recommendation_reason) && options.NORMAL.some(r => r.location_id === t.location_id));
+          rackTip = eligible.find(t=>t.recommendation_reason==="DEFAULT") ?? eligible[0] ?? null;
           if (tips.length > 0 && !rackTip) rackTipError = true;
         }
       } catch { rackTipError = true; }
       const destinations = suggestRacks(options);
       // Historical/import hints always require explicit physical confirmation.
-      if (rackTip?.recommendation_reason === "HISTORY" || rackTip?.recommendation_reason === "IMPORT") destinations.NORMAL = "";
+      if (rackTip?.recommendation_reason === "DEFAULT" || rackTip?.recommendation_reason === "HISTORY" || rackTip?.recommendation_reason === "IMPORT") destinations.NORMAL = "";
       setLines(prev => prev.some(l => l.sku.variant_id === variantId) ? prev : [
         ...prev, {sku, rackTip, rackTipError, total: "", defect: "0", reject: "0", racks: options, destinations}
       ]);
@@ -268,14 +269,14 @@ function ScopedPage({
     <div className="min-h-screen w-full overflow-x-hidden bg-slate-50 text-slate-900">
       <div className="flex min-h-screen w-full max-w-full">
         <Sidebar />
-        <main data-hp-v6="stock-movement" data-hp-v4-main="" className="min-w-0 flex-1 overflow-x-hidden p-4 md:p-8">
+        <main data-wms-module="movement" data-hp-v6="stock-movement" data-hp-v4-main="" className="min-w-0 flex-1 overflow-x-hidden p-4 md:p-8">
           <div className="mx-auto max-w-[1200px] space-y-5">
             <header className="flex flex-wrap items-end justify-between gap-4">
               <div data-hp-v4-heading=""><p className="text-sm text-slate-500">PT Prima Berkah Mulia</p>
-                <h1 data-hp-v6-title="" data-hp-v4-title="" className="mt-1 text-3xl font-bold">Inbound Multi-SKU</h1>
+                <h1 data-wms-page-title="" data-hp-v6-title="" data-hp-v4-title="" className="mt-1 text-3xl font-bold">Penerimaan Multi-SKU</h1>
                 <p className="mt-2 text-sm text-slate-600">Satu vendor + Surat Jalan, banyak SKU, satu konfirmasi.</p>
               </div>
-              <Link data-hp-v4-link="transfer" href="/stock-movement" className={secondary}>Kembali ke Movement</Link>
+              <Link data-hp-v4-link="transfer" href="/stock-movement" className={secondary}>Kembali ke Pergerakan Stok</Link>
             </header>
 {renderWarehousePicker(busy || loading || !!posted || lines.length > 0)}
             {!backendReady && <div role="alert" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
@@ -365,7 +366,8 @@ function ScopedPage({
                             <option value="">Pilih rak {qc}</option>
                             {options.map(r => <option key={r.location_id} value={r.location_id}>{r.location_code} - {r.location_name} (stok {formatQty(r.current_qty)})</option>)}
                           </select> : <span className="text-xs text-slate-400">Tidak ada barang kategori ini</span>}
-                          {qc === "NORMAL" && qty > 0 && candidate && <p className="text-xs text-emerald-800 sm:col-span-3"><b>Rekomendasi berdasarkan stok aktif:</b> {tied ? "Beberapa rak memiliki stok tertinggi yang sama. Pilih rak yang sesuai." : `Rak ${candidate.location_code} (stok SKU ${formatQty(candidate.current_qty)} pcs).`} Periksa kapasitas dan posisi fisik; pilihan dapat diganti.</p>}
+                          {qc === "NORMAL" && qty > 0 && line.rackTip?.recommendation_reason === "DEFAULT" && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs sm:col-span-3"><p><b>Default lokasi: {line.rackTip.location_code}</b> — stok {formatQty(line.rackTip.current_qty)} pcs. Periksa kapasitas fisik sebelum memilih.</p><button type="button" className={secondary} disabled={busy||loading} onClick={()=>editRack(line.sku.variant_id,"NORMAL",line.rackTip!.location_id)}>{line.destinations.NORMAL===line.rackTip.location_id?"Default dipilih":"Gunakan default"}</button></div>}
+                          {qc === "NORMAL" && qty > 0 && candidate && line.rackTip?.recommendation_reason !== "DEFAULT" && <p className="text-xs text-emerald-800 sm:col-span-3"><b>Rekomendasi berdasarkan stok aktif:</b> {tied ? "Beberapa rak memiliki stok tertinggi yang sama. Pilih rak yang sesuai." : `Rak ${candidate.location_code} (stok SKU ${formatQty(candidate.current_qty)} pcs).`} Periksa kapasitas dan posisi fisik; pilihan dapat diganti.</p>}
                           {qc === "NORMAL" && qty > 0 && !candidate && !line.rackTipError && (line.rackTip?.recommendation_reason === "HISTORY" || line.rackTip?.recommendation_reason === "IMPORT") &&
                             <div className={"flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-xs sm:col-span-3 " + (line.rackTip.recommendation_reason === "IMPORT" ? "border-violet-200 bg-violet-50 text-violet-900" : "border-blue-200 bg-blue-50 text-blue-900")}>
                               <p className="min-w-0 flex-1">

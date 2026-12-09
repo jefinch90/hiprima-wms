@@ -6,7 +6,36 @@ import {
 } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import {
+  AlertTriangle,
+  BadgeCheck,
+  Boxes,
+  CalendarDays,
+  ChartNoAxesCombined,
+  ClipboardCheck,
+  Clock3,
+  Database,
+  PackageCheck,
+  PackageMinus,
+  PackagePlus,
+  RefreshCw,
+  ShieldCheck,
+  TrendingUp,
+  Truck,
+  Wallet,
+  Warehouse,
+  type LucideIcon,
+} from "lucide-react";
 import Sidebar from "@/components/Sidebar";
+import {
+  WmsMetricCard,
+  WmsDailyFocus,
+  WmsErrorState,
+  WmsGreeting,
+  WmsLoadingState,
+  WmsPageHeader,
+  WmsQuickAccess,
+} from "@/components/wms/DesignSystem";
 import { createClient } from "@/utils/supabase/client";
 import DashboardLegacy from "./DashboardLegacy";
 
@@ -813,24 +842,22 @@ function Panel({
 }
 
 function KPI({
-  label, value, hint, tone
+  label, value, hint, accent, icon
 }: {
   label: string;
   value: string;
   hint?: string;
-  tone: string;
+  accent: "teal" | "ocean" | "indigo" | "mint";
+  icon: LucideIcon;
 }) {
   return (
-    <div data-hp-kpi={tone}
-      className="min-w-0 rounded-2xl border p-4">
-      <p data-hp-kpi-label="" className="text-sm">
-        {label}
-      </p>
-      <p className="mt-2 break-words text-xl font-bold xl:text-2xl">
-        {value}
-      </p>
-      {hint && <p className="mt-2 text-xs">{hint}</p>}
-    </div>
+    <WmsMetricCard
+      label={label}
+      value={value}
+      detail={hint}
+      accent={accent}
+      icon={icon}
+    />
   );
 }
 
@@ -855,11 +882,9 @@ function Unavailable({
 }: {
   error?: string | null;
 }) {
-  return (
-    <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-      {error ? "Data tidak tersedia: " + error : "Memuat data..."}
-    </div>
-  );
+  return error
+    ? <WmsErrorState title="Data tidak tersedia" message={error}/>
+    : <WmsLoadingState/>;
 }
 
 function QCChart({
@@ -1000,6 +1025,22 @@ type VisualKind =
   | "checklist" | "wallet" | "clock" | "approval"
   | "alert";
 
+const VISUAL_ICONS: Record<VisualKind, LucideIcon> = {
+  database: Database,
+  quality: PackageCheck,
+  sales: ChartNoAxesCombined,
+  calendar: CalendarDays,
+  warehouse: Warehouse,
+  inbound: PackagePlus,
+  outbound: PackageMinus,
+  truck: Truck,
+  checklist: ClipboardCheck,
+  wallet: Wallet,
+  clock: Clock3,
+  approval: ShieldCheck,
+  alert: AlertTriangle,
+};
+
 function VisualIcon({
   kind, color = "#6554c0", size = 32
 }: {
@@ -1007,76 +1048,8 @@ function VisualIcon({
   color?: string;
   size?: number;
 }) {
-  const paths: Record<VisualKind, ReactNode> = {
-    database: <>
-      <ellipse cx="12" cy="5" rx="8" ry="3"/>
-      <path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>
-    </>,
-    quality: <>
-      <path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7 4.5l10 5.5"/>
-      <path d="m16 14 1.5 1.5L20 13"/>
-    </>,
-    sales: <>
-      <path d="M3 3v18h18M7 15l5-5 4 3 5-7M16 6h5v5"/>
-    </>,
-    calendar: <>
-      <rect x="3" y="5" width="18" height="16" rx="3"/>
-      <path d="M7 2v6M17 2v6M3 10h18M12 13v4l3 1"/>
-    </>,
-    warehouse: <>
-      <path d="M3 21V8l9-6 9 6v13M2 21h20M7 21V11h10v10M7 15h10M7 18h10"/>
-    </>,
-    inbound: <>
-      <path d="M3 9v12h18V9M3 9l4-5h10l4 5H3M12 2v13m-4-4 4 4 4-4"/>
-    </>,
-    outbound: <>
-      <path d="M3 11v10h18V11M3 11l4-5h10l4 5H3M12 14V2m-4 4 4-4 4 4"/>
-    </>,
-    truck: <>
-      <rect x="2" y="5" width="13" height="13" rx="2"/>
-      <path d="M15 10h4l3 4v4h-7"/>
-      <circle cx="6" cy="19" r="2"/>
-      <circle cx="18" cy="19" r="2"/>
-    </>,
-    checklist: <>
-      <rect x="4" y="4" width="16" height="18" rx="3"/>
-      <rect x="8" y="2" width="8" height="5" rx="2" fill="white"/>
-      <path d="m8 14 3 3 6-7"/>
-    </>,
-    wallet: <>
-      <rect x="2" y="5" width="20" height="15" rx="3"/>
-      <path d="m4 5 14-3v3M15 10h7v5h-7z"/>
-      <circle cx="17" cy="12.5" r=".6"/>
-    </>,
-    clock: <>
-      <circle cx="12" cy="12" r="9"/>
-      <path d="M12 6v6l4 2"/>
-    </>,
-    approval: <>
-      <path d="M12 2 3 6v6c0 5 9 10 9 10s9-5 9-10V6zM8 12l3 3 5-6"/>
-    </>,
-    alert: <>
-      <path d="M10 3 2 19h20L14 3a2.3 2.3 0 0 0-4 0Z"/>
-      <path d="M12 9v4M12 16h.01"/>
-    </>
-  };
-
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width={size}
-      height={size}
-      fill="none"
-      stroke={color}
-      strokeWidth="1.65"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      {paths[kind]}
-    </svg>
-  );
+  const Icon = VISUAL_ICONS[kind];
+  return <Icon aria-hidden="true" className="shrink-0" color={color} size={size} strokeWidth={1.8} />;
 }
 
 function IconBubble({
@@ -1675,25 +1648,32 @@ function MovementTrend({
   db:DB;
   refreshKey:number;
 }) {
-  const [result,setResult]=
-    useState<Result<TrendPoint[]>|null>(null);
+  const [loadState,setLoadState]=
+    useState<{
+      refreshKey:number;
+      result:Result<TrendPoint[]>;
+    }|null>(null);
 
   const [period,setPeriod]=useState(14);
-  const [selected,setSelected]=useState("");
+  const [selectedState,setSelectedState]=useState({
+    refreshKey,
+    day:"",
+  });
 
   useEffect(()=>{
     let active=true;
 
-    setResult(null);
-    setSelected("");
-
     void safe(()=>readMovementTrend(db)).then(r=>{
-      if(active)setResult(r);
+      if(active)setLoadState({refreshKey,result:r});
     });
 
     return ()=>{active=false};
   },[db,refreshKey]);
 
+  const result = loadState?.refreshKey === refreshKey
+    ? loadState.result : null;
+  const selected = selectedState.refreshKey === refreshKey
+    ? selectedState.day : "";
   const points=(result?.value??[]).slice(-period);
 
   const totalIn=points.reduce(
@@ -1720,8 +1700,8 @@ function MovementTrend({
 
   return (
     <Panel id="v81-trend"
-      title="Warehouse Movement Trend"
-      subtitle="GLOBAL - Inbound dan outbound tercatat per hari WIB.">
+      title="Tren Pergerakan Stok"
+      subtitle="GLOBAL · Barang masuk dan keluar tercatat per hari WIB.">
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
@@ -1731,7 +1711,7 @@ function MovementTrend({
               aria-pressed={period===n}
               onClick={()=>{
                 setPeriod(n);
-                setSelected("");
+                setSelectedState({refreshKey,day:""});
               }}
               className={
                 "rounded-lg border px-3 py-2 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-indigo-500 "+
@@ -1890,7 +1870,10 @@ function MovementTrend({
             <select
               aria-label="Tanggal detail movement"
               value={chosen?.day||""}
-              onChange={e=>setSelected(e.target.value)}
+              onChange={e=>setSelectedState({
+                refreshKey,
+                day:e.target.value,
+              })}
               className="max-w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs focus-visible:ring-2 focus-visible:ring-indigo-500">
 
               {points.map(p=>(
@@ -1960,7 +1943,13 @@ function MovementTrend({
   );
 }
 
-function ExecutiveDashboard() {
+function ExecutiveDashboard({
+  displayName,
+  role,
+}: {
+  displayName: string;
+  role: string;
+}) {
   const db = useMemo(() => createClient(), []);
   const router = useRouter();
 
@@ -2162,6 +2151,53 @@ function ExecutiveDashboard() {
   const operational = control?.value;
   const po = production?.value;
   const movement = operations?.value;
+  const dailyFocus = data && data.prices.value && plan && operational
+    ? priceIssues.length > 0
+      ? {
+          title: `Tinjau ${fmt(priceIssues.length)} SKU dengan data harga atau HPP belum lengkap`,
+          description: "Berdasarkan stok pada gudang yang sedang dipilih.",
+          icon: AlertTriangle,
+          href: "/products/",
+          actionLabel: "Buka produk",
+        }
+      : plan.data_fresh && priority.length > 0
+        ? {
+            title: `Periksa ${fmt(priority.length)} SKU prioritas stok`,
+            description: "Terindikasi stockout atau stok kritis berdasarkan data sales dan persediaan.",
+            icon: AlertTriangle,
+            href: "/inventory/",
+            actionLabel: "Buka persediaan",
+          }
+        : operational.open_opnames > 0
+          ? {
+              title: `Tinjau ${fmt(operational.open_opnames)} Stock Opname terbuka`,
+              description: "Jumlah mengikuti status opname yang terbaca pada Warehouse Control.",
+              icon: ClipboardCheck,
+              href: "/stock-opname/",
+              actionLabel: "Buka Stock Opname",
+            }
+          : po && po.overdue > 0
+            ? {
+                title: `Tindak lanjuti ${fmt(po.overdue)} PO melewati ETA`,
+                description: "Terdapat pesanan final yang sudah melewati estimasi kedatangan.",
+                icon: Truck,
+                href: "/production-planning/orders/",
+                actionLabel: "Buka pesanan",
+              }
+            : v && v.defect_qty + v.reject_qty > 0
+              ? {
+                  title: `Tinjau ${fmt(v.defect_qty + v.reject_qty)} pcs stok non-normal`,
+                  description: "Jumlah Defect dan Reject pada gudang yang sedang dipilih.",
+                  icon: PackageMinus,
+                  href: "/inventory/",
+                  actionLabel: "Buka persediaan",
+                }
+              : {
+                  title: "Tidak ada prioritas yang terdeteksi",
+                  description: "Data stok, harga, planning, dan Warehouse Control tersedia untuk pemeriksaan ini.",
+                  icon: BadgeCheck,
+                }
+    : null;
 
   const alerts: {
     text: string;
@@ -2263,7 +2299,6 @@ function ExecutiveDashboard() {
 
               [data-v821-dashboard] {
                 box-sizing:border-box;
-                padding-top:calc(64px + env(safe-area-inset-top,0px));
                 min-width:0;
                 max-width:100%;
                 overflow-x:clip;
@@ -2275,65 +2310,11 @@ function ExecutiveDashboard() {
                 overflow-x:clip;
               }
 
-              body:has([data-v821-dashboard])
-              [data-v81-navigation] {
-                position:fixed !important;
-                top:env(safe-area-inset-top,0px) !important;
-                left:0 !important;
-                right:62px !important;
-                width:auto !important;
-                max-width:none !important;
-                height:56px;
-                min-height:56px;
-                display:flex;
-                align-items:center;
-                flex-wrap:nowrap;
-                box-sizing:border-box;
-                overflow-x:auto !important;
-                overflow-y:hidden !important;
-                overscroll-behavior-x:contain;
-                z-index:40 !important;
-                border-radius:0 0 12px 0;
-                background:#ffffff;
-                box-shadow:0 3px 12px rgba(36,33,63,.10);
-                scrollbar-width:none;
-                -webkit-overflow-scrolling:touch;
-              }
-
-              [data-v81-navigation]::-webkit-scrollbar {
-                display:none;
-              }
-
               [data-v821-dashboard]
               [data-v81-navigation] a {
-                flex-shrink:0;
                 min-height:40px;
                 white-space:nowrap;
                 font-size:12px;
-              }
-
-              /* ORIGINAL SIDEBAR BUTTON */
-              body:has([data-v821-dashboard])
-              button[aria-label="Open menu"] {
-                display:flex !important;
-                visibility:visible !important;
-                opacity:1 !important;
-                position:fixed !important;
-                top:calc(6px + env(safe-area-inset-top,0px)) !important;
-                right:8px !important;
-                bottom:auto !important;
-                left:auto !important;
-                z-index:50 !important;
-                width:44px !important;
-                height:44px !important;
-                align-items:center;
-                justify-content:center;
-                border-radius:12px !important;
-                background:#31264f !important;
-                color:white !important;
-                font-size:22px;
-                pointer-events:auto;
-                box-shadow:0 3px 10px rgba(36,33,63,.22);
               }
 
               /* ANCHOR SAFETY */
@@ -2378,10 +2359,8 @@ function ExecutiveDashboard() {
               [data-v821-dashboard]
               [data-v81-navigation] a:focus-visible,
               [data-v821-dashboard]
-              [data-v81-explorer] button:focus-visible,
-              body:has([data-v821-dashboard])
-              button[aria-label="Open menu"]:focus-visible {
-                outline:2px solid #6554bd;
+              [data-v81-explorer] button:focus-visible {
+                outline:2px solid #087f80;
                 outline-offset:2px;
               }
             }
@@ -2389,36 +2368,49 @@ function ExecutiveDashboard() {
       <div className="flex min-h-screen w-full max-w-full">
         <Sidebar/>
 
-        <main className="min-w-0 max-w-full flex-1 overflow-x-clip p-4 md:p-6 xl:p-8">
+        <main data-wms-module="dashboard" className="min-w-0 max-w-full flex-1 overflow-x-clip p-4 md:p-6 xl:p-8">
           <div className="mx-auto w-full min-w-0 max-w-[1600px] space-y-4">
 
-            <header id="v81-overview" className="scroll-mt-4 min-w-0 rounded-2xl p-4 md:p-5 text-white" style={{background:"linear-gradient(115deg,#4338b5,#6653cc 65%,#8558c8)",boxShadow:"0 6px 20px rgba(81,69,205,.12)"}}>
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-violet-100">
-                    PT Prima Berkah Mulia · EXECUTIVE INTELLIGENCE V8.2.2
-                  </p>
-                  <h1 className="mt-1 text-2xl font-bold !text-white">
-                    Executive Command Center
-                  </h1>
-                  <p className="mt-1 text-xs text-violet-100">
-                    Inventory · Financial · Operational Intelligence
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full bg-white/15 px-3 py-2 text-xs font-semibold">
+            <WmsPageHeader
+              id="v81-overview"
+              eyebrow="PT Prima Berkah Mulia"
+              title={<WmsGreeting name={displayName} />}
+              description="Mulai dari prioritas hari ini. Pantau stok, nilai persediaan, dan aktivitas."
+              actions={
+                <>
+                  <span
+                    aria-label="Fase WMS"
+                    className={`inline-flex items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold ${
+                      operational?.phase === "LIVE"
+                        ? "bg-wms-mint text-wms-ocean"
+                        : "bg-wms-lemon text-wms-ocean"
+                    }`}
+                  >
+                    {operational?.phase === "LIVE" ? (
+                      <BadgeCheck aria-hidden="true" size={16} />
+                    ) : (
+                      <ShieldCheck aria-hidden="true" size={16} />
+                    )}
                     {operational?.phase ||
                       (control?.error ? "Status tidak tersedia" : "Memuat status")}
                   </span>
-                  <button type="button"
+                  <button
+                    type="button"
                     disabled={busy}
-                    onClick={() => setRefreshKey(k => k + 1)}
-                    className="rounded-xl bg-white px-4 py-2 text-sm font-semibold !text-indigo-800">
-                    {busy ? "Memuat..." : "Refresh Data"}
+                    onClick={() => setRefreshKey((key) => key + 1)}
+                    className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-wms-teal px-4 py-2 text-sm font-semibold text-white transition hover:bg-wms-ocean focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wms-teal"
+                  >
+                    <RefreshCw aria-hidden="true" size={16} />
+                    {busy ? "Memuat..." : "Muat ulang"}
                   </button>
-                </div>
-              </div>
-            </header>
+                </>
+              }
+            />
+
+            {dailyFocus && (
+              <WmsDailyFocus {...dailyFocus} />
+            )}
+            <WmsQuickAccess role={role} />
 
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap gap-2">
@@ -2433,8 +2425,8 @@ function ExecutiveDashboard() {
                     className={
                       "rounded-xl border px-3 py-2 text-sm font-semibold " +
                       (scope === key
-                        ? "border-indigo-600 bg-indigo-600 text-white"
-                        : "border-slate-200 bg-white text-slate-700")
+                        ? "border-wms-teal bg-wms-teal text-white"
+                        : "border-slate-200 bg-white text-slate-700 hover:border-wms-teal hover:text-wms-teal")
                     }>
                     {label}
                   </button>
@@ -2448,26 +2440,26 @@ function ExecutiveDashboard() {
 
             {data && v && (
               <nav
-                aria-label="Dashboard quick navigation"
-                data-v81-navigation="" className="sticky top-0 z-30 flex min-w-0 max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-indigo-100 bg-white p-2 shadow-sm">
+                aria-label="Navigasi ringkas dashboard"
+                data-v81-navigation="" className="flex min-w-0 max-w-full flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-white p-2 shadow-sm">
 
                 {([
-                  ["Overview","warehouse","v81-overview"],["Warehouse","warehouse","v8-warehouse"],
-                  ["Priorities","alert","v8-priorities"],
-                  ["Inventory Health","quality","v7-health"],
-                  ["Capital","wallet","v8-capital"],
-                  ["Operations","checklist","v8-operations"],
-                  ["Trend","sales","v81-trend"],["Incoming","truck","v8-incoming"],
-                  ["Master Data","database","v7-master-data"]
+                  ["Ringkasan","warehouse","v81-overview"],["Gudang","warehouse","v8-warehouse"],
+                  ["Prioritas","alert","v8-priorities"],
+                  ["Kesehatan Stok","quality","v7-health"],
+                  ["Nilai Stok","wallet","v8-capital"],
+                  ["Operasional","checklist","v8-operations"],
+                  ["Tren","sales","v81-trend"],["Barang Masuk","truck","v8-incoming"],
+                  ["Data Master","database","v7-master-data"]
                 ] as const).map(([label,kind,id])=>(
                   <a
                     key={id}
                     href={"#"+id}
-                    className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2.5 text-xs font-semibold text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500">
+                    className="inline-flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-slate-600 hover:bg-wms-mint/50 hover:text-wms-ocean focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-wms-teal">
 
                     <VisualIcon
                       kind={kind}
-                      color="#6554bd"
+                      color="#087f80"
                       size={16}
                     />
 
@@ -2486,22 +2478,22 @@ function ExecutiveDashboard() {
             {data && v && (
               <>
                 <section className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                  <KPI tone="total"
-                    label="Total Inventory"
+                  <KPI accent="teal" icon={Boxes}
+                    label="Total Stok"
                     value={fmt(v.total_qty) + " pcs"}
-                    hint="Saldo aktual tercatat"/>
-                  <KPI tone="value"
-                    label="Inventory Asset"
+                    hint="Saldo stok tercatat"/>
+                  <KPI accent="ocean" icon={Wallet}
+                    label="Nilai Persediaan"
                     value={money(v.total_inventory_value_hpp)}
-                    hint="Seluruh kondisi QC · HPP master"/>
-                  <KPI tone="sales"
-                    label="Potential Revenue"
+                    hint="HPP seluruh kondisi QC"/>
+                  <KPI accent="indigo" icon={ChartNoAxesCombined}
+                    label="Potensi Penjualan"
                     value={money(v.potential_sales_value)}
-                    hint="Stok siap jual (Sample Rp0 tidak menyumbang revenue)"/>
-                  <KPI tone="profit"
-                    label="Potential Gross Profit"
+                    hint="Stok siap jual · sample Rp0 dikecualikan"/>
+                  <KPI accent="mint" icon={TrendingUp}
+                    label="Potensi Laba Kotor"
                     value={money(v.potential_gross_profit)}
-                    hint={"Margin potensial: " +
+                    hint={"Margin: " +
                       pct(v.potential_gross_profit, v.potential_sales_value)}/>
                 </section>
 
@@ -2520,9 +2512,9 @@ function ExecutiveDashboard() {
                   </p>
                 )}
 
-                {sampleNormal !== null && <section className="grid grid-cols-1 gap-3 sm:grid-cols-2"><Metric label="Normal siap jual (non-Sample)" value={fmt(v.normal_qty-sampleNormal)+" pcs"}/><Metric label="Sample Non-Sale (Normal)" value={fmt(sampleNormal)+" pcs"}/></section>}
-                <Panel id="v8-warehouse" title="Multi-Warehouse Performance"
-                  subtitle="Saldo tercatat per gudang. Klik Quantity atau Nilai HPP untuk mengganti analisis QC.">
+                {sampleNormal !== null && <section className="grid grid-cols-1 gap-3 sm:grid-cols-2"><Metric label="Normal siap jual (non-sampel)" value={fmt(v.normal_qty-sampleNormal)+" pcs"}/><Metric label="Sampel non-penjualan (Normal)" value={fmt(sampleNormal)+" pcs"}/></section>}
+                <Panel id="v8-warehouse" title="Kinerja Gudang"
+                  subtitle="Saldo per gudang · pilih kuantitas atau nilai HPP.">
                   <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
                     {([
                       ["qty", "Quantity"],
@@ -2563,8 +2555,8 @@ function ExecutiveDashboard() {
                   </p>
                 </Panel>
 
-                <Panel id="v8-priorities" title="Management Action Center"
-                  subtitle="Fokus tindakan berdasarkan risiko dan kesiapan data.">
+                <Panel id="v8-priorities" title="Prioritas Operasional"
+                  subtitle="Tindakan berdasarkan risiko dan kesiapan data.">
 
                   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
                     {[...alerts].sort((a,b)=>
@@ -2735,8 +2727,8 @@ function ExecutiveDashboard() {
                 </Panel>
 
                 <Panel id="v7-health"
-                  title="Inventory Health Intelligence"
-                  subtitle="GLOBAL - Fashion seluruh gudang. Estimasi berdasarkan data penjualan.">
+                  title="Kesehatan Persediaan"
+                  subtitle="GLOBAL · Analisis stok fashion berdasarkan data penjualan.">
 
                   {!plan ? (
                     <Unavailable error={planning?.error}/>
@@ -2906,8 +2898,8 @@ function ExecutiveDashboard() {
                   )}
                 </Panel>
 
-                <Panel id="v8-capital" title="Capital Efficiency"
-                  subtitle="Analisis modal persediaan dan potensi perbaikan produktivitas.">
+                <Panel id="v8-capital" title="Efisiensi Modal"
+                  subtitle="Analisis modal persediaan dan potensi peningkatan produktivitas.">
 
                   <div className="grid gap-3 md:grid-cols-2">
 
@@ -2919,7 +2911,7 @@ function ExecutiveDashboard() {
                         />
                         <div>
                           <h3 className="text-sm font-bold text-amber-900">
-                            Capital Locked in QC
+                            Modal tertahan di QC
                           </h3>
                           <p className="text-xs text-slate-500">
                             Gudang terpilih
@@ -2941,26 +2933,26 @@ function ExecutiveDashboard() {
                       </p>
                     </article>
 
-                    <article className="rounded-2xl border border-violet-100 bg-gradient-to-br from-violet-50/70 to-white p-4">
+                    <article className="rounded-2xl border border-wms-indigo/20 bg-gradient-to-br from-wms-cloud to-white p-4">
 
                       <div className="flex items-center gap-3">
                         <IconBubble
                           kind="clock"
-                          color="#7c3aed"
+                          color="#6366f1"
                         />
                         <div>
-                          <h3 className="text-sm font-bold text-violet-900">
-                            Capital Productivity
+                          <h3 className="text-sm font-bold text-wms-ocean">
+                            Produktivitas Modal
                           </h3>
                           <p className="text-xs text-slate-500">
-                            Global - kandidat slow / no sales
+                            Global · kandidat lambat / tanpa penjualan
                           </p>
                         </div>
                       </div>
 
                       <AssetArt/>
 
-                      <p className="text-center text-xl font-bold text-violet-800">
+                      <p className="text-center text-xl font-bold text-wms-indigo">
                         {plan && candidateCapital!==null
                           ? money(candidateCapital)
                           : "Belum tersedia"}
@@ -2982,8 +2974,8 @@ function ExecutiveDashboard() {
                   </p>
                 </Panel>
 
-                <Panel id="v8-operations" title="Warehouse Operations"
-                  subtitle="GLOBAL - Aktivitas hari ini WIB dan pekerjaan terbuka.">
+                <Panel id="v8-operations" title="Operasional Gudang"
+                  subtitle="GLOBAL · Aktivitas hari ini (WIB) dan pekerjaan terbuka.">
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     <VisualStat
@@ -3005,7 +2997,7 @@ function ExecutiveDashboard() {
                     />
 
                     <VisualStat
-                      label="Transfer in transit"
+                      label="Transfer berjalan"
                       value={operational
                         ? fmt(operational.in_transit)+" pcs" : "-"}
                       kind="truck"
@@ -3037,26 +3029,26 @@ function ExecutiveDashboard() {
                 </Panel>
 
                 <MovementTrend db={db} refreshKey={refreshKey}/>
-                <Panel id="v8-incoming" title="Production & Incoming"
-                  subtitle="GLOBAL - Monitoring PO final dan kesiapan pengiriman.">
+                <Panel id="v8-incoming" title="Produksi & Barang Masuk"
+                  subtitle="GLOBAL · Pantau PO final dan kesiapan pengiriman.">
 
                   {!po ? (
                     <Unavailable error={production?.error}/>
                   ) : (
                     <>
-                      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-100 bg-gradient-to-br from-indigo-50 to-violet-50 p-4 md:p-5">
+                      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-wms-indigo/20 bg-gradient-to-br from-wms-cloud to-white p-4 md:p-5">
 
                         <div className="min-w-0 flex-1">
-                          <p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">
-                            Confirmed Incoming
+                          <p                           className="text-xs font-semibold uppercase tracking-wide text-wms-indigo">
+                            PO Final Akan Datang
                           </p>
 
-                          <p className="mt-2 break-words text-3xl font-bold text-indigo-900 md:text-4xl">
+                          <p className="mt-2 break-words text-3xl font-bold text-wms-ocean md:text-4xl">
                             {fmt(po.incoming)} <span className="text-base">pcs</span>
                           </p>
 
                           <p className="mt-2 text-xs text-slate-600">
-                            PO final - barang belum diterima
+                            PO final · barang belum diterima
                           </p>
 
                           <div className="mt-3">
@@ -3072,7 +3064,7 @@ function ExecutiveDashboard() {
                       <div className="mt-3 grid gap-3 sm:grid-cols-3">
 
                         <VisualStat
-                          label="Overdue (ETA tersedia)"
+                          label="Terlambat (ETA tersedia)"
                           value={fmt(po.overdue)+" PO"}
                           kind="clock"
                           color={po.overdue>0
@@ -3080,14 +3072,14 @@ function ExecutiveDashboard() {
                         />
 
                         <VisualStat
-                          label="Outstanding tanpa ETA"
+                          label="Belum selesai tanpa ETA"
                           value={fmt(po.noEta)+" PO"}
                           kind="calendar"
                           color="#b45309"
                         />
 
                         <VisualStat
-                          label="Pending approval"
+                          label="Menunggu persetujuan"
                           value={fmt(po.pendingApproval)}
                           kind="approval"
                           color="#6554bd"
@@ -3110,7 +3102,7 @@ function ExecutiveDashboard() {
                 </Panel>
 
                 <Panel id="v7-master-data"
-                  title="Master Data Health"
+                  title="Kualitas Data Master"
                   subtitle="Kelengkapan HPP dan harga jual SKU berstok pada gudang terpilih.">
 
                   {!quality ? (
@@ -3391,6 +3383,7 @@ export default function Home() {
   const router = useRouter();
   const db = useMemo(() => createClient(), []);
   const [role, setRole] = useState<string | null>(null);
+  const [displayName, setDisplayName] = useState("Tim WMS");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -3425,11 +3418,12 @@ export default function Home() {
         }
 
         const profile = read<{
+          full_name: string | null;
           role: string;
           is_active: boolean;
         }>(
           await db.from("profiles")
-            .select("role,is_active")
+            .select("full_name,role,is_active")
             .eq("id", auth.data.user.id)
             .single()
         );
@@ -3443,6 +3437,11 @@ export default function Home() {
         }
 
         setRole(profile.role);
+        setDisplayName(
+          profile.full_name?.trim() ||
+          auth.data.user.email?.split("@")[0] ||
+          "Tim WMS",
+        );
       } catch (e) {
         if (active) setError(message(e));
       }
@@ -3469,6 +3468,6 @@ export default function Home() {
   }
 
   return ["owner", "admin"].includes(role)
-    ? <ExecutiveDashboard/>
-    : <DashboardLegacy/>;
+    ? <ExecutiveDashboard displayName={displayName} role={role}/>
+    : <DashboardLegacy displayName={displayName} role={role}/>;
 }

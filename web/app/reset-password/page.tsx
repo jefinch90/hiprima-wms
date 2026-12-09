@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
+import { WmsButton } from "@/components/wms/DesignSystem";
 import { createClient } from "@/utils/supabase/client";
 
 export default function ResetPasswordPage() {
@@ -59,10 +60,6 @@ export default function ResetPasswordPage() {
         "error_description"
       );
 
-    if (urlError) {
-      setError(urlError);
-    }
-
     async function checkSession() {
       const {
         data: { session },
@@ -71,6 +68,10 @@ export default function ResetPasswordPage() {
 
       if (!mounted) {
         return;
+      }
+
+      if (urlError) {
+        setError(urlError);
       }
 
       if (session) {
@@ -117,7 +118,7 @@ export default function ResetPasswordPage() {
 
     if (password.length < 8) {
       setError(
-        "Password baru minimal 8 karakter."
+        "Kata sandi baru minimal 8 karakter."
       );
       return;
     }
@@ -127,7 +128,7 @@ export default function ResetPasswordPage() {
       confirmPassword
     ) {
       setError(
-        "Konfirmasi password tidak sama."
+        "Konfirmasi kata sandi tidak sama."
       );
       return;
     }
@@ -150,9 +151,9 @@ export default function ResetPasswordPage() {
 
     window.alert(
       [
-        "Password Berhasil Diubah",
+        "Kata sandi berhasil diubah",
         "",
-        "Silakan login kembali menggunakan password baru.",
+        "Silakan masuk kembali menggunakan kata sandi baru.",
       ].join("\n")
     );
 
@@ -164,11 +165,10 @@ export default function ResetPasswordPage() {
 
   if (checking) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
+      <main data-wms-module="auth" className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
         <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm">
           <div className="text-sm text-slate-500">
-            Memeriksa link reset
-            password...
+            Memeriksa tautan reset kata sandi...
           </div>
         </div>
       </main>
@@ -177,25 +177,25 @@ export default function ResetPasswordPage() {
 
   if (!recoveryReady) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
+      <main data-wms-module="auth" className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
         <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
           <p className="text-sm font-medium text-slate-500">
             PT Prima Berkah Mulia
           </p>
 
-          <h1 className="mt-2 text-3xl font-bold text-slate-900">
-            Link Tidak Valid
+          <h1 data-wms-page-title="" className="mt-2 text-3xl font-bold text-slate-900">
+            Tautan tidak valid
           </h1>
 
           <p className="mt-4 text-sm leading-6 text-slate-500">
-            Link reset password
+            Tautan reset kata sandi
             tidak tersedia, sudah
             kedaluwarsa, atau sudah
             pernah digunakan.
           </p>
 
           {error && (
-            <div className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <div role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
               {error}
             </div>
           )}
@@ -205,14 +205,14 @@ export default function ResetPasswordPage() {
               href="/forgot-password"
               className="block w-full rounded-xl bg-slate-900 px-4 py-3 text-center text-sm font-medium text-white"
             >
-              Kirim Link Baru
+              Kirim tautan baru
             </Link>
 
             <Link
               href="/login"
               className="block w-full rounded-xl border border-slate-300 px-4 py-3 text-center text-sm font-medium text-slate-700"
             >
-              Kembali ke Login
+              Kembali ke Masuk
             </Link>
           </div>
         </div>
@@ -221,19 +221,19 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <main data-hp-v6-auth="" className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
+    <main data-wms-module="auth" data-hp-v6-auth="" className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
       <div data-hp-v6-auth-panel="" className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
         <div className="mb-8">
           <p className="text-sm font-medium text-slate-500">
             PT Prima Berkah Mulia
           </p>
 
-          <h1 className="mt-2 text-3xl font-bold text-slate-900">
-            Buat Password Baru
+          <h1 data-wms-page-title="" className="mt-2 text-3xl font-bold text-slate-900">
+            Buat kata sandi baru
           </h1>
 
           <p className="mt-2 text-sm leading-6 text-slate-500">
-            Masukkan password baru
+            Masukkan kata sandi baru
             untuk akun Hi.PRIMA WMS.
           </p>
         </div>
@@ -243,11 +243,12 @@ export default function ResetPasswordPage() {
           className="space-y-5"
         >
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-700">
-              Password Baru
+            <label htmlFor="reset-password" className="mb-2 block text-sm font-medium text-slate-700">
+              Kata sandi baru
             </label>
 
             <input
+              id="reset-password"
               type="password"
               required
               minLength={8}
@@ -264,11 +265,12 @@ export default function ResetPasswordPage() {
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-slate-700">
-              Konfirmasi Password
+            <label htmlFor="reset-password-confirm" className="mb-2 block text-sm font-medium text-slate-700">
+              Konfirmasi kata sandi
             </label>
 
             <input
+              id="reset-password-confirm"
               type="password"
               required
               minLength={8}
@@ -281,26 +283,26 @@ export default function ResetPasswordPage() {
                   event.target.value
                 )
               }
-              placeholder="Ulangi password baru"
+              placeholder="Ulangi kata sandi baru"
               className="w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-slate-900"
             />
           </div>
 
           {error && (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
               {error}
             </div>
           )}
 
-          <button
+          <WmsButton
             type="submit"
             disabled={loading}
-            className="w-full rounded-xl bg-slate-900 px-4 py-3 font-medium text-white disabled:opacity-60"
+            className="w-full"
           >
             {loading
               ? "Menyimpan..."
-              : "Simpan Password Baru"}
-          </button>
+              : "Simpan kata sandi"}
+          </WmsButton>
         </form>
       </div>
     </main>

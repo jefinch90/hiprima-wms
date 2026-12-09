@@ -8,8 +8,19 @@ import {
   useMemo,
   useState,
 } from "react";
+import {
+  CalendarCheck2,
+  ClipboardCheck,
+  RefreshCw,
+} from "lucide-react";
 import Sidebar from "@/components/Sidebar";
 import { createClient } from "@/utils/supabase/client";
+import {
+  WmsEmptyState,
+  WmsErrorState,
+  WmsLoadingState,
+  WmsPageHeader,
+} from "@/components/wms/DesignSystem";
 
 type StockOpnameSession = {
   session_id: string;
@@ -37,11 +48,11 @@ const STATUS_LABELS: Record<
   string,
   string
 > = {
-  draft: "Draft",
-  counting: "Counting",
-  review: "Review",
-  finalized: "Finalized",
-  cancelled: "Cancelled",
+  draft: "Draf",
+  counting: "Menghitung",
+  review: "Ditinjau",
+  finalized: "Selesai",
+  cancelled: "Dibatalkan",
 };
 
 function formatNumber(
@@ -183,100 +194,65 @@ export default function StockOpnamePage() {
       <div className="flex min-h-screen w-full max-w-full">
         <Sidebar />
 
-        <main data-hp-v4-main="" data-hp-polish="opname" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
+        <main data-wms-module="opname" data-hp-v4-main="" data-hp-polish="opname" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
           <div className="mx-auto w-full min-w-0 max-w-[1500px]">
-            <header data-hp-v4-heading="" className="mb-8">
-              <p className="text-sm text-slate-500">
-                PT Prima Berkah Mulia
-              </p>
+            <WmsPageHeader
+              eyebrow="KONTROL PERSEDIAAN"
+              title="Stock Opname"
+              description="Pantau hitung berkala dan stok fisik menyeluruh."
+            />
 
-              <h1 data-hp-v4-title="" className="mt-1 text-3xl font-bold">
-                Stock Opname
-              </h1>
+            <section className="mb-8 grid max-w-3xl gap-3 sm:grid-cols-2">
+              <article className="flex min-w-0 flex-col items-start gap-3 rounded-2xl border border-teal-100 bg-white p-4 shadow-sm transition-shadow hover:shadow-md">
+                <span className="grid h-11 w-11 place-items-center rounded-xl bg-wms-mint text-wms-ocean">
+                  <RefreshCw aria-hidden="true" size={22} />
+                </span>
+                <span className="text-xs font-semibold uppercase tracking-wide text-wms-teal">
+                  Kontrol harian
+                </span>
+                <div>
+                  <h2 className="text-lg font-bold text-wms-ocean">
+                    Cycle Count
+                  </h2>
+                  <p className="mt-1 text-sm text-slate-600">
+                    Hitung fisik berdasarkan rak dan area.
+                  </p>
+                </div>
+                {canCreate && (
+                  <Link
+                    href="/stock-opname/cycle-count"
+                    className="mt-auto inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-wms-teal px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-wms-ocean focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wms-teal"
+                  >
+                    Buat Cycle Count
+                  </Link>
+                )}
+              </article>
 
-              <p className="mt-2 text-sm text-slate-500">
-                Cycle Count harian dan Full
-                Stock Opname berkala
-              </p>
-            </header>
-
-            <section className="hp-opname-exact-grid mb-8">
-
-  <article className="hp-opname-exact-card hp-opname-cycle">
-
-    <div className="hp-opname-exact-icon">
-      <svg aria-hidden="true" width="26" height="26"
-        viewBox="0 0 24 24" fill="none"
-        stroke="currentColor" strokeWidth="2"
-        strokeLinecap="round" strokeLinejoin="round">
-        <path d="M20 8a8 8 0 0 0-14-3L3 8"/>
-        <path d="M3 3v5h5"/>
-        <path d="M4 16a8 8 0 0 0 14 3l3-3"/>
-        <path d="M21 21v-5h-5"/>
-      </svg>
-    </div>
-
-    <div className="hp-opname-exact-label">
-      DAILY CONTROL
-    </div>
-
-    <h2 className="hp-opname-exact-title">
-      Cycle Count
-    </h2>
-
-    <p className="hp-opname-exact-desc">
-      Penghitungan stok fisik harian berdasarkan rak dan area.
-    </p>
-
-    {canCreate && (
-      <Link
-        href="/stock-opname/cycle-count"
-        className="hp-opname-exact-button"
-      >
-        Buat Cycle Count
-      </Link>
-    )}
-
-  </article>
-
-  <article className="hp-opname-exact-card hp-opname-full">
-
-    <div className="hp-opname-exact-icon">
-      <svg aria-hidden="true" width="26" height="26"
-        viewBox="0 0 24 24" fill="none"
-        stroke="currentColor" strokeWidth="2"
-        strokeLinecap="round" strokeLinejoin="round">
-        <rect x="5" y="5" width="14" height="16" rx="2"/>
-        <rect x="9" y="3" width="6" height="4" rx="1"
-          fill="white"/>
-        <path d="m9 14 2 2 4-5"/>
-      </svg>
-    </div>
-
-    <div className="hp-opname-exact-label">
-      PERIODIC CONTROL
-    </div>
-
-    <h2 className="hp-opname-exact-title">
-      Full Stock Opname
-    </h2>
-
-    <p className="hp-opname-exact-desc">
-      Penghitungan menyeluruh terhadap stok fisik gudang.
-    </p>
-
-    {canCreateFull && (
-      <Link
-        href="/stock-opname/full"
-        className="hp-opname-exact-button"
-      >
-        Buat Full Opname
-      </Link>
-    )}
-
-  </article>
-
-</section>
+              <article className="flex min-w-0 flex-col items-start gap-3 rounded-2xl border border-indigo-100 bg-white p-4 shadow-sm transition-shadow hover:shadow-md">
+                <span className="grid h-11 w-11 place-items-center rounded-xl bg-indigo-100 text-indigo-800">
+                  <ClipboardCheck aria-hidden="true" size={22} />
+                </span>
+                <span className="text-xs font-semibold uppercase tracking-wide text-indigo-700">
+                  Pemeriksaan berkala
+                </span>
+                <div>
+                  <h2 className="text-lg font-bold text-wms-ocean">
+                    Stock Opname Menyeluruh
+                  </h2>
+                  <p className="mt-1 text-sm text-slate-600">
+                    Periksa stok fisik seluruh gudang.
+                  </p>
+                </div>
+                {canCreateFull && (
+                  <Link
+                    href="/stock-opname/full"
+                    className="mt-auto inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-900 transition-colors hover:bg-indigo-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                  >
+                    Buat Stock Opname
+                  </Link>
+                )}
+              </article>
+            </section>
 
             {!canCreate &&
               role && (
@@ -289,8 +265,8 @@ export default function StockOpnamePage() {
               )}
 
             {errorMessage && (
-              <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">
-                {errorMessage}
+              <div className="mb-6">
+                <WmsErrorState message={errorMessage} />
               </div>
             )}
 
@@ -313,26 +289,24 @@ export default function StockOpnamePage() {
                   type="button"
                   onClick={loadData}
                   disabled={loading}
-                  className="shrink-0 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium disabled:opacity-50"
+                  className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium transition-colors hover:bg-slate-50 disabled:opacity-50"
                 >
-                  Refresh
+                  <RefreshCw aria-hidden="true" size={16} />
+                  Perbarui
                 </button>
               </div>
 
               {loading ? (
-                <div className="p-10 text-center text-sm text-slate-500">
-                  Loading Stock Opname...
+                <div className="p-5">
+                  <WmsLoadingState label="Memuat riwayat..." />
                 </div>
               ) : sessions.length === 0 ? (
-                <div className="p-12 text-center">
-                  <div className="font-semibold">
-                    Belum ada Stock Opname
-                  </div>
-
-                  <div className="mt-2 text-sm text-slate-500">
-                    Buat Cycle Count atau Full
-                    Stock Opname pertama.
-                  </div>
+                <div className="p-5">
+                  <WmsEmptyState
+                    title="Belum ada sesi"
+                    description="Buat Cycle Count atau Stock Opname menyeluruh untuk memulai."
+                    icon={CalendarCheck2}
+                  />
                 </div>
               ) : (
                 <div>
@@ -356,7 +330,7 @@ export default function StockOpnamePage() {
                         </p>
                         <dl className="grid grid-cols-2 gap-3 text-sm">
                           <div>
-                            <dt className="text-xs text-slate-500">Progress</dt>
+                            <dt className="text-xs text-slate-500">Progres</dt>
                             <dd>{formatNumber(item.counted_lines)} / {formatNumber(item.total_lines)} ({item.progress_percent}%)</dd>
                           </div>
                           <div>
@@ -364,11 +338,11 @@ export default function StockOpnamePage() {
                             <dd>{formatNumber(item.variance_lines)}</dd>
                           </div>
                           <div className="min-w-0">
-                            <dt className="text-xs text-slate-500">Created By</dt>
+                            <dt className="text-xs text-slate-500">Dibuat oleh</dt>
                             <dd className="break-words">{item.created_by_name || "-"}</dd>
                           </div>
                           <div>
-                            <dt className="text-xs text-slate-500">Created</dt>
+                            <dt className="text-xs text-slate-500">Dibuat</dt>
                             <dd>{formatDate(item.created_at)}</dd>
                           </div>
                         </dl>
@@ -389,28 +363,28 @@ export default function StockOpnamePage() {
                     <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                       <tr>
                         <th className="px-5 py-4">
-                          Session
+                          Sesi
                         </th>
                         <th className="px-5 py-4">
-                          Type
+                          Jenis
                         </th>
                         <th className="px-5 py-4">
                           Status
                         </th>
                         <th className="px-5 py-4 text-right">
-                          Rack
+                          Rak
                         </th>
                         <th className="px-5 py-4 text-right">
-                          Progress
+                          Progres
                         </th>
                         <th className="px-5 py-4 text-right">
-                          Variance
+                          Selisih
                         </th>
                         <th className="px-5 py-4">
-                          Created By
+                          Dibuat oleh
                         </th>
                         <th className="px-5 py-4">
-                          Created
+                          Dibuat
                         </th>
                       </tr>
                     </thead>

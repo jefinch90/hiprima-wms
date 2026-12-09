@@ -11,6 +11,7 @@ import {
 import { useRouter } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import { createClient } from "@/utils/supabase/client";
+import { useLocationSearch } from "@/utils/useLocationSearch";
 
 
 type InventoryRow = {
@@ -86,6 +87,14 @@ export default function InventoryPage() {
     () => createClient(),
     []
   );
+  const locationSearch = useLocationSearch();
+  const urlParams =
+    locationSearch === null ? null : new URLSearchParams(locationSearch);
+  const initialSearch = urlParams?.get("q")?.trim() ?? "";
+  const initialPage = Math.max(
+    Number(urlParams?.get("page") ?? "1") || 1,
+    1,
+  );
 
 
   const pageSize = 50;
@@ -107,16 +116,34 @@ export default function InventoryPage() {
     );
 
 
-  const [searchInput, setSearchInput] =
-    useState("");
+  const [searchInputState, setSearchInputState] =
+    useState<{ url: string | null; value: string } | null>(null);
+  const searchInput =
+    searchInputState?.url === locationSearch
+      ? searchInputState.value
+      : initialSearch;
+  const setSearchInput = (value: string) =>
+    setSearchInputState({ url: locationSearch, value });
 
+  const [searchState, setSearchState] =
+    useState<{ url: string | null; value: string } | null>(null);
+  const search =
+    searchState?.url === locationSearch ? searchState.value : initialSearch;
+  const setSearch = (value: string) => {
+    setLoading(true);
+    setSearchState({ url: locationSearch, value });
+  };
 
-  const [search, setSearch] =
-    useState("");
-
-
-  const [currentPage, setCurrentPage] =
-    useState(1);
+  const [currentPageState, setCurrentPageState] =
+    useState<{ url: string | null; value: number } | null>(null);
+  const currentPage =
+    currentPageState?.url === locationSearch
+      ? currentPageState.value
+      : initialPage;
+  const setCurrentPage = (value: number) => {
+    setLoading(true);
+    setCurrentPageState({ url: locationSearch, value });
+  };
 
 
   const [totalCount, setTotalCount] =
@@ -131,7 +158,11 @@ export default function InventoryPage() {
     useState("");
 
 
-  const [warehouseId, setWarehouseId] = useState("");
+  const [warehouseId, setWarehouseIdState] = useState("");
+  const setWarehouseId = (value: string) => {
+    setLoading(true);
+    setWarehouseIdState(value);
+  };
   const [warehouses, setWarehouses] = useState<Array<{
     warehouse_id: string;
     warehouse_key: string;
@@ -159,57 +190,7 @@ export default function InventoryPage() {
     return () => { active = false; };
   }, [supabase]);
 
-  const [urlReady, setUrlReady] =
-    useState(false);
-
-
-  // ============================================================
-  // READ URL
-  // ============================================================
-
-  useEffect(() => {
-
-    const params =
-      new URLSearchParams(
-        window.location.search
-      );
-
-
-    const urlSearch =
-      params.get("q")?.trim() ??
-      "";
-
-
-    const urlPage =
-      Math.max(
-        Number(
-          params.get("page") ??
-            "1"
-        ) || 1,
-        1
-      );
-
-
-    setSearchInput(
-      urlSearch
-    );
-
-
-    setSearch(
-      urlSearch
-    );
-
-
-    setCurrentPage(
-      urlPage
-    );
-
-
-    setUrlReady(
-      true
-    );
-
-  }, []);
+  const urlReady = locationSearch !== null;
 
 
   // ============================================================
@@ -225,16 +206,6 @@ export default function InventoryPage() {
         if (!urlReady) {
           return;
         }
-
-
-        setLoading(
-          true
-        );
-
-
-        setErrorMessage(
-          ""
-        );
 
 
         // ------------------------------------------------------
@@ -260,6 +231,8 @@ export default function InventoryPage() {
           return;
         }
 
+        setLoading(true);
+        setErrorMessage("");
 
         // ------------------------------------------------------
         // INVENTORY LIST + SUMMARY
@@ -666,8 +639,7 @@ export default function InventoryPage() {
 
   useEffect(
     () => {
-
-      loadInventory();
+      void Promise.resolve().then(loadInventory);
 
     },
     [
@@ -1017,10 +989,8 @@ export default function InventoryPage() {
 
         {value ? (
 
-          <div
-            className={`whitespace-pre-line rounded-md px-2 py-1 text-xs ${boxClass}`}
-          >
-            {value}
+          <div className="space-y-1">
+            {value.split(/(?<= pcs),\s+/).map((entry,index)=>(<div key={index} className={`break-words whitespace-pre-line rounded-md px-2 py-1 text-xs ${boxClass}`}>{entry}</div>))}
           </div>
 
         ) : (
@@ -1051,7 +1021,7 @@ export default function InventoryPage() {
         <Sidebar />
 
 
-        <main data-hp-v6="inventory" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
+        <main data-wms-module="inventory" data-hp-v6="inventory" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
 
           <div className="mx-auto w-full min-w-0 max-w-[1600px]">
 
@@ -1067,8 +1037,8 @@ export default function InventoryPage() {
               </p>
 
 
-              <h1 data-hp-v6-title="" data-hp-v4-title="" className="mt-1 text-3xl font-bold">
-                Inventory
+              <h1 data-wms-page-title="" data-hp-v6-title="" data-hp-v4-title="" className="mt-1 text-3xl font-bold">
+                Persediaan
               </h1>
 
 

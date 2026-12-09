@@ -50,12 +50,6 @@ function statusClass(status: ReviewStatus) {
   return "bg-amber-50 text-amber-700";
 }
 
-function categoryLabel(category: Category) {
-  if (category === "fashion") return "Fashion";
-  if (category === "non_fashion") return "Non-Fashion";
-  return "Belum Diklasifikasikan";
-}
-
 export default function SkuMappingPage() {
   const supabase = useMemo(() => createClient(), []);
 
@@ -370,7 +364,7 @@ export default function SkuMappingPage() {
       <div className="flex min-h-screen max-w-full">
         <Sidebar />
 
-        <main data-hp-v6="sales" className="min-w-0 flex-1 overflow-x-hidden p-5 md:p-10">
+        <main data-wms-module="sales" data-hp-v6="sales" className="min-w-0 flex-1 overflow-x-hidden p-5 md:p-10">
           <div className="mx-auto w-full max-w-[1500px]">
 
             <header data-hp-v6-hero="" className="mb-7">
@@ -380,7 +374,7 @@ export default function SkuMappingPage() {
 
               <div className="mt-2 flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">
-                  <h1 data-hp-v6-title="" className="text-3xl font-bold">
+                  <h1 data-wms-page-title="" data-hp-v6-title="" className="text-3xl font-bold">
                     SKU Mapping Management
                   </h1>
                   <p className="mt-2 text-sm text-slate-500">

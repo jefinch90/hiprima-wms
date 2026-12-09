@@ -252,7 +252,7 @@ export default function SalesDashboardPage() {
       <div className="flex min-h-screen w-full max-w-full">
         <Sidebar />
 
-        <main data-hp-v6="sales" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-5 md:p-10">
+        <main data-wms-module="sales" data-hp-v6="sales" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-5 md:p-10">
           <div className="mx-auto w-full min-w-0 max-w-[1450px]">
 
             <header data-hp-v6-hero="" className="mb-8">
@@ -262,7 +262,7 @@ export default function SalesDashboardPage() {
 
               <div className="mt-2 flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">
-                  <h1 data-hp-v6-title="" className="text-3xl font-bold tracking-tight">
+                  <h1 data-wms-page-title="" data-hp-v6-title="" className="text-3xl font-bold tracking-tight">
                     Sales Analytics Dashboard
                   </h1>
 

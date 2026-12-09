@@ -1005,15 +1005,15 @@ export default function ProductionOrderPreviewPage() {
   const approved = approval?.status === "APPROVED";
 
   return (
-    <main className="min-w-0 max-w-full overflow-x-hidden p-4 md:p-6 lg:p-8">
+    <main data-wms-module="production" className="min-w-0 max-w-full overflow-x-hidden p-4 md:p-6 lg:p-8">
       <div className="mx-auto w-full min-w-0 max-w-7xl space-y-5">
         <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Hi.PRIMA WMS / Production Planning
+              Hi.PRIMA WMS / Perencanaan Produksi
             </p>
-            <h1 className="mt-1 text-2xl font-bold">
-              Preview Production Order — SIMULASI
+            <h1 data-wms-page-title="" className="mt-1 text-2xl font-bold">
+              Pratinjau Pesanan Produksi — SIMULASI
             </h1>
             <p className="mt-1 text-sm text-slate-600">
               Pemeriksaan read-only berdasarkan Draft Review tersimpan.

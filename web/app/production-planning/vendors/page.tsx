@@ -237,22 +237,22 @@ export default function VendorManagementPage() {
 
   const resetPage = () => setPage(1);
   return (
-        <main className="min-w-0 flex-1 overflow-x-hidden p-4 md:p-8">
+        <main data-wms-module="production" className="min-w-0 flex-1 overflow-x-hidden p-4 md:p-8">
           <div className="mx-auto w-full min-w-0 max-w-[1500px] space-y-5">
             <header className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">Hi.PRIMA WMS / Production Planning</p>
-                <h1 className="mt-2 text-2xl font-bold md:text-3xl">Vendor Management</h1>
+                <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">Hi.PRIMA WMS / Perencanaan Produksi</p>
+                <h1 data-wms-page-title="" className="mt-2 text-2xl font-bold md:text-3xl">Manajemen Vendor</h1>
                 <p className="mt-2 text-sm text-slate-500">Lead time, MOQ, lifecycle produk, dan verifikasi kandidat Master.</p>
               </div>
               <Link href="/production-planning" className="shrink-0 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-100">Kembali ke Planning</Link>
             </header>
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-              <strong>Vendor Parameter — Draft.</strong> Data ini belum digunakan untuk menghasilkan PO atau mengubah target stok Production Planning. Kandidat Master unik belum otomatis berarti Verified.
+              <strong>Parameter Vendor — Draf.</strong> Data ini belum digunakan untuk menghasilkan PO atau mengubah target stok Perencanaan Produksi. Kandidat master unik belum otomatis terverifikasi.
             </div>
 
             {error && <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</div>}
-            {loading ? <div className="rounded-xl bg-white p-8 text-sm">Memuat data Vendor Management...</div> : <>
+            {loading ? <div className="rounded-xl bg-white p-8 text-sm">Memuat data vendor...</div> : <>
               <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
                 {[
                   ["Vendor", nf(vendors.length)], ["Total Produk", nf(rows.length)],
