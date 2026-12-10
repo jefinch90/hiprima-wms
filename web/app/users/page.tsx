@@ -9,6 +9,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
+import CreateStaff from "./CreateStaff";
 import { createClient } from "@/utils/supabase/client";
 
 type AppRole =
@@ -466,6 +467,8 @@ export default function UsersPage() {
                 </div>
               )}
             </header>
+
+            {(currentRole === "owner" || currentRole === "admin") && <CreateStaff onCreated={loadUsers} />}
 
             {successMessage && (
               <div className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-sm text-emerald-800">
