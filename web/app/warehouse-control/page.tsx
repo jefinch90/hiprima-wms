@@ -63,6 +63,17 @@ type Control = {
   latest_batch: Batch | null;
 };
 
+type Readiness = {
+  version: string;
+  policy: string;
+  phase: string;
+  go_live_at: string | null;
+  cutover: { applied_at?: string; opening_verified?: boolean };
+  normal_confirmations: number;
+  technical_approved: boolean;
+  ready_ticket_matches: boolean;
+};
+
 type Sku = {
   variant_id: string;
   sku: string;
@@ -187,7 +198,12 @@ export default function WarehouseControlPage() {
 
   const [integrated, setIntegrated] =
     useState<IntegratedBatch | null>(null);
-  const [cutover, setCutover] = useState<{ appliedAt: string | null; applied: boolean; ready: boolean } | null>(null);
+  const [readiness, setReadiness] = useState<Readiness | null>(null);
+  const [readinessError, setReadinessError] = useState("");
+  const [readyConfirmation, setReadyConfirmation] = useState("");
+  const cutover = readiness?.cutover?.opening_verified === true && readiness.cutover.applied_at && Number.isFinite(Date.parse(readiness.cutover.applied_at))
+    ? { appliedAt: readiness.cutover.applied_at, applied: true, ready: readiness.ready_ticket_matches === true }
+    : null;
   const [liveConfirmation, setLiveConfirmation] = useState("");
 
   const rpc = useCallback(async (
@@ -200,28 +216,34 @@ export default function WarehouseControlPage() {
   }, [supabase]);
 
   const refresh = useCallback(async () => {
+    setReadiness(null);
+    setReadinessError("");
+    setVerified(false);
+    setReadyConfirmation("");
+    setLiveConfirmation("");
     const control = await rpc("wms_control_state") as Control;
     const release = await rpc("wms_v46_release_status");
     setState(control);
     setVerified(release === "PASS");
 
     if (["owner","admin"].includes(control.role)) {
-      setCutover(null);
       setIntegrated(null);
       const [audit, legacy] = await Promise.allSettled([
-        supabase.rpc("wms_v474_cutover_summary"),
+        rpc("wms_v474_readiness_status"),
         rpc("wms_v462_latest"),
       ]);
       if (legacy.status === "fulfilled") setIntegrated(legacy.value as IntegratedBatch | null);
-      if (audit.status === "fulfilled" && !audit.value.error) {
-        const summary = audit.value.data as { applied_at?: string; final_apply_pass?: boolean; activation_ready?: boolean } | null;
-        const appliedAt = typeof summary?.applied_at === "string" && Number.isFinite(Date.parse(summary.applied_at))
-          ? summary.applied_at : null;
-        const applied = appliedAt !== null && summary?.final_apply_pass === true;
-        setCutover({ appliedAt, applied, ready: applied && summary?.activation_ready === true });
+      if (audit.status === "fulfilled") {
+        const status = audit.value as Readiness | null;
+        if (status?.version === "V4.7.4C" && status.policy === "NORMAL_FIRST" && status.phase === control.phase && typeof status.normal_confirmations === "number" && typeof status.technical_approved === "boolean" && typeof status.ready_ticket_matches === "boolean") {
+          setReadiness(status);
+        } else {
+          setReadinessError("Status kesiapan tidak cocok dengan status operasional. Perbarui kembali.");
+        }
+      } else {
+        setReadinessError("Status kesiapan V4.7.4 belum dapat dibaca. Aktivasi dikunci.");
       }
     } else {
-      setCutover(null);
       setIntegrated(null);
     }
 
@@ -528,6 +550,26 @@ export default function WarehouseControlPage() {
     });
   }
 
+  async function markReady() {
+    await run(async () => {
+      if (!owner || !verified || state?.phase !== "PREPARATION" || !cutover?.applied || readiness?.technical_approved !== true || readiness.normal_confirmations < 1 || readyConfirmation !== "SIAP GO LIVE NORMAL") return;
+      if (!window.confirm("Tandai WMS READY? Transaksi masih terkunci hingga aktivasi resmi.")) return;
+      await rpc("wms_v474_mark_ready", { p_confirmation: readyConfirmation });
+      setMessage("WMS READY. Transaksi belum diaktifkan.");
+      await refresh();
+    });
+  }
+
+  async function returnPreparation() {
+    await run(async () => {
+      if (!owner || state?.phase !== "READY") return;
+      if (window.prompt("Ketik KEMBALI PREPARATION untuk membatalkan status READY.") !== "KEMBALI PREPARATION") return;
+      await rpc("wms_v474_return_preparation", { p_confirmation: "KEMBALI PREPARATION" });
+      setMessage("WMS kembali ke PREPARATION. Go Live terkunci.");
+      await refresh();
+    });
+  }
+
   async function activate() {
     await run(async () => {
       if (
@@ -666,11 +708,18 @@ export default function WarehouseControlPage() {
 
                     <section className={panel}>
                       <h2 className="font-bold">Go Live Readiness</h2>
+                      {admin && readinessError && <p role="alert" className="mt-2 text-sm text-red-700">{readinessError}</p>}
+                      {admin && <p className="mt-2 text-sm text-slate-600">Normal First · Final hitung Defect dan Reject boleh menyusul; isolasi QC tetap wajib.</p>}
                       {[
                         ["Backend Final Regression", verified],
                         ["Stock Opname lama ditutup", state.open_opnames === 0],
                         ["Audit Opening V4.7.2", admin && cutover?.applied === true],
                         ["Dua gudang aktif", activeWarehouses.length === 2],
+                        ...(admin ? [
+                          ["Bukti konfirmasi fisik Normal & Sample (perlu validasi akhir)", (readiness?.normal_confirmations ?? 0) > 0],
+                          ["Persetujuan teknis (QC isolation, UAT, backup, tim)", readiness?.technical_approved === true],
+                          ["Tidak ada transfer dalam perjalanan", state.in_transit === 0]
+                        ] : []),
                         ["Owner Go Live Approval", live]
                       ].map(([label, done]) => (
                         <p key={String(label)}
@@ -982,9 +1031,24 @@ export default function WarehouseControlPage() {
                         Audit V4.7.2 tercatat pada {new Date(cutover.appliedAt).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })} WIB.
                       </p>
                     )}
-                    {!cutover?.ready && (
-                      <p className="mt-2 text-sm text-amber-800">Bukti kesiapan aktivasi belum terverifikasi.</p>
-                    )}
+                    {readinessError && <p role="alert" className="mt-2 text-sm text-red-700">{readinessError}</p>}
+                    <div className="my-3 space-y-2 rounded-xl border border-wms-teal/20 bg-wms-mint/15 p-4 text-sm">
+                      <p className="font-semibold text-wms-ocean">Normal First</p>
+                      <p>Defect &amp; Reject: penghitungan final menyusul. Isolasi dari penjualan wajib.</p>
+                      <p>Konfirmasi fisik Normal &amp; Sample: {(readiness?.normal_confirmations ?? 0) > 0 ? "Tercatat (akan divalidasi ulang oleh backend)" : "Belum terverifikasi"}</p>
+                      <p>Persetujuan teknis: {readiness?.technical_approved === true ? "Tercatat" : "Belum disetujui"}</p>
+                      {readiness?.go_live_at && <p>Go Live: {new Date(readiness.go_live_at).toLocaleString("id-ID", {timeZone:"Asia/Jakarta"})} WIB</p>}
+                    </div>
+                    {state.phase === "PREPARATION" && owner && <div className="space-y-3">
+                      <button type="button" className={secondary} disabled={busy} onClick={() => setTab("qty-refresh")}>Buka Pembaruan Stok Akhir</button>
+                      {verified && cutover?.applied && readiness?.technical_approved === true && readiness.normal_confirmations > 0 && <div className="space-y-2">
+                        <label className="block text-sm" htmlFor="v474-ready">Ketik SIAP GO LIVE NORMAL</label>
+                        <input id="v474-ready" className={field} value={readyConfirmation} disabled={busy} onChange={e => setReadyConfirmation(e.target.value)} />
+                        <button type="button" className={btn} disabled={busy || readyConfirmation !== "SIAP GO LIVE NORMAL"} onClick={() => void markReady()}>Tandai READY</button>
+                      </div>}
+                    </div>}
+                    {state.phase === "READY" && owner && <button type="button" className={secondary + " my-3"} disabled={busy} onClick={() => void returnPreparation()}>Kembali ke PREPARATION</button>}
+                    {state.phase !== "LIVE" && !cutover?.ready && <p className="mt-2 text-sm text-amber-800">Aktivasi terkunci sampai tiket kesiapan valid.</p>}
                     {owner && state.phase === "READY" && verified && cutover?.ready === true && (
                       <>
                         <input className={field}
