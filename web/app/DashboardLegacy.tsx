@@ -5,12 +5,13 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   BadgeCheck,
+  RefreshCw,
+  ShieldCheck,
 } from "lucide-react";
 import Sidebar from "@/components/Sidebar";
 import {
   WmsDailyFocus,
   WmsGreeting,
-  WmsPageHeader,
   WmsQuickAccess,
 } from "@/components/wms/DesignSystem";
 import { createClient } from "@/utils/supabase/client";
@@ -43,6 +44,25 @@ export default function Home({
 
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
+  const [runtimePhase, setRuntimePhase] = useState<string | null | undefined>(undefined);
+
+  // Independent read-only status: failure never blocks the existing stock dashboard.
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) { if (active) setRuntimePhase(null); return; }
+        const { data, error } = await supabase.rpc("wms_control_state");
+        const phase = (data as { phase?: unknown } | null)?.phase;
+        if (active) setRuntimePhase(!error && typeof phase === "string" &&
+          ["PREPARATION", "IMPORTING", "READY", "LIVE"].includes(phase) ? phase : null);
+      } catch {
+        if (active) setRuntimePhase(null);
+      }
+    })();
+    return () => { active = false; };
+  }, [supabase]);
 
   const [productsCount, setProductsCount] = useState(0);
   const [variantsCount, setVariantsCount] = useState(0);
@@ -280,11 +300,36 @@ export default function Home({
         <main className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
           <div className="mx-auto w-full min-w-0 max-w-[1400px]">
 
-            <WmsPageHeader
-              eyebrow="PT Prima Berkah Mulia"
-              title={<WmsGreeting name={displayName} />}
-              description="Ringkasan stok dan aktivitas gudang."
-            />
+            {/* Owner-style header; all content and navigation below remain role scoped. */}
+            <header
+              data-hp-dashboard-harmonized="true"
+              className="relative isolate mb-6 min-w-0 overflow-hidden rounded-2xl p-5 text-white shadow-sm md:p-6"
+              style={{ background: "linear-gradient(110deg,#15323d 0%,#10555b 58%,#087078 100%)" }}
+            >
+              <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-20 -z-10 h-56 w-56 rounded-full bg-white/10" />
+              <div aria-hidden="true" className="pointer-events-none absolute -right-5 -top-12 -z-10 h-36 w-36 rounded-full bg-white/10" />
+              <div className="flex min-w-0 flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0 flex-1 basis-[260px]">
+                  <p className="text-xs font-semibold uppercase tracking-widest !text-white">PT Prima Berkah Mulia</p>
+                  <h1 className="mt-1 break-words text-2xl font-bold tracking-tight !text-white md:text-3xl [&_span]:!text-white [&_svg]:!text-amber-200">
+                    <WmsGreeting name={displayName} />
+                  </h1>
+                  <p className="mt-2 text-sm !text-white">Ringkasan stok dan aktivitas gudang.</p>
+                </div>
+                <div className="flex max-w-full flex-wrap items-center gap-2">
+                  <span role="status" className={"inline-flex max-w-full items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold " +
+                    (runtimePhase === "LIVE" ? "bg-emerald-100 !text-emerald-900" :
+                      runtimePhase ? "bg-amber-200 !text-slate-900" : "bg-white/15 !text-white")}>
+                    <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {runtimePhase === undefined ? "Memuat status" : runtimePhase ?? "Status tidak tersedia"}
+                  </span>
+                  <button type="button" onClick={() => window.location.reload()}
+                    className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold !text-slate-900 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+                    <RefreshCw className="h-4 w-4" aria-hidden="true" /> Muat ulang
+                  </button>
+                </div>
+              </div>
+            </header>
 
             {/* ERROR */}
             {errorMessage && (
@@ -294,7 +339,7 @@ export default function Home({
             )}
 
             {!loading && !errorMessage && (
-              <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
+              <div className="mb-6 grid min-w-0 grid-cols-1 gap-4">
                 <WmsDailyFocus
                   icon={
                     defectStock + rejectStock > 0
