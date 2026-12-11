@@ -4,7 +4,7 @@ import {
   type WarehousePageProps
 } from "@/components/WarehouseScope";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { Fragment, FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
@@ -80,334 +80,223 @@ function parsed(line: Line) {
   const racksValid = qcs.every(qc => quantities[qc] === 0 || line.racks[qc].some(r => r.location_id === line.destinations[qc]));
   return { total, quantities, racksValid };
 }
-function suggestRacks(options: Record<Qc, Rack[]>) {
-  const chosen: Record<Qc, string> = { NORMAL: "", DEFECT: "", REJECT: "" };
-  for (const qc of qcs) {
-    if (qc === "NORMAL") {
-      options[qc] = [...options[qc]].sort((a,b) => Number(b.current_qty ?? 0) - Number(a.current_qty ?? 0));
-    }
-    const list = options[qc];
-    if (list.length === 1) chosen[qc] = list[0].location_id;
-    if (qc === "NORMAL" && list.length > 1 && Number(list[0].current_qty) > 0 && Number(list[0].current_qty) > Number(list[1].current_qty)) {
-      chosen[qc] = list[0].location_id;
-    }
-  }
-  return chosen;
-}
-
+type Control = { phase?: string; role?: string; warehouses?: Array<{key?: string; warehouse_id?: string; is_active?: boolean; can_operate?: boolean}> };
+type Payload = {p_request_id:string;p_vendor_id:string;p_delivery_note:string;p_received_date:string;p_po_reference:string|null;p_notes:string|null;p_lines:Array<{variant_id:string;total_qty:number;items:Array<{qc:Qc;qty:number;location_id:string}>}>};
+type Pending = {warehouseId:string;payload:Payload};
+const allowedRoles = ["owner","admin","warehouse_manager","warehouse_staff"];
+const section = "min-w-0 rounded-2xl border border-slate-200 bg-white p-4 md:p-5 shadow-sm";
+const primary = "rounded-xl bg-teal-700 px-5 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600";
+function message(e:unknown) {return e && typeof e === "object" && "message" in e ? String(e.message) : String(e);}
 export default function InboundMultiSkuPage() {
-  return <WarehouseScope render={props =>
-    <ScopedPage key={props.warehouseId || "ALL"} {...props} />
-  } />;
+  return <WarehouseScope render={props => <ScopedPage key={props.warehouseId || "ALL"} {...props} />} />;
 }
+function ScopedPage({warehouseId,warehouseName,renderWarehousePicker}:WarehousePageProps) {
+ const router=useRouter(); const supabase=useMemo(()=>createClient(),[]);
+ const [control,setControl]=useState<Control>({}); const [backendReady,setBackendReady]=useState(false);
+ const [vendors,setVendors]=useState<Vendor[]>([]); const [vendorId,setVendorId]=useState(""); const [sj,setSj]=useState("");
+ const [receivedDate,setReceivedDate]=useState(todayLocal); const [poReference,setPoReference]=useState(""); const [notes,setNotes]=useState("");
+ const [search,setSearch]=useState(""); const [searchResults,setSearchResults]=useState<Sku[]>([]); const [searchNote,setSearchNote]=useState("");
+ const [lines,setLines]=useState<Line[]>([]); const [requestId,setRequestId]=useState(newRequestId); const [busy,setBusy]=useState(false); const [loading,setLoading]=useState(false);
+ const [errorText,setErrorText]=useState(""); const [posted,setPosted]=useState<Posted|null>(null); const [pending,setPending]=useState<Pending|null>(null);
+ const [draftKey,setDraftKey]=useState(""); const [pendingKey,setPendingKey]=useState(""); const [storageError,setStorageError]=useState(""); const [hydrated,setHydrated]=useState(false);
+ const [online,setOnline]=useState(true); const [advanced,setAdvanced]=useState(false); const [expanded,setExpanded]=useState<string[]>([]); const [review,setReview]=useState("");
+ const [listQuery,setListQuery]=useState(""); const [listFilter,setListFilter]=useState<"all"|"incomplete"|"complete">("all");
+ const gridRef=useRef<HTMLDivElement>(null);
+ const lock=useRef(false); const scan=useRef<HTMLInputElement>(null); const focusScan=useRef(false);
+ const allowed=allowedRoles.includes(control.role??"");
+ const warehouseAllowed=(c:Control)=>!!c.warehouses?.some(w=>w.is_active&&w.can_operate&&(w.warehouse_id===warehouseId||(!w.warehouse_id&&((w.key==="UTAMA"&&warehouseName==="Gudang Utama")||(w.key==="STORE"&&warehouseName==="Gudang Offline Store")))));
+ const canRead=backendReady&&allowed&&warehouseAllowed(control)&&hydrated&&online&&!storageError;
+ const activeDraft=!!(vendorId||sj||poReference||notes||lines.length||receivedDate!==todayLocal());
+ const frozen=busy||loading||!!pending||!!posted||!hydrated||!!storageError||!allowed;
+ useEffect(()=>{const sync=()=>{setOnline(navigator.onLine);if(!navigator.onLine)setReview("");};sync();window.addEventListener("online",sync);window.addEventListener("offline",sync);return()=>{window.removeEventListener("online",sync);window.removeEventListener("offline",sync);};},[]);
+ useEffect(()=>{if(!loading&&!busy&&focusScan.current){focusScan.current=false;scan.current?.focus();}},[loading,busy]);
+ async function readControl(){const r=await supabase.rpc("wms_control_state");if(r.error)throw r.error;const c=r.data as Control;if(!c?.role||!c?.phase||!Array.isArray(c.warehouses))throw Error("Status WMS tidak tersedia");setControl(c);return c;}
+ useEffect(()=>{let active=true;void(async()=>{try{
+  const auth=await supabase.auth.getUser();if(auth.error)throw auth.error;if(!auth.data.user){router.replace("/login");return;}if(!active)return;
+  const dk="hiprima-inbound-draft-v1:"+auth.data.user.id+":"+warehouseId;const pk="hiprima-inbound-pending-v1:"+auth.data.user.id;
+  try{const saved=localStorage.getItem(dk),p=localStorage.getItem(pk);if(saved){const d=JSON.parse(saved);if(d.warehouseId!==warehouseId||!Array.isArray(d.lines)||typeof d.requestId!=="string"||![d.vendorId,d.sj,d.receivedDate,d.poReference,d.notes].every(v=>typeof v==="string")||!d.lines.every((l:Line)=>l?.sku?.variant_id&&[l.total,l.defect,l.reject].every(v=>typeof v==="string")&&qcs.every(q=>Array.isArray(l.racks?.[q])&&typeof l.destinations?.[q]==="string")))throw Error("Draft tidak valid");setVendorId(d.vendorId);setSj(d.sj);setReceivedDate(d.receivedDate);setPoReference(d.poReference);setNotes(d.notes);setLines(d.lines);setRequestId(d.requestId);setAdvanced(!!(d.poReference||d.notes));setPosted(d.posted??null);}
+   if(p){const v=JSON.parse(p) as Pending;if(!v.warehouseId||!v.payload?.p_request_id||!Array.isArray(v.payload.p_lines))throw Error("Request pending tidak valid");setPending(v);}
+   setDraftKey(dk);setPendingKey(pk);setHydrated(true);
+  }catch(e){setStorageError("Penyimpanan draft tidak dapat dibaca. Hubungi Admin; jangan hapus data browser. "+message(e));return;}
+  const [version,vendorResult,c]=await Promise.all([supabase.rpc("wms_inbound_multi_version"),supabase.rpc("wms_inbound_multi_vendors"),supabase.rpc("wms_control_state")]);if(!active)return;
+  if(c.error)throw c.error;const state=c.data as Control;if(!state?.phase||!state?.role||!Array.isArray(state.warehouses))throw Error("Status WMS tidak tersedia");setControl(state);
+  if(version.error||version.data!=="V4.3M"||vendorResult.error)throw Error("Backend penerimaan tidak tersedia");setVendors((vendorResult.data??[]) as Vendor[]);setBackendReady(true);
+ }catch(e){if(active){setBackendReady(false);setErrorText(message(e));}}})();return()=>{active=false;};},[router,supabase,warehouseId]);
+ function draftObject(receipt:Posted|null=posted){return {warehouseId,vendorId,sj,receivedDate,poReference,notes,lines,requestId,posted:receipt};}
+ useEffect(()=>{if(!hydrated||!draftKey||storageError||pending)return;try{if(activeDraft||posted)localStorage.setItem(draftKey,JSON.stringify(draftObject()));else localStorage.removeItem(draftKey);}catch(e){setStorageError("Draft gagal disimpan. Posting dikunci. "+message(e));}},[hydrated,draftKey,storageError,pending,vendorId,sj,receivedDate,poReference,notes,lines,requestId,posted]);
+ useEffect(()=>{if(!draftKey||!pendingKey)return;const changed=(e:StorageEvent)=>{if(e.key===null||e.key===draftKey||e.key===pendingKey){setReview("");setStorageError("Penerimaan berubah di tab lain. Muat ulang sebelum melanjutkan.");}};window.addEventListener("storage",changed);return()=>window.removeEventListener("storage",changed);},[draftKey,pendingKey]);
+ function invalidate(){setReview("");setErrorText("");setRequestId(newRequestId());}
+ function reset(){if(frozen&&!posted)return;if(pending)return;if(activeDraft&&!posted&&!window.confirm("Kosongkan seluruh penerimaan yang belum diposting?"))return;try{if(draftKey)localStorage.removeItem(draftKey);}catch(e){setStorageError(message(e));return;}setVendorId("");setSj("");setReceivedDate(todayLocal());setPoReference("");setNotes("");setSearch("");setSearchResults([]);setSearchNote("");setLines([]);setPosted(null);setExpanded([]);setAdvanced(false);setListQuery("");setListFilter("all");invalidate();}
+ async function searchSku(){if(!canRead||!search.trim()||frozen||lock.current)return;lock.current=true;setLoading(true);setSearchResults([]);setSearchNote("");setErrorText("");try{const {data,error}=await supabase.rpc("search_inbound_skus",{p_search:search.trim(),p_limit:30});if(error)throw error;const result=(data??[]) as Sku[];setSearchResults(result);if(!result.length)setSearchNote("Barang tidak ditemukan. Coba SKU atau nama produk.");}catch(e){setSearchNote("Pencarian gagal: "+message(e));}finally{lock.current=false;setLoading(false);}}
+ async function addSku(variantId:string){if(!canRead||frozen||lock.current||lines.some(l=>l.sku.variant_id===variantId))return;lock.current=true;setLoading(true);setErrorText("");try{
+  const [product,...rackResponses]=await Promise.all([supabase.rpc("get_inbound_variant",{p_variant_id:variantId}),...qcs.map(qc=>supabase.rpc("wms_scoped_racks",{p_warehouse_id:warehouseId,p_variant_id:variantId,p_area_code:qc}))]);if(product.error)throw product.error;const sku=((product.data??[]) as Sku[])[0];if(!sku||sku.variant_id!==variantId)throw Error("SKU tidak ditemukan");
+  const options:Record<Qc,Rack[]>={NORMAL:[],DEFECT:[],REJECT:[]};for(let i=0;i<qcs.length;i++){if(rackResponses[i].error)throw rackResponses[i].error;options[qcs[i]]=((rackResponses[i].data??[]) as Rack[]).filter(r=>r.area_code===qcs[i]);}options.NORMAL.sort((a,b)=>Number(b.current_qty)-Number(a.current_qty));
+  let rackTip:RackTip|null=null,rackTipError=false;try{const suggestion=await supabase.rpc("wms_rack_tips_scoped",{p_warehouse_id:warehouseId,p_variant_id:variantId,p_area_code:"NORMAL"});if(suggestion.error||!Array.isArray(suggestion.data))rackTipError=true;else{const tips=(suggestion.data as RackTip[]).filter(t=>["DEFAULT","CURRENT","HISTORY","IMPORT"].includes(t.recommendation_reason)&&options.NORMAL.some(r=>r.location_id===t.location_id));rackTip=tips.find(t=>t.recommendation_reason==="DEFAULT")??tips[0]??null;}}catch{rackTipError=true;}
+  setLines(prev=>prev.some(l=>l.sku.variant_id===variantId)?prev:[...prev,{sku,rackTip,rackTipError,total:"",defect:"0",reject:"0",racks:options,destinations:{NORMAL:"",DEFECT:"",REJECT:""}}]);setListQuery("");setListFilter("all");setSearch("");setSearchResults([]);focusScan.current=true;invalidate();
+ }catch(e){setSearchNote("Gagal menambah barang: "+message(e));}finally{lock.current=false;setLoading(false);}}
+ function editQuantity(id:string,key:"total"|"defect"|"reject",value:string){if(frozen)return;setLines(prev=>prev.map(l=>l.sku.variant_id===id?{...l,[key]:value}:l));invalidate();}
+ function editRack(id:string,qc:Qc,locationId:string){if(frozen)return;setLines(prev=>prev.map(l=>l.sku.variant_id===id?{...l,destinations:{...l.destinations,[qc]:locationId}}:l));invalidate();}
+ function deleteSku(id:string){if(frozen)return;setLines(prev=>prev.filter(l=>l.sku.variant_id!==id));invalidate();}
+ const validLines=lines.length>0&&lines.every(l=>{const r=parsed(l);return !!r&&r.racksValid;});
+ const totalPcs=lines.reduce((s,l)=>s+(parsed(l)?.total??0),0);const sums=qcs.map(q=>lines.reduce((s,l)=>s+(parsed(l)?.quantities[q]??0),0));
+ const vendorName=vendors.find(v=>v.id===vendorId)?.name??"";
+ const documentValid=!!vendorName&&!!sj.trim()&&sj.trim().length<=120&&!!receivedDate&&poReference.length<=120&&notes.length<=500&&!!requestId&&validLines;
+ function payload():Payload{return {p_request_id:requestId,p_vendor_id:vendorId,p_delivery_note:sj.trim(),p_received_date:receivedDate,p_po_reference:poReference.trim()||null,p_notes:notes.trim()||null,p_lines:lines.map(l=>{const v=parsed(l)!;return {variant_id:l.sku.variant_id,total_qty:v.total,items:qcs.filter(q=>v.quantities[q]>0).map(q=>({qc:q,qty:v.quantities[q],location_id:l.destinations[q]}))};})};}
+ const signature=documentValid?JSON.stringify(payload()):"";
+ async function verifyLocations(p:Payload){let missing=false;const updates=new Map<string,Partial<Record<Qc,Rack[]>>>();for(const l of p.p_lines){const responses=await Promise.all(l.items.map(async i=>({item:i,result:await supabase.rpc("wms_scoped_racks",{p_warehouse_id:warehouseId,p_variant_id:l.variant_id,p_area_code:i.qc})})));const rackUpdates:Partial<Record<Qc,Rack[]>>={};for(const {item,result} of responses){if(result.error)throw result.error;const list=((result.data??[]) as Rack[]).filter(r=>r.area_code===item.qc);rackUpdates[item.qc]=list;if(!list.some(r=>r.location_id===item.location_id))missing=true;}updates.set(l.variant_id,rackUpdates);}
+ if(missing){setLines(prev=>prev.map(l=>{const u=updates.get(l.sku.variant_id);if(!u)return l;const racks={...l.racks,...u};const destinations={...l.destinations};for(const q of qcs)if(!racks[q].some(r=>r.location_id===destinations[q]))destinations[q]="";return {...l,racks,destinations,rackTip:racks.NORMAL.some(r=>r.location_id===l.rackTip?.location_id)?l.rackTip:null};}));setReview("");setExpanded(p.p_lines.map(l=>l.variant_id));throw Error("Rak tidak lagi tersedia. Pilih ulang lokasi dari daftar terbaru.");}}
+ async function checkDocument(){if(!canRead||frozen||lock.current||!documentValid)return;lock.current=true;setBusy(true);setErrorText("");setReview("");try{const p=payload();const c=await readControl();if(!allowedRoles.includes(c.role??"")||!warehouseAllowed(c))throw Error("Akses gudang tidak tersedia");const v=await supabase.rpc("wms_inbound_multi_vendors");if(v.error)throw v.error;if(!((v.data??[]) as Vendor[]).some(x=>x.id===p.p_vendor_id))throw Error("Vendor tidak aktif");await verifyLocations(p);setReview(JSON.stringify(p));}catch(e){setErrorText("Pemeriksaan gagal: "+message(e));}finally{lock.current=false;setBusy(false);}}
+ const canPost=canRead&&control.phase==="LIVE"&&documentValid&&review===signature&&!frozen;
+ async function submit(event:FormEvent<HTMLFormElement>){event.preventDefault();/* Enter in form never posts; explicit button only. */}
+ async function postDocument(){if(lock.current||busy||!canRead||control.phase!=="LIVE"||(!pending&&!canPost)||pending&&pending.warehouseId!==warehouseId)return;const p=pending?.payload??payload();if(!pending&&!window.confirm(`Posting ${totalPcs} pcs? Stok akan bertambah. Pastikan barang fisik dan rak sesuai.`))return;lock.current=true;setBusy(true);setErrorText("");try{const c=await readControl();if(c.phase!=="LIVE"||!allowedRoles.includes(c.role??"")||!warehouseAllowed(c))throw Error("Posting terkunci: status atau akses berubah");const existing=localStorage.getItem(pendingKey);if(existing&&(!pending||JSON.stringify(JSON.parse(existing).payload)!==JSON.stringify(p)))throw Error("Request penerimaan lain masih tertunda; muat ulang");if(!pending){await verifyLocations(p);const next={warehouseId,payload:p};localStorage.setItem(draftKey,JSON.stringify(draftObject()));localStorage.setItem(pendingKey,JSON.stringify(next));setPending(next);}
+  const r=await supabase.rpc("wms_receive_inbound_document",p);if(r.error)throw r.error;const saved=r.data as Posted|null;const expected=p.p_lines.reduce((n,l)=>n+l.total_qty,0);if(!saved?.receipt_no||saved.request_id!==p.p_request_id||saved.total_qty!==expected||saved.line_count!==p.p_lines.length||!Array.isArray(saved.lines)||saved.lines.length!==p.p_lines.length)throw Error("Balasan penerimaan belum dapat diverifikasi");
+  localStorage.setItem(draftKey,JSON.stringify(draftObject(saved)));localStorage.removeItem(pendingKey);setPosted(saved);setPending(null);setReview("");
+ }catch(e){setErrorText("Penerimaan belum dapat dipastikan: "+message(e)+". Jangan buat dokumen baru untuk penerimaan yang sama. Jika request tertunda, ulangi request yang sama atau hubungi Admin.");}finally{lock.current=false;setBusy(false);}}
+ function printReceipt(){if(!posted)return;const win=window.open("","_blank","width=900,height=700");if(!win){setErrorText("Jendela cetak diblokir browser.");return;}win.opener=null;win.document.title="Bukti Penerimaan "+posted.receipt_no;const h=win.document.createElement("h1");h.textContent="Hi.PRIMA — Bukti Penerimaan";win.document.body.appendChild(h);const detail=win.document.createElement("pre");detail.style.whiteSpace="pre-wrap";detail.style.fontFamily="sans-serif";detail.textContent=[posted.receipt_no,"Gudang: "+warehouseName,"Vendor: "+vendorName,"Surat jalan: "+sj,"Tanggal: "+receivedDate,posted.line_count+" SKU / "+posted.total_qty+" pcs",...posted.lines.map(l=>l.sku+" | "+l.total_qty+" pcs | "+l.items.map(i=>i.qc+" "+i.qty+" (#"+i.movement_no+")").join("; "))].join("\n");win.document.body.appendChild(detail);win.focus();win.print();}
+ const toggleRack=(id:string)=>setExpanded(prev=>prev.includes(id)?prev.filter(x=>x!==id):[...prev,id]);
+ const remaining=lines.filter(l=>!parsed(l)?.racksValid).length;
+ const completeCount=lines.length-remaining;
+ const visibleLines=lines.filter(l=>{const term=listQuery.trim().toLocaleLowerCase();const matches=[l.sku.sku,l.sku.product_name,l.sku.color,l.sku.size].some(v=>String(v??"").toLocaleLowerCase().includes(term));const complete=!!parsed(l)?.racksValid;return matches&&(listFilter==="all"||(listFilter==="complete"?complete:!complete));});
+ function advanceQty(current:HTMLInputElement){const inputs=Array.from(gridRef.current?.querySelectorAll<HTMLInputElement>("input[data-inbound-qty]")??[]).filter(x=>!x.matches(":disabled")&&x.getClientRects().length>0);const next=inputs[inputs.indexOf(current)+1];if(next&&next!==current){next.focus();next.select();}}
 
-function ScopedPage({
-  warehouseId,
-  warehouseName,
-  renderWarehousePicker
-}: WarehousePageProps) {
-  const router = useRouter();
-  const supabase = useMemo(() => createClient(), []);
-  const [backendReady, setBackendReady] = useState(false);
-  const [vendors, setVendors] = useState<Vendor[]>([]);
-  const [vendorId, setVendorId] = useState("");
-  const [sj, setSj] = useState("");
-  const [receivedDate, setReceivedDate] = useState(todayLocal);
-  const [poReference, setPoReference] = useState("");
-  const [notes, setNotes] = useState("");
-  const [search, setSearch] = useState("");
-  const [searchResults, setSearchResults] = useState<Sku[]>([]);
-  const [lines, setLines] = useState<Line[]>([]);
-  const [requestId, setRequestId] = useState(newRequestId);
-  const [loading, setLoading] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [errorText, setErrorText] = useState("");
-  const [posted, setPosted] = useState<Posted | null>(null);
+ return <div className="min-h-screen w-full overflow-x-clip bg-slate-50 text-slate-900"><div className="flex min-h-screen w-full max-w-full"><Sidebar/><main id="hiprima-inbound-compact" className="min-w-0 flex-1 overflow-x-clip p-3 md:p-5"><style>{`
+ #hiprima-inbound-compact .inbound-header { padding: 14px 22px !important; min-height: 0 !important; }
+ #hiprima-inbound-compact .inbound-header h1 { color: #ffffff !important; font-size: 1.625rem !important; line-height: 1.2 !important; margin-top: 4px !important; }
+ #hiprima-inbound-compact .inbound-header p { margin-bottom: 0 !important; }
+ #hiprima-inbound-compact .inbound-warehouse > section { margin: 0 !important; padding: 10px 14px !important; }
+ #hiprima-inbound-compact .inbound-warehouse select { margin-top: 4px !important; padding: 7px 12px !important; min-height: 36px !important; }
+ #hiprima-inbound-compact .inbound-warehouse p { margin-top: 4px !important; }
+ #hiprima-inbound-compact .inbound-document, #hiprima-inbound-compact .inbound-search { padding: 12px 16px !important; }
+ #hiprima-inbound-compact .inbound-qty { max-width: 720px; }
+ #hiprima-inbound-compact .inbound-qty input { padding: 6px 8px !important; min-height: 36px !important; }
+ @media (max-width: 640px) { #hiprima-inbound-compact .inbound-header { padding: 12px 14px !important; } #hiprima-inbound-compact .inbound-qty { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 
-  useEffect(() => {
-    let active = true;
-    void (async () => {
-      const {data: {user}} = await supabase.auth.getUser();
-      if (!active) return;
-      if (!user) { router.replace("/login"); return; }
-      const [version, vendorResult] = await Promise.all([
-        supabase.rpc("wms_inbound_multi_version"),
-        supabase.rpc("wms_inbound_multi_vendors")
-      ]);
-      if (!active) return;
-      setBackendReady(!version.error && version.data === "V4.3M" && !vendorResult.error);
-      if (!vendorResult.error) setVendors((vendorResult.data ?? []) as Vendor[]);
-    })();
-    return () => { active = false; };
-  }, [router, supabase]);
+ #hiprima-inbound-compact .inbound-grid-scroll {max-height:min(56vh,640px); min-width:0; overflow:auto; overscroll-behavior:contain; border:1px solid #dbe4eb; border-radius:12px; scroll-padding-top:44px;}
+ #hiprima-inbound-compact .inbound-grid {width:100%; table-layout:fixed; border-collapse:separate; border-spacing:0; font-size:13px;}
+ #hiprima-inbound-compact .inbound-grid th {position:sticky; top:0; z-index:2; background:#eaf1f4; color:#264653; text-align:left; font-size:11px; font-weight:700; padding:10px 8px; border-bottom:1px solid #cbd5e1;}
+ #hiprima-inbound-compact .inbound-grid td {padding:7px 8px; vertical-align:middle; border-bottom:1px solid #e2e8f0; overflow-wrap:anywhere;}
+ #hiprima-inbound-compact .inbound-grid th.num {text-align:center;}
+ #hiprima-inbound-compact .inbound-grid .data-row[data-zebra="odd"] {background:#f7fafb;}
+ #hiprima-inbound-compact .inbound-grid .data-row[data-zebra="even"] {background:white;}
+ #hiprima-inbound-compact .inbound-grid .data-row:focus-within {background:#edf7f6;}
+ #hiprima-inbound-compact .inbound-grid input[data-inbound-qty] {width:100%; min-width:0; min-height:36px; height:36px; padding:4px 5px!important; border:1px solid #cbd5e1; border-radius:7px; background:white; color:#172b35; text-align:center; font:inherit; font-variant-numeric:tabular-nums;}
+ #hiprima-inbound-compact .inbound-grid input:focus-visible, #hiprima-inbound-compact .inbound-grid button:focus-visible {outline:2px solid #087e80; outline-offset:1px;}
+ #hiprima-inbound-compact .inbound-grid .qty-label {display:none;}
+ #hiprima-inbound-compact .inbound-grid .qty-normal {display:block; text-align:center; background:#e9f7f4; color:#086b63; font-weight:700; border-radius:7px; padding:8px 3px; font-variant-numeric:tabular-nums;}
+ #hiprima-inbound-compact .inbound-grid .rack-summary {font-size:11px; line-height:1.4;}
+ #hiprima-inbound-compact .inbound-grid .rack-toggle {border:1px solid #cbd5e1; border-radius:7px; padding:5px 8px; background:white; color:#164e63; font-size:12px; margin-bottom:3px;}
+ #hiprima-inbound-compact .inbound-grid .rack-toggle:disabled {opacity:.5;}
+ #hiprima-inbound-compact .inbound-grid .rack-detail td {background:#eef4f6; padding:10px;}
+ #hiprima-inbound-compact .inbound-grid .sku-name {font-size:13px; font-weight:700; line-height:1.25;}
+ #hiprima-inbound-compact .inbound-grid .sku-desc {font-size:11px; line-height:1.35; color:#475569; margin-top:2px;}
+ #hiprima-inbound-compact .inbound-grid .delete-line {font-size:12px; color:#b91c1c; padding:6px 2px;}
+ #hiprima-inbound-compact .inbound-grid-actions {position:sticky; bottom:0; z-index:4; background:white; border-top:1px solid #cbd5e1; padding:12px 0 4px;}
+ #hiprima-inbound-compact .inbound-list-toolbar {display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0;}
+ #hiprima-inbound-compact .inbound-list-toolbar input {flex:1 1 200px; min-width:0;}
+ #hiprima-inbound-compact .inbound-list-toolbar button {border:1px solid #cbd5e1; border-radius:8px; padding:7px 10px; font-size:12px;}
+ #hiprima-inbound-compact .inbound-list-toolbar button[aria-pressed="true"] {background:#e1f2f0; border-color:#087e80; color:#075e5a; font-weight:700;}
+ #hiprima-inbound-compact .inbound-progress {height:5px; border-radius:8px; overflow:hidden; background:#e2e8f0;}
+ #hiprima-inbound-compact .inbound-progress span {height:100%; display:block; background:#087e80;}
+ @media(max-width:1100px){
+  #hiprima-inbound-compact .inbound-grid-scroll {max-height:56vh; scroll-padding-top:8px;}
+  #hiprima-inbound-compact .inbound-grid, #hiprima-inbound-compact .inbound-grid tbody {display:block; width:100%;}
+  #hiprima-inbound-compact .inbound-grid thead, #hiprima-inbound-compact .inbound-grid colgroup {display:none;}
+  #hiprima-inbound-compact .inbound-grid .data-row {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; padding:8px; border-bottom:1px solid #dbe4eb;}
+  #hiprima-inbound-compact .inbound-grid td {display:block; min-width:0; border:0; padding:2px;}
+  #hiprima-inbound-compact .inbound-grid .sku-cell {grid-column:1/-1;}
+  #hiprima-inbound-compact .inbound-grid .qty-label {display:block; font-size:10px; color:#475569; margin-bottom:3px; text-align:center;}
+  #hiprima-inbound-compact .inbound-grid .rack-cell {grid-column:1/4;}
+  #hiprima-inbound-compact .inbound-grid .delete-cell {grid-column:4; text-align:right;}
+  #hiprima-inbound-compact .inbound-grid .rack-detail {display:block;}
+  #hiprima-inbound-compact .inbound-grid .rack-detail td {display:block; padding:8px;}
+ }
 
-  function invalidate() { setRequestId(newRequestId()); setErrorText(""); }
-  function reset() {
-    setVendorId(""); setSj(""); setReceivedDate(todayLocal()); setPoReference(""); setNotes("");
-    setSearch(""); setSearchResults([]); setLines([]); setPosted(null); setErrorText(""); setRequestId(newRequestId());
-  }
-
-  async function searchSku() {
-    if (!search.trim() || loading || busy) return;
-    setLoading(true); setErrorText(""); setSearchResults([]);
-    try {
-      const {data, error} = await supabase.rpc("search_inbound_skus", {p_search: search.trim(), p_limit: 30});
-      if (error) throw error;
-      setSearchResults((data ?? []) as Sku[]);
-    } catch (e) {
-      setErrorText(e instanceof Error ? e.message : "Gagal mencari SKU.");
-    } finally { setLoading(false); }
-  }
-
-  async function addSku(variantId: string) {
-    if (loading || busy || lines.some(l => l.sku.variant_id === variantId)) return;
-    setLoading(true); setErrorText("");
-    try {
-      const [product, ...rackResponses] = await Promise.all([
-        supabase.rpc("get_inbound_variant", {p_variant_id: variantId}),
-        ...qcs.map(qc => supabase.rpc("wms_scoped_racks", {p_warehouse_id: warehouseId, p_variant_id: variantId, p_area_code: qc}))
-      ]);
-      if (product.error) throw product.error;
-      const sku = ((product.data ?? []) as Sku[])[0];
-      if (!sku) throw Error("SKU tidak ditemukan.");
-      const options: Record<Qc, Rack[]> = {NORMAL: [], DEFECT: [], REJECT: []};
-      for (let i = 0; i < qcs.length; i++) {
-        if (rackResponses[i].error) throw rackResponses[i].error;
-        options[qcs[i]] = (rackResponses[i].data ?? []) as Rack[];
-      }
-      // V4.3N.1: distinguish no recommendation from RPC failure.
-      let rackTip: RackTip | null = null;
-      let rackTipError = false;
-      try {
-        const suggestion = await supabase.rpc("wms_rack_tips_scoped", {p_warehouse_id: warehouseId,
-          p_variant_id: variantId, p_area_code: "NORMAL"
-        });
-        if (suggestion.error || !Array.isArray(suggestion.data)) {
-          rackTipError = true;
-        } else {
-          const tips = suggestion.data as RackTip[];
-          const eligible=tips.filter(t => ["DEFAULT", "CURRENT", "HISTORY", "IMPORT"].includes(t.recommendation_reason) && options.NORMAL.some(r => r.location_id === t.location_id));
-          rackTip = eligible.find(t=>t.recommendation_reason==="DEFAULT") ?? eligible[0] ?? null;
-          if (tips.length > 0 && !rackTip) rackTipError = true;
-        }
-      } catch { rackTipError = true; }
-      const destinations = suggestRacks(options);
-      // Historical/import hints always require explicit physical confirmation.
-      if (rackTip?.recommendation_reason === "DEFAULT" || rackTip?.recommendation_reason === "HISTORY" || rackTip?.recommendation_reason === "IMPORT") destinations.NORMAL = "";
-      setLines(prev => prev.some(l => l.sku.variant_id === variantId) ? prev : [
-        ...prev, {sku, rackTip, rackTipError, total: "", defect: "0", reject: "0", racks: options, destinations}
-      ]);
-      invalidate();
-    } catch (e) {
-      setErrorText(e instanceof Error ? e.message : "Gagal menambahkan SKU atau lokasi.");
-    } finally { setLoading(false); }
-  }
-
-  function editQuantity(variantId: string, key: "total" | "defect" | "reject", value: string) {
-    setLines(prev => prev.map(l => l.sku.variant_id === variantId ? {...l, [key]: value} : l));
-    invalidate();
-  }
-  function editRack(variantId: string, qc: Qc, locationId: string) {
-    setLines(prev => prev.map(l => l.sku.variant_id === variantId ? {
-      ...l, destinations: {...l.destinations, [qc]: locationId}
-    } : l));
-    invalidate();
-  }
-  function deleteSku(variantId: string) {
-    setLines(prev => prev.filter(l => l.sku.variant_id !== variantId));
-    invalidate();
-  }
-
-  const validLines = lines.length > 0 && lines.every(l => {const r = parsed(l); return !!r && r.racksValid;});
-  const totalPcs = lines.reduce((sum, line) => sum + (parsed(line)?.total ?? 0), 0);
-  const vendorName = vendors.find(v => v.id === vendorId)?.name ?? "";
-  const canPost = backendReady && !busy && !loading && !!vendorId && !!sj.trim() && sj.trim().length <= 120 &&
-    !!receivedDate && validLines && !!requestId && !posted;
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!canPost) { setErrorText("Lengkapi vendor, Surat Jalan, seluruh SKU, hasil QC dan lokasi rak."); return; }
-    const docLines = lines.map(l => {
-      const values = parsed(l)!;
-      return {
-        variant_id: l.sku.variant_id,
-        total_qty: values.total,
-        items: qcs.filter(qc => values.quantities[qc] > 0).map(qc => ({
-          qc, qty: values.quantities[qc], location_id: l.destinations[qc]
-        }))
-      };
-    });
-    const summary = lines.map(l => `${l.sku.sku}: ${parsed(l)!.total} pcs`).join("\n");
-    if (!window.confirm(`KONFIRMASI PENERIMAAN LIVE\nGudang: ${warehouseName}\nVendor: ${vendorName}\nSurat Jalan: ${sj.trim()}\n${lines.length} SKU / ${totalPcs} pcs\n\n${summary}\n\nStok LIVE bertambah jika seluruh baris berhasil. Lanjutkan?`)) return;
-    setBusy(true); setErrorText("");
-    try {
-      const {data, error} = await supabase.rpc("wms_receive_inbound_document", {
-        p_request_id: requestId,
-        p_vendor_id: vendorId,
-        p_delivery_note: sj.trim(),
-        p_received_date: receivedDate,
-        p_po_reference: poReference.trim() || null,
-        p_notes: notes.trim() || null,
-        p_lines: docLines
-      });
-      if (error) throw error;
-      const saved = data as Posted | null;
-      if (!saved?.receipt_no || saved.total_qty !== totalPcs || saved.line_count !== lines.length) {
-        throw Error("Balasan transaksi belum dapat diverifikasi. JANGAN input ulang; hubungi Admin dengan Request ID: " + requestId);
-      }
-      setPosted(saved);
-    } catch (e) {
-      const detail = e && typeof e === "object" && "message" in e ? String(e.message) : "Inbound gagal.";
-      const code = e && typeof e === "object" && "code" in e ? String(e.code) : "";
-      setErrorText(code === "23505" || detail.includes("sudah tercatat") || detail.includes("sudah digunakan")
-        ? `DITOLAK: Dokumen Surat Jalan ${sj.trim()} sudah tercatat atau pernah digunakan. Periksa riwayat; jangan buat ulang.`
-        : detail + " Jika koneksi putus, ulangi dengan data dan Request ID yang sama; jangan membuat dokumen baru.");
-    } finally { setBusy(false); }
-  }
-
-  return (
-    <div className="min-h-screen w-full overflow-x-hidden bg-slate-50 text-slate-900">
-      <div className="flex min-h-screen w-full max-w-full">
-        <Sidebar />
-        <main data-wms-module="movement" data-hp-v6="stock-movement" data-hp-v4-main="" className="min-w-0 flex-1 overflow-x-hidden p-4 md:p-8">
-          <div className="mx-auto max-w-[1200px] space-y-5">
-            <header className="flex flex-wrap items-end justify-between gap-4">
-              <div data-hp-v4-heading=""><p className="text-sm text-slate-500">PT Prima Berkah Mulia</p>
-                <h1 data-wms-page-title="" data-hp-v6-title="" data-hp-v4-title="" className="mt-1 text-3xl font-bold">Penerimaan Multi-SKU</h1>
-                <p className="mt-2 text-sm text-slate-600">Satu vendor + Surat Jalan, banyak SKU, satu konfirmasi.</p>
-              </div>
-              <Link data-hp-v4-link="transfer" href="/stock-movement" className={secondary}>Kembali ke Pergerakan Stok</Link>
-            </header>
-{renderWarehousePicker(busy || loading || !!posted || lines.length > 0)}
-            {!backendReady && <div role="alert" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-              Backend V4.3M belum terpasang atau tidak dapat diakses. Tombol konfirmasi terkunci. Jangan memasukkan stok lewat jalur lain.
-            </div>}
-            {errorText && <div role="alert" className="rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">{errorText}</div>}
-
-            {posted ? <section className="rounded-2xl border border-emerald-300 bg-emerald-50 p-5">
-              <h2 data-hp-v6-section="" className="text-xl font-bold text-emerald-900">Dokumen Inbound berhasil dicatat</h2>
-              <p className="mt-2 text-sm">Penerimaan <b>{posted.receipt_no}</b> · {formatQty(posted.line_count)} SKU · {formatQty(posted.total_qty)} pcs</p>
-              <div className="mt-3 space-y-2">{posted.lines.map(l =>
-                <div className="rounded-xl bg-white p-3 text-sm" key={l.variant_id}><b>{l.sku}</b> — {formatQty(l.total_qty)} pcs
-                  <p className="mt-1 text-xs text-slate-600">{l.items.map(i => `${i.qc} ${i.qty} (Movement #${i.movement_no})`).join(" | ")}</p>
-                </div>
-              )}</div>
-              <button type="button" onClick={reset} className="mt-4 rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white">Dokumen Berikutnya</button>
-            </section> : <form data-hp-v6-form="" onSubmit={submit} className="space-y-5">
-              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                <h2 data-hp-v6-section="" className="font-bold">1. Dokumen penerimaan</h2>
-                <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  <label className="text-sm font-medium">Vendor (wajib)
-                    <select className={field + " mt-2"} value={vendorId} required onChange={e => {setVendorId(e.target.value);invalidate();}}>
-                      <option value="">Pilih vendor aktif</option>
-                      {vendors.map(v => <option value={v.id} key={v.id}>{v.name}</option>)}
-                    </select>
-                  </label>
-                  <label className="text-sm font-medium">Nomor Surat Jalan (wajib)
-                    <input className={field + " mt-2"} value={sj} required maxLength={120} placeholder="Contoh: SJ-20261122-001" onChange={e => {setSj(e.target.value);invalidate();}} />
-                  </label>
-                  <label className="text-sm font-medium">Tanggal penerimaan
-                    <input className={field + " mt-2"} type="date" required value={receivedDate} onChange={e => {setReceivedDate(e.target.value);invalidate();}} />
-                  </label>
-                  <label className="text-sm font-medium">Referensi PO (opsional)
-                    <input className={field + " mt-2"} maxLength={120} value={poReference} onChange={e => {setPoReference(e.target.value);invalidate();}} placeholder="Nomor PO" />
-                  </label>
-                  <label className="text-sm font-medium sm:col-span-2">Catatan (opsional)
-                    <input className={field + " mt-2"} maxLength={500} value={notes} onChange={e => {setNotes(e.target.value);invalidate();}} placeholder="Catatan penerimaan / QC" />
-                  </label>
-                </div>
-                <p className="mt-3 text-xs text-slate-500">Satu vendor dan satu nomor Surat Jalan hanya bisa POSTED sekali. Pastikan seluruh SKU sudah dimasukkan sebelum konfirmasi.</p>
-              </section>
-
-              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                <h2 data-hp-v6-section="" className="font-bold">2. Tambahkan SKU / varian</h2>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <input className={field + " flex-1"} value={search} onChange={e => setSearch(e.target.value)} placeholder="Cari SKU atau nama produk" />
-                  <button type="button" className="shrink-0 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50" onClick={() => void searchSku()} disabled={loading || busy}>Cari</button>
-                </div>
-                {searchResults.length > 0 && <div className="mt-3 max-h-72 divide-y overflow-y-auto rounded-xl border border-slate-200">
-                  {searchResults.map(r => <div className="flex flex-wrap items-center justify-between gap-2 p-3" key={r.variant_id}>
-                    <div className="min-w-0"><b className="break-all text-sm">{r.sku}</b><p className="text-xs text-slate-600">{r.product_name} | {r.color ?? "-"} | {r.size ?? "-"} | Stok {formatQty(r.total_qty)}</p></div>
-                    <button type="button" className={secondary} disabled={loading || busy || lines.some(l => l.sku.variant_id === r.variant_id)} onClick={() => void addSku(r.variant_id)}>
-                      {lines.some(l => l.sku.variant_id === r.variant_id) ? "Sudah ditambah" : "Tambah"}
-                    </button>
-                  </div>)}
-                </div>}
-              </section>
-
-              <section className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2"><h2 data-hp-v6-section="" className="font-bold">3. QC dan rak per SKU</h2><span className="text-sm text-slate-600">{lines.length} SKU</span></div>
-                {lines.length === 0 && <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-sm text-slate-500">Belum ada SKU. Cari dan tambahkan varian sesuai Surat Jalan.</p>}
-                {lines.map((line, idx) => {
-                  const values = parsed(line);
-                  return <article className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:p-5" key={line.sku.variant_id}>
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0"><p className="text-xs font-semibold text-slate-500">SKU #{idx + 1}</p><h3 className="break-all font-bold">{line.sku.sku}</h3><p className="text-sm text-slate-600">{line.sku.product_name} | {line.sku.color ?? "-"} | {line.sku.size ?? "-"}</p></div>
-                      <button type="button" onClick={() => deleteSku(line.sku.variant_id)} disabled={busy || loading} className="rounded-lg border border-red-200 px-3 py-2 text-sm text-red-700">Hapus</button>
-                    </div>
-                    <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                      {(["total", "defect", "reject"] as const).map(key => <label key={key} className="text-sm font-medium">{key === "total" ? "Total diterima" : key === "defect" ? "Defect" : "Reject"}
-                        <input type="number" min={key === "total" ? 1 : 0} step="1" required className={field + " mt-2"} value={line[key]} onChange={e => editQuantity(line.sku.variant_id, key, e.target.value)} />
-                      </label>)}
-                    </div>
-                    <p className={"mt-3 rounded-lg p-3 text-sm " + (values ? "bg-slate-50 text-slate-700" : "bg-amber-50 text-amber-900")}>
-                      {values ? `Normal ${values.quantities.NORMAL} + Defect ${values.quantities.DEFECT} + Reject ${values.quantities.REJECT} = ${values.total} pcs` : "Isi jumlah dengan bilangan bulat. Defect + Reject tidak boleh melebihi total."}
-                    </p>
-                    <div className="mt-3 grid gap-3">
-                      {qcs.map(qc => {
-                        const qty = values?.quantities[qc] ?? 0;
-                        const options = line.racks[qc];
-                        const positive = qc === "NORMAL" ? options.filter(r => Number(r.current_qty) > 0) : [];
-                        const candidate = positive[0] ?? null;
-                        const tied = positive.length > 1 && Number(positive[0].current_qty) === Number(positive[1].current_qty);
-                        return <div className="grid min-w-0 gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-[100px_90px_minmax(0,1fr)] sm:items-center" key={qc}>
-                          <b className="text-sm">{qc}</b><span className="text-sm">{qty} pcs</span>
-                          {qty > 0 ? <select required className={field} value={line.destinations[qc]} onChange={e => editRack(line.sku.variant_id, qc, e.target.value)}>
-                            <option value="">Pilih rak {qc}</option>
-                            {options.map(r => <option key={r.location_id} value={r.location_id}>{r.location_code} - {r.location_name} (stok {formatQty(r.current_qty)})</option>)}
-                          </select> : <span className="text-xs text-slate-400">Tidak ada barang kategori ini</span>}
-                          {qc === "NORMAL" && qty > 0 && line.rackTip?.recommendation_reason === "DEFAULT" && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs sm:col-span-3"><p><b>Default lokasi: {line.rackTip.location_code}</b> — stok {formatQty(line.rackTip.current_qty)} pcs. Periksa kapasitas fisik sebelum memilih.</p><button type="button" className={secondary} disabled={busy||loading} onClick={()=>editRack(line.sku.variant_id,"NORMAL",line.rackTip!.location_id)}>{line.destinations.NORMAL===line.rackTip.location_id?"Default dipilih":"Gunakan default"}</button></div>}
-                          {qc === "NORMAL" && qty > 0 && candidate && line.rackTip?.recommendation_reason !== "DEFAULT" && <p className="text-xs text-emerald-800 sm:col-span-3"><b>Rekomendasi berdasarkan stok aktif:</b> {tied ? "Beberapa rak memiliki stok tertinggi yang sama. Pilih rak yang sesuai." : `Rak ${candidate.location_code} (stok SKU ${formatQty(candidate.current_qty)} pcs).`} Periksa kapasitas dan posisi fisik; pilihan dapat diganti.</p>}
-                          {qc === "NORMAL" && qty > 0 && !candidate && !line.rackTipError && (line.rackTip?.recommendation_reason === "HISTORY" || line.rackTip?.recommendation_reason === "IMPORT") &&
-                            <div className={"flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-xs sm:col-span-3 " + (line.rackTip.recommendation_reason === "IMPORT" ? "border-violet-200 bg-violet-50 text-violet-900" : "border-blue-200 bg-blue-50 text-blue-900")}>
-                              <p className="min-w-0 flex-1">
-                                <b>{line.rackTip.recommendation_reason === "IMPORT" ? "Lokasi import awal" : "Histori lokasi"}: rak {line.rackTip.location_code}</b> (stok SKU saat ini 0).
-                                {line.rackTip.recommendation_reason === "IMPORT" ? " Tidak ada histori tujuan aktif yang dapat digunakan; saran berasal dari data import awal." : line.rackTip.last_used_at ? ` Terakhir masuk ${new Date(line.rackTip.last_used_at).toLocaleDateString("id-ID")}.` : ""}
-                                {line.rackTip.last_movement_no ? ` Movement #${line.rackTip.last_movement_no}.` : ""}
-                                {" "}Periksa posisi fisik dan kapasitas sebelum digunakan.
-                              </p>
-                              {line.destinations.NORMAL !== line.rackTip.location_id ?
-                                <button type="button" className={secondary} disabled={busy || loading}
-                                  onClick={() => editRack(line.sku.variant_id, "NORMAL", line.rackTip!.location_id)}>
-                                  Gunakan rak {line.rackTip.location_code}
-                                </button> : <span className="font-semibold">Rak dipilih</span>}
-                            </div>}
-                          {qc === "NORMAL" && qty > 0 && line.rackTipError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-xs text-red-800 sm:col-span-3"><b>Gagal membaca rekomendasi rak.</b> Periksa koneksi atau tambahkan ulang SKU untuk mencoba kembali. Pilihan rak dari daftar tetap dapat digunakan setelah pemeriksaan fisik.</p>}
-                          {qc === "NORMAL" && qty > 0 && !candidate && !line.rackTipError && !line.rackTip && <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900 sm:col-span-3"><b>Tidak ditemukan rekomendasi rak.</b> Tidak ada stok atau histori rak aktif di gudang terpilih. Silakan pilih lokasi secara manual.</p>}
-                          {qc === "NORMAL" && qty > 0 && !candidate && !line.rackTipError && line.rackTip?.recommendation_reason === "CURRENT" && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900 sm:col-span-3">Data stok berubah saat dibaca. Tambahkan ulang SKU untuk memuat lokasi terbaru.</p>}
-                          {qty > 0 && options.length === 0 && <p className="text-xs text-red-700 sm:col-span-3">Tidak ada rak aktif untuk {qc}; hubungi Admin.</p>}
-                        </div>;
-                      })}
-                    </div>
-                  </article>;
-                })}
-              </section>
-
-              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                <h2 data-hp-v6-section="" className="font-bold">4. Review dan konfirmasi dokumen</h2>
-                <p className="mt-2 text-sm text-slate-700"><b>{lines.length} SKU</b> · <b>{formatQty(totalPcs)} pcs</b> · {vendorName || "Vendor belum dipilih"} · {sj.trim() || "Surat Jalan belum diisi"}</p>
-                <p className="mt-2 text-xs text-slate-500">Seluruh SKU diproses atomik. Jika satu baris gagal, semua stok dan movement dibatalkan. Setelah POSTED, dokumen tidak dapat ditambah diam-diam.</p>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <button type="submit" disabled={!canPost} className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-400">
-                    {busy ? "Memproses..." : `Konfirmasi Inbound ${formatQty(totalPcs)} pcs`}
-                  </button>
-                  <button type="button" disabled={busy} onClick={reset} className={secondary}>Reset formulir</button>
-                </div>
-              </section>
-            </form>}
-          </div>
-        </main>
-      </div>
-    </div>
-  );
+ #hiprima-inbound-compact .inbound-qc-panel {background:#eff4f5 !important; padding:12px !important; border:1px solid #dae5e9; border-radius:14px; overflow:hidden; min-width:0;}
+ #hiprima-inbound-compact .inbound-qc-head {background:#153d46; color:#fff; border-radius:9px; padding:12px 16px; margin-bottom:10px;}
+ #hiprima-inbound-compact .inbound-qc-head h2 {color:#fff !important; font-size:18px !important; line-height:1.25; margin:0 !important;}
+ #hiprima-inbound-compact .inbound-qc-head p {color:#d1e5e5 !important; font-size:12px; margin:4px 0 0;}
+ #hiprima-inbound-compact .inbound-qc-head .draft-label {color:#f3dc94; font-size:11px;}
+ #hiprima-inbound-compact .inbound-metrics {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin:0 0 10px;}
+ #hiprima-inbound-compact .inbound-metric {background:white; border-radius:9px; padding:9px 12px; min-width:0; border:1px solid #e3ecee;}
+ #hiprima-inbound-compact .inbound-metric span {display:block; font-size:11px; color:#536773; line-height:1.3;}
+ #hiprima-inbound-compact .inbound-metric strong {display:block; color:#153d46; font-size:25px; line-height:1.22; font-weight:650; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; margin-top:3px;}
+ #hiprima-inbound-compact .inbound-metric[data-metric=normal] strong {color:#087e80;}
+ #hiprima-inbound-compact .inbound-metric[data-metric=qc] strong {color:#b45309;}
+ #hiprima-inbound-compact .inbound-table-panel {background:white; border:1px solid #e1e8eb; border-radius:9px; padding:10px; min-width:0;}
+ #hiprima-inbound-compact .inbound-grid-scroll {max-height:min(50vh,560px); border-color:#e0e8ec; border-radius:7px; scroll-padding-top:36px;}
+ #hiprima-inbound-compact .inbound-grid th {padding:6px 8px !important; height:32px; background:#f2f6f7; color:#344b55; font-weight:600;}
+ #hiprima-inbound-compact .inbound-grid .data-row td {padding:4px 8px !important; height:43px;}
+ #hiprima-inbound-compact .inbound-grid .sku-name {font-size:12px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+ #hiprima-inbound-compact .inbound-grid .data-row .sku-desc {display:none;}
+ #hiprima-inbound-compact .inbound-grid input[data-inbound-qty] {box-sizing:border-box !important; width:100% !important; min-height:28px !important; height:28px !important; max-height:28px !important; border:1px solid transparent !important; background:transparent !important; box-shadow:none !important; border-radius:5px; padding:2px 4px !important; font-size:13px !important;}
+ #hiprima-inbound-compact .inbound-grid input[data-inbound-qty]:hover {border-color:#b7cdd2 !important; background:#fff !important;}
+ #hiprima-inbound-compact .inbound-grid input[data-inbound-qty]:focus {border-color:#087e80 !important; background:white !important; outline:1px solid #087e80 !important; outline-offset:0;}
+ #hiprima-inbound-compact .inbound-grid input[data-inbound-qty][aria-invalid=true] {border-color:#b91c1c !important; color:#b91c1c !important;}
+ #hiprima-inbound-compact .inbound-grid td:nth-child(3) input {color:#b45309;}
+ #hiprima-inbound-compact .inbound-grid td:nth-child(4) input {color:#b91c1c;}
+ #hiprima-inbound-compact .inbound-grid .qty-normal {background:transparent; padding:4px 0; color:#087e80; font-size:13px;}
+ #hiprima-inbound-compact .inbound-grid .rack-summary {display:flex; flex-direction:column; gap:1px; align-items:flex-start; min-width:0;}
+ #hiprima-inbound-compact .inbound-grid .rack-toggle {display:inline-flex; align-items:center; gap:5px; border:0; background:transparent; padding:2px 0; margin:0; font-weight:600; font-size:12px; line-height:1.3; text-align:left; max-width:100%;}
+ #hiprima-inbound-compact .inbound-grid .rack-toggle span {overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+ #hiprima-inbound-compact .inbound-grid .rack-summary small {font-size:10px; line-height:1.2; color:#64748b; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis;}
+ #hiprima-inbound-compact .inbound-grid .rack-toggle[data-state=done] {color:#087e80;}
+ #hiprima-inbound-compact .inbound-grid .rack-toggle[data-state=tip] {color:#087e80;}
+ #hiprima-inbound-compact .inbound-grid .rack-toggle[data-state=missing] {color:#b45309;}
+ #hiprima-inbound-compact .inbound-grid .rack-toggle[data-state=error] {color:#b91c1c;}
+ #hiprima-inbound-compact .inbound-grid .delete-line {display:inline-flex; padding:6px; border-radius:5px; align-items:center; justify-content:center;}
+ #hiprima-inbound-compact .inbound-grid .delete-line:hover {background:#fee2e2;}
+ #hiprima-inbound-compact .inbound-list-toolbar {gap:6px; margin:8px 0;}
+ #hiprima-inbound-compact .inbound-list-toolbar input {box-sizing:border-box !important; height:34px !important; min-height:34px !important; padding:5px 9px !important; font-size:12px !important;}
+ #hiprima-inbound-compact .inbound-list-toolbar button {padding:6px 9px;}
+ #hiprima-inbound-compact .inbound-grid-actions {position:sticky; bottom:0; z-index:1; background:#eff4f5; border-top:0; padding:8px 0 0; margin-top:0 !important;}
+ #hiprima-inbound-compact .inbound-action-buttons {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px;}
+ #hiprima-inbound-compact .inbound-action-buttons button {box-sizing:border-box !important; width:100%; min-width:0; min-height:38px; border-radius:8px; font-size:13px; font-weight:600;}
+ #hiprima-inbound-compact .inbound-action-buttons button:first-child {background:white; border:1px solid #dce6e8; color:#153d46;}
+ #hiprima-inbound-compact .inbound-action-buttons button:last-child {background:#087e80; color:#fff; border:1px solid #087e80;}
+ #hiprima-inbound-compact .inbound-action-buttons button:last-child:disabled {background:#dceaea !important; color:#087e80 !important; border-color:#dceaea !important; opacity:1 !important; cursor:not-allowed;}
+ #hiprima-inbound-compact .inbound-action-buttons button:first-child:disabled {opacity:.65; cursor:not-allowed;}
+ #hiprima-inbound-compact .inbound-action-buttons svg {display:inline-block; margin-right:5px; vertical-align:-2px;}
+ #hiprima-inbound-compact .inbound-action-note {display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 10px;}
+ @media(max-width:1100px){
+  #hiprima-inbound-compact .inbound-grid .data-row td {height:auto; padding:2px !important;}
+  #hiprima-inbound-compact .inbound-grid .data-row .sku-desc {display:block;}
+  #hiprima-inbound-compact .inbound-grid input[data-inbound-qty] {min-height:44px !important; height:44px !important; max-height:44px !important; border:1px solid #d4e0e3 !important;}
+  #hiprima-inbound-compact .inbound-grid .rack-toggle {min-height:34px;}
+  #hiprima-inbound-compact .inbound-grid .delete-line {min-height:34px;}
+ }
+ @media(max-width:640px){
+  #hiprima-inbound-compact .inbound-qc-panel {padding:8px !important;}
+  #hiprima-inbound-compact .inbound-metrics {grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px;}
+  #hiprima-inbound-compact .inbound-metric strong {font-size:22px;}
+  #hiprima-inbound-compact .inbound-table-panel {padding:6px;}
+  #hiprima-inbound-compact .inbound-grid-scroll {max-height:48vh;}
+  #hiprima-inbound-compact .inbound-qc-head h2 {font-size:16px !important;}
+ }
+ `}</style><div className="mx-auto grid max-w-[1600px] gap-3">
+ <header className="inbound-header flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-gradient-to-r from-[#15313b] via-[#087e80] to-[#15313b] p-5 text-white md:p-7"><div><p className="text-xs font-bold tracking-widest text-amber-300">PERGERAKAN STOK</p><h1 className="mt-1 text-2xl font-bold text-white" style={{color:"#ffffff"}}>Barang Masuk</h1><p className="mt-1 text-sm">Terima barang, periksa kondisi, tentukan rak, lalu posting.</p></div><div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-amber-300 px-3 py-2 text-xs font-bold text-slate-900">{control.phase==="LIVE"?"Aktif":control.phase==="PREPARATION"?"Mode Persiapan":control.phase||"Memuat status"}</span><Link className={secondary+" text-slate-900"} href="/stock-movement">Kembali</Link></div></header>
+ {!canRead?<p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{storageError||(!online?"Koneksi terputus. Draft dipertahankan.":!hydrated?"Memuat penerimaan...":"Akses atau backend belum siap. Posting terkunci.")}</p>:control.phase!=="LIVE"&&<p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-900">Pemeriksaan tersedia; posting terkunci hingga Go Live.</p>}
+ <div className="inbound-warehouse">{renderWarehousePicker(busy||loading||!hydrated||!!storageError||(!pending&&!!posted)||((!pending||pending.warehouseId===warehouseId)&&(activeDraft||!!pending)))}</div>
+ {pending&&<section className={section}><b className="text-amber-800">Status penerimaan belum pasti.</b><p className="mt-2 text-sm">Request: {pending.payload.p_request_id}. {pending.warehouseId===warehouseId?"Jangan ubah atau hapus penerimaan ini. Ulangi request yang sama jika diperlukan.":"Pilih gudang asal request tertunda sebelum melanjutkan."}</p><button type="button" className={primary+" mt-3"} disabled={busy||!canRead||control.phase!=="LIVE"||pending.warehouseId!==warehouseId} onClick={()=>void postDocument()}>Coba ulang request yang sama</button></section>}
+ {posted&&!pending?<section className={section}><h2 className="text-xl font-bold text-teal-800">Penerimaan berhasil dicatat</h2><p>{posted.receipt_no} · {formatQty(posted.line_count)} SKU · {formatQty(posted.total_qty)} pcs</p>{posted.lines.map(l=><div key={l.variant_id} className="mt-2 border-t pt-2 text-sm"><b>{l.sku}</b> · {l.total_qty} pcs · {l.items.map(i=>`${i.qc} ${i.qty} (#${i.movement_no})`).join(" | ")}</div>)}<div className="mt-4 flex flex-wrap gap-2"><button type="button" className={secondary} onClick={printReceipt}>Cetak bukti</button><button type="button" className={primary} onClick={reset}>Mulai penerimaan baru</button></div></section>:<form onSubmit={submit} className="grid gap-3"><fieldset disabled={frozen} className="grid min-w-0 gap-3 disabled:opacity-80">
+ <section className={section+" inbound-document"}><h2 className="font-bold">01 · Informasi penerimaan</h2><div className="mt-2 grid gap-2 sm:grid-cols-3"><label className="text-sm font-medium">Vendor (wajib)<select className={field+" mt-1"} value={vendorId} onChange={e=>{setVendorId(e.target.value);invalidate();}}><option value="">Pilih vendor aktif</option>{vendors.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}</select></label><label className="text-sm font-medium">Nomor surat jalan (wajib)<input className={field+" mt-1"} value={sj} maxLength={120} onChange={e=>{setSj(e.target.value);invalidate();}}/></label><label className="text-sm font-medium">Tanggal penerimaan<input type="date" className={field+" mt-1"} value={receivedDate} onChange={e=>{setReceivedDate(e.target.value);invalidate();}}/></label></div><button type="button" className="mt-2 rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-700" onClick={()=>setAdvanced(!advanced)}>{advanced?"Sembunyikan detail tambahan":"Detail tambahan (opsional)"}</button>{advanced&&<div className="mt-3 grid gap-3 sm:grid-cols-2"><label className="text-sm">Referensi PO<input className={field} maxLength={120} value={poReference} onChange={e=>{setPoReference(e.target.value);invalidate();}}/></label><label className="text-sm">Catatan<input className={field} maxLength={500} value={notes} onChange={e=>{setNotes(e.target.value);invalidate();}}/></label></div>}<p className="mt-2 text-xs text-slate-500">Satu vendor dan satu surat jalan hanya dapat diposting sekali. Masukkan semua barang terlebih dahulu.</p></section>
+ <section className={section+" inbound-search"}><h2 className="font-bold">02 · Cari barang</h2><div className="mt-2 flex gap-2"><input ref={scan} className={field+" flex-1"} value={search} onChange={e=>setSearch(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();void searchSku();}}} placeholder="Ketik SKU atau nama produk"/><button type="button" className={primary} disabled={!canRead||!search.trim()} onClick={()=>void searchSku()}>Cari</button></div><p className="mt-2 text-xs text-slate-500">Scan dengan scanner keyboard atau cari SKU. Isi jumlah fisik per SKU.</p>{searchNote&&<p role="status" className="mt-2 text-sm">{searchNote}</p>}{searchResults.map(r=><div key={r.variant_id} className="mt-2 flex items-center justify-between gap-2 border-t pt-2"><div><b>{r.sku}</b><p className="text-xs text-slate-600">{r.product_name} · {r.color??"-"} · {r.size??"-"}</p></div><button type="button" className={secondary} disabled={lines.some(l=>l.sku.variant_id===r.variant_id)} onClick={()=>void addSku(r.variant_id)}>{lines.some(l=>l.sku.variant_id===r.variant_id)?"Sudah ditambah":"Tambah"}</button></div>)}</section>
+ <section aria-label="Pemeriksaan barang" className={section+" inbound-qc-panel"}><div className="inbound-qc-head flex flex-wrap items-start justify-between gap-2"><div><h2>03 · Pemeriksaan Barang Masuk</h2><p>{warehouseName} · QC dan rak</p></div>{activeDraft&&<span className="draft-label">Draft — belum diposting</span>}</div>
+ <div className="inbound-metrics" aria-label="Total seluruh penerimaan"><div className="inbound-metric" data-metric="sku"><span>Total SKU</span><strong>{formatQty(lines.length)}</strong></div><div className="inbound-metric" data-metric="received"><span>Diterima (pcs)</span><strong>{formatQty(totalPcs)}</strong></div><div className="inbound-metric" data-metric="normal"><span>Normal (pcs)</span><strong>{formatQty(sums[0])}</strong></div><div className="inbound-metric" data-metric="qc"><span>Defect / Reject</span><strong>{formatQty(sums[1])} / {formatQty(sums[2])}</strong></div></div>
+ <div className="inbound-table-panel">
+ {lines.length>0&&<><p className="mb-1 text-xs text-slate-600">{completeCount} dari {lines.length} SKU lengkap (QC dan rak)</p><div className="inbound-progress" role="progressbar" aria-label="SKU lengkap" aria-valuemin={0} aria-valuemax={lines.length} aria-valuenow={completeCount}><span style={{width:`${completeCount/lines.length*100}%`}}/></div>
+ <div className="inbound-list-toolbar"><input className={field} aria-label="Cari dalam penerimaan" placeholder="Cari SKU dalam penerimaan…" value={listQuery} onChange={e=>setListQuery(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")e.preventDefault();}}/>{([ ["all","Semua"],["incomplete","Belum lengkap"],["complete","Lengkap"] ] as const).map(([key,label])=><button key={key} type="button" aria-pressed={listFilter===key} onClick={()=>setListFilter(key)}>{label}</button>)}</div>
+ <div className="mb-2 flex flex-wrap justify-between gap-1 text-xs text-slate-600"><span aria-live="polite">{visibleLines.length} dari {lines.length} SKU ditampilkan</span><span>Tab / Enter: lanjut kolom qty · Total tetap seluruh SKU</span></div></>}
+ {!lines.length&&<p className="py-4 text-sm text-slate-500">Belum ada barang.</p>}
+ {lines.length>0&&<div ref={gridRef} className="inbound-grid-scroll" aria-label="Daftar QC dan rak"><table className="inbound-grid" aria-label="Tabel penerimaan SKU"><colgroup><col style={{width:"34%"}}/><col style={{width:"10%"}}/><col style={{width:"10%"}}/><col style={{width:"10%"}}/><col style={{width:"10%"}}/><col style={{width:"21%"}}/><col style={{width:"5%"}}/></colgroup><thead><tr><th scope="col">SKU / Produk</th><th scope="col" className="num">Diterima</th><th scope="col" className="num">Defect</th><th scope="col" className="num">Reject</th><th scope="col" className="num">Normal</th><th scope="col">Rak / Status</th><th scope="col">Aksi</th></tr></thead><tbody>
+ {visibleLines.map((l,index)=>{const v=parsed(l),id=l.sku.variant_id;const open=expanded.includes(id);const normalTip=l.rackTip??l.racks.NORMAL.find(r=>Number(r.current_qty)>0);return <Fragment key={id}><tr className="data-row" data-zebra={index%2?"odd":"even"} data-sku={l.sku.sku}><td className="sku-cell"><div className="sku-name" title={`${l.sku.sku} · ${l.sku.product_name} · ${l.sku.color??"-"} · ${l.sku.size??"-"}`}>{l.sku.sku}</div><div className="sku-desc">{l.sku.product_name} · {l.sku.color??"-"} · {l.sku.size??"-"}</div>{!v&&l.total.trim()&&<p className="text-xs text-red-700">QC tidak valid. Defect + Reject tidak boleh melebihi total.</p>}{!l.total.trim()&&<p className="text-xs text-slate-500">Isi total barang fisik.</p>}</td>
+ {(["total","defect","reject"] as const).map(k=>{const label=k==="total"?"Diterima":k==="defect"?"Defect":"Reject";return <td key={k}><span className="qty-label">{label}</span><input data-inbound-qty="true" aria-label={label+" "+l.sku.sku} inputMode="numeric" aria-invalid={!!l.total.trim()&&!v} value={l[k]} onChange={e=>editQuantity(id,k,e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();advanceQty(e.currentTarget);}}}/></td>})}<td><span className="qty-label">Normal</span><span className="qty-normal">{v?v.quantities.NORMAL:"—"}</span></td>
+ <td className="rack-cell"><div className="rack-summary">{v?<><button type="button" className="rack-toggle" data-state={v.racksValid?"done":normalTip?"tip":l.rackTipError?"error":"missing"} aria-label={(open?"Tutup rak ":"Atur rak ")+l.sku.sku} aria-expanded={open} title={v.racksValid?"Rak telah dipilih untuk semua kondisi":normalTip?`Rekomendasi NORMAL ${normalTip.location_code} — stok ${formatQty(normalTip.current_qty)} pcs; konfirmasi rak fisik`:l.rackTipError?"Gagal membaca rekomendasi; pilih rak secara manual":v.quantities.NORMAL>0&&!l.racks.NORMAL.length?"Tidak ada rak NORMAL aktif; hubungi Admin":"Pilih rak sesuai kondisi"} onClick={()=>toggleRack(id)}><span>{v.racksValid?(v.quantities.NORMAL>0?l.racks.NORMAL.find(r=>r.location_id===l.destinations.NORMAL)?.location_code??"Lengkap":"Lengkap"):v.quantities.NORMAL>0?(l.racks.NORMAL.find(r=>r.location_id===l.destinations.NORMAL)?.location_code??normalTip?.location_code??"Pilih rak"):"Pilih rak"}</span><svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d={open?"M4 10l4-4 4 4":"M4 6l4 4 4-4"}/></svg></button><small title={v.racksValid?qcs.filter(q=>v.quantities[q]>0).map(q=>q+": "+l.racks[q].find(r=>r.location_id===l.destinations[q])?.location_code+" ("+v.quantities[q]+" pcs)").join(" · "):undefined}>{v.racksValid?"✓ Lengkap":v.quantities.NORMAL>0&&normalTip?"Saran · belum lengkap":v.quantities.NORMAL>0&&l.rackTipError?"Saran gagal · pilih rak":v.quantities.NORMAL>0&&!l.racks.NORMAL.length?"Rak NORMAL tidak ada":"Belum lengkap"}</small></>:<small>Isi qty</small>}</div></td><td className="delete-cell"><button type="button" className="delete-line" aria-label={"Hapus "+l.sku.sku} title="Hapus SKU" onClick={()=>deleteSku(id)}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 10v6M14 10v6"/></svg></button></td></tr>
+ {open&&v&&<tr className="rack-detail"><td colSpan={7}><div className="grid gap-2 rounded-lg bg-slate-50 p-2"><p className="text-xs text-slate-600"><b>{l.sku.sku}</b> · {l.sku.product_name} · {l.sku.color??"-"} · {l.sku.size??"-"}</p> {v&&v.quantities.NORMAL>0&&<div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" aria-label={"Status rekomendasi rak "+l.sku.sku}>{normalTip?<span className="font-medium text-teal-800">Rekomendasi NORMAL: {normalTip.location_code} — stok {formatQty(normalTip.current_qty)} pcs{l.rackTip?" · "+({DEFAULT:"Lokasi default",CURRENT:"Stok aktif",HISTORY:"Histori lokasi",IMPORT:"Referensi import"}[l.rackTip.recommendation_reason]):" · Stok aktif"}</span>:<span className={l.rackTipError?"text-red-700":"text-amber-800"}>{l.rackTipError?"Gagal membaca rekomendasi — pilih rak secara manual.":l.racks.NORMAL.length?"Belum ada rekomendasi — pilih rak NORMAL.":"Tidak ada rak NORMAL aktif — hubungi Admin."}</span>}{normalTip&&l.rackTipError&&<span className="text-amber-800">Referensi tambahan gagal dibaca; saran memakai stok aktif.</span>}</div>}{qcs.filter(q=>v.quantities[q]>0).map(q=>{const tip=q==="NORMAL"?(l.rackTip??l.racks.NORMAL.find(r=>Number(r.current_qty)>0)):null;return <div key={q} className="grid items-center gap-2 md:grid-cols-[130px_minmax(0,1fr)_auto]"><b className="text-sm">{q} · {v.quantities[q]} pcs</b><select aria-label={"Rak "+q+" "+l.sku.sku} className={field} value={l.destinations[q]} onChange={e=>editRack(id,q,e.target.value)}><option value="">Pilih rak {q}</option>{l.racks[q].map(r=><option key={r.location_id} value={r.location_id}>{r.location_code} — {r.location_name} (stok {formatQty(r.current_qty)})</option>)}</select>{tip&&<button type="button" className={secondary} onClick={()=>editRack(id,q,tip.location_id)}>Gunakan rak {tip.location_code}</button>}{!l.racks[q].length&&<p className="text-xs text-red-700">Tidak ada rak aktif. Hubungi Admin.</p>}</div>})}<p className="text-xs text-slate-600">Pastikan kapasitas dan lokasi fisik. Satu rak per kategori QC untuk setiap SKU.</p></div></td></tr>}</Fragment>})}
+ {!visibleLines.length&&<tr><td colSpan={7} className="text-sm text-slate-500">Tidak ada SKU sesuai filter. <button type="button" className="underline" onClick={()=>{setListFilter("all");setListQuery("");}}>Tampilkan semua</button></td></tr>}
+ </tbody></table></div>}
+ <p className="mt-2 text-xs text-slate-600">Rekomendasi rak tetap memerlukan konfirmasi fisik.</p></div>
+ <div className="inbound-grid-actions mt-3"><p className="mb-2 text-sm text-slate-600">{!vendorName?"Pilih vendor. ":""}{!sj.trim()?"Isi surat jalan. ":""}{remaining?"Lengkapi QC dan rak. ":""}{!lines.length?"Tambahkan barang.":""}</p>{review&&review===signature&&<p role="status" className="mb-3 rounded-xl bg-teal-50 p-3 text-sm text-teal-900"><b>Pemeriksaan awal berhasil — {formatQty(totalPcs)} pcs.</b> Stok belum bertambah. Duplikasi surat jalan dan aturan transaksi diperiksa saat posting.</p>}<div className="inbound-action-buttons"><button type="button" className={secondary} disabled={!canRead||!documentValid||frozen} onClick={()=>void checkDocument()}>{busy?"Memeriksa...":"Periksa barang"}</button><button type="button" className={primary} disabled={!canPost} onClick={()=>void postDocument()}>{control.phase!=="LIVE"&&<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>}Posting {formatQty(totalPcs)} pcs</button></div><div className="inbound-action-note">{control.phase!=="LIVE"&&<p className="mt-2 text-xs text-slate-600">Posting terkunci hingga Go Live.</p>}<button type="button" className="ml-auto p-2 text-xs text-slate-600 underline disabled:opacity-40" disabled={!activeDraft||frozen} onClick={reset}>Kosongkan formulir</button></div>{errorText&&!pending&&<p role="alert" className="mt-2 rounded-lg bg-red-50 p-3 text-sm text-red-800">{errorText}</p>}</div></section>
+ </fieldset></form>}
+ {errorText&&(pending||posted)&&<div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{errorText}</div>}
+ </div></main></div></div>;
 }
