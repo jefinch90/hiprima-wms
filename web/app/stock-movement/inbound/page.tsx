@@ -22,6 +22,13 @@ type Sku = {
   size: string | null;
   total_qty: number;
 };
+// V6.1.6: exact SKU, SKU prefix, SKU contains, then product-name matches.
+// Preserve the original RPC order within each relevance group and keep every returned row.
+function rankInboundSearch(rows: Sku[], query: string): Sku[] {
+ const q=query.trim().toLowerCase();
+ const rank=(r:Sku)=>{const sku=(r.sku??"").trim().toLowerCase(),name=(r.product_name??"").trim().toLowerCase();return sku===q?0:sku.startsWith(q)?1:sku.includes(q)?2:name===q?3:name.startsWith(q)?4:name.includes(q)?5:6;};
+ return q ? rows.map((row,index)=>({row,index,rank:rank(row)})).sort((a,b)=>a.rank-b.rank||a.index-b.index).map(x=>x.row) : rows;
+}
 type Rack = {
   location_id: string;
   location_code: string;
@@ -130,7 +137,7 @@ function ScopedPage({warehouseId,warehouseName,renderWarehousePicker}:WarehouseP
  useEffect(()=>{if(!draftKey||!pendingKey)return;const changed=(e:StorageEvent)=>{if(e.key===null||e.key===draftKey||e.key===pendingKey){setReview("");setStorageError("Penerimaan berubah di tab lain. Muat ulang sebelum melanjutkan.");}};window.addEventListener("storage",changed);return()=>window.removeEventListener("storage",changed);},[draftKey,pendingKey]);
  function invalidate(){setReview("");setErrorText("");setRequestId(newRequestId());}
  function reset(){if(frozen&&!posted)return;if(pending)return;if(activeDraft&&!posted&&!window.confirm("Kosongkan seluruh penerimaan yang belum diposting?"))return;try{if(draftKey)localStorage.removeItem(draftKey);}catch(e){setStorageError(message(e));return;}setVendorId("");setSj("");setReceivedDate(todayLocal());setPoReference("");setNotes("");setSearch("");setSearchResults([]);setSearchNote("");setLines([]);setPosted(null);setExpanded([]);setAdvanced(false);setListQuery("");setListFilter("all");invalidate();}
- async function searchSku(){if(!canRead||!search.trim()||frozen||lock.current)return;lock.current=true;setLoading(true);setSearchResults([]);setSearchNote("");setErrorText("");try{const {data,error}=await supabase.rpc("search_inbound_skus",{p_search:search.trim(),p_limit:30});if(error)throw error;const result=(data??[]) as Sku[];setSearchResults(result);if(!result.length)setSearchNote("Barang tidak ditemukan. Coba SKU atau nama produk.");}catch(e){setSearchNote("Pencarian gagal: "+message(e));}finally{lock.current=false;setLoading(false);}}
+ async function searchSku(){if(!canRead||!search.trim()||frozen||lock.current)return;lock.current=true;setLoading(true);setSearchResults([]);setSearchNote("");setErrorText("");try{const {data,error}=await supabase.rpc("search_inbound_skus",{p_search:search.trim(),p_limit:30});if(error)throw error;const result=rankInboundSearch((data??[]) as Sku[],search.trim());setSearchResults(result);if(!result.length)setSearchNote("Barang tidak ditemukan. Coba SKU atau nama produk.");else if(result.length>=30)setSearchNote("Maksimal 30 hasil ditampilkan. Gunakan SKU lebih spesifik bila barang belum terlihat.");}catch(e){setSearchNote("Pencarian gagal: "+message(e));}finally{lock.current=false;setLoading(false);}}
  async function addSku(variantId:string){if(!canRead||frozen||lock.current||lines.some(l=>l.sku.variant_id===variantId))return;lock.current=true;setLoading(true);setErrorText("");try{
   const [product,...rackResponses]=await Promise.all([supabase.rpc("get_inbound_variant",{p_variant_id:variantId}),...qcs.map(qc=>supabase.rpc("wms_scoped_racks",{p_warehouse_id:warehouseId,p_variant_id:variantId,p_area_code:qc}))]);if(product.error)throw product.error;const sku=((product.data??[]) as Sku[])[0];if(!sku||sku.variant_id!==variantId)throw Error("SKU tidak ditemukan");
   const options:Record<Qc,Rack[]>={NORMAL:[],DEFECT:[],REJECT:[]};for(let i=0;i<qcs.length;i++){if(rackResponses[i].error)throw rackResponses[i].error;options[qcs[i]]=((rackResponses[i].data??[]) as Rack[]).filter(r=>r.area_code===qcs[i]);}options.NORMAL.sort((a,b)=>Number(b.current_qty)-Number(a.current_qty));
