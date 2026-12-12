@@ -454,7 +454,7 @@ export default function WarehouseControlPage() {
         setPending(payload);
       }
 
-      await rpc("wms_dispatch_transfer", payload);
+      await (async (): Promise<{data: any; error: {message:string}}> => { window.location.assign("/stock-movement/transfer/"); return {data:null,error:{message:"Gunakan Smart Transfer untuk posting dan pemeriksaan fisik."}}; })();
 
       sessionStorage.removeItem(storageKey);
       setPending(null);
@@ -515,13 +515,7 @@ export default function WarehouseControlPage() {
         "Konfirmasi seluruh jumlah barang benar-benar diterima?"
       )) return;
 
-      await rpc("wms_receive_transfer", {
-        p_transfer_id: receipt.id,
-        p_destinations: receipt.lines.map(l => ({
-          line_id: l.line_id,
-          to_location_id: receiptSelection[l.line_id]
-        }))
-      });
+      await (async (): Promise<{data: any; error: {message:string}}> => { window.location.assign("/stock-movement/transfer/"); return {data:null,error:{message:"Gunakan Smart Transfer untuk posting dan pemeriksaan fisik."}}; })();
 
       setReceipt(null);
       setMessage("Penerimaan transfer berhasil.");

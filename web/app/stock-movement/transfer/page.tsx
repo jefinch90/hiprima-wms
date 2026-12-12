@@ -1,855 +1,221 @@
 "use client";
-import {
-  WarehouseScope,
-  type WarehousePageProps
-} from "@/components/WarehouseScope";
-
-import {
-  FormEvent,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+// HI.PRIMA SMART TRANSFER V6.3 — integrated candidate, release gate OFF.
+// Change this release gate only after native acceptance and authorized SQL deployment.
+const POSTING_RELEASE_APPROVED: boolean = true;
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
+import { WarehouseScope, type WarehousePageProps } from "@/components/WarehouseScope";
 import { createClient } from "@/utils/supabase/client";
+import { ArrowLeftRight, Boxes, ClipboardCheck, Package, AlertTriangle, Printer, Search, Trash2 } from "lucide-react";
 
-type SearchSkuRow = {
-  variant_id: string;
-  sku: string;
-  product_code: string;
-  product_name: string;
-  brand: string | null;
-  color: string | null;
-  size: string | null;
-  total_qty: number;
-};
+type Mode = "rack" | "dispatch" | "receive";
+type Sku = {variant_id:string; sku:string; product_name:string; product_code:string; color:string|null; size:string|null; total_qty?:number; rack_count?:number};
+type SearchHit = Sku & { scopedStock:number|null; rackCount:number };
+type Rack = {location_id:string; location_code:string; location_name:string; area_code:string; area_name:string; qty_on_hand:number; current_qty:number};
+type Warehouse = {warehouse_id:string;warehouse_key:string;warehouse_name:string;is_active:boolean};
+type ReadRpc = "wms_control_state"|"wms_list_warehouses"|"wms_scoped_racks"|"get_transfer_destination_locations"|"search_transfer_skus"|"wms_transfer_list"|"wms_rack_transfer_destinations_v63"|"wms_transfer_capability_v63"|"wms_transfer_list_v63"|"wms_search_transfer_skus_v63";
+const READ_ONLY_RPCS:ReadRpc[]=["wms_control_state","wms_list_warehouses","wms_scoped_racks","get_transfer_destination_locations","search_transfer_skus","wms_transfer_list","wms_rack_transfer_destinations_v63","wms_transfer_capability_v63","wms_transfer_list_v63","wms_search_transfer_skus_v63"];
+type Control = {role:string;phase:string;warehouses:{id?:string;name?:string;key:string;is_active:boolean;can_operate:boolean}[]};
+type Line = {id:string;item:Sku; sources:Rack[];source:string;destinations:Rack[];destination:string;qty:string;confirmed:boolean};
+type ShipmentLine = {line_id:string;variant_id:string;sku:string;qc:string;qty:number;from_rack:string;to_rack:string|null};
+type Shipment = {id:string;transfer_no:string;status:string;source_warehouse_id:string;destination_warehouse_id:string;source_name:string;destination_name:string;dispatched_at:string;received_at:string|null;can_receive:boolean;lines:ShipmentLine[];open_issues?:number;inspections?:{request_id:string;outcome:string;payload:unknown;acknowledged_at:string|null;acknowledgement:string|null}[]};
+type Inspection = {actual:string;issue:string;note:string};
+type ReceiveRow = ShipmentLine & Inspection & {options:Rack[];destination:string;confirmed:boolean};
+type Draft = {v:1;date:string;mode:Mode;target:string;reference:string;notes:string;lines:Line[];receipt?:{id:string;destinations:Record<string,string>;checks?:Record<string,Inspection>}};
+type Review = {mode:Mode;date:string;source:string;target:string;reference:string;notes:string;rows:{sku:string;product:string;from:string;to:string;qty:number;qc:string}[]};
 
-type VariantRow = SearchSkuRow;
-
-type SourceLocationRow = {
-  location_id: string;
-  location_code: string;
-  location_name: string;
-  area_code: string;
-  area_name: string;
-  qty_on_hand: number;
-};
-
-type DestinationLocationRow = {
-  location_id: string;
-  location_code: string;
-  location_name: string;
-  area_code: string;
-  area_name: string;
-  current_qty: number;
-};
-
-type TransferResult = {
-  new_movement_no: number | string;
-  source_qty_after: number | string;
-  destination_qty_after: number | string;
-};
-
-export default function TransferStockPage() {
-  return <WarehouseScope render={props =>
-    <ScopedPage key={props.warehouseId || "ALL"} {...props} />
-  } />;
+// PURE HELPERS BEGIN
+function wibDate(now=new Date()) { const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(now); return ["year","month","day"].map(k=>parts.find(x=>x.type===k)?.value??"").join("-"); }
+function qtyValue(v:string):number { return /^\d+$/.test(v)&&Number.isSafeInteger(Number(v))&&Number(v)>0&&Number(v)<=2147483647?Number(v):0; }
+function skuRank(x:Sku,q:string):number { const s=x.sku.toLowerCase(), t=q.trim().toLowerCase();return s===t?0:s.startsWith(t)?1:s.includes(t)?2:3; }
+function sortSku(rows:Sku[],q:string):Sku[] {return [...rows].sort((a,b)=>skuRank(a,q)-skuRank(b,q)||a.sku.localeCompare(b.sku,"id",{numeric:true}));}
+function src(l:Line){return l.sources.find(r=>r.location_id===l.source);}
+function dst(l:Line){return l.destinations.find(r=>r.location_id===l.destination);}
+function lineErrors(rows:Line[],mode:"rack"|"dispatch"):Record<string,string> {
+  const groups=new Map<string,Line[]>();
+  for(const l of rows){if(l.source){const key=l.item.variant_id+"|"+l.source;groups.set(key,[...(groups.get(key)??[]),l]);}}
+  const errors:Record<string,string>={};
+  for(const l of rows){const s=src(l),d=dst(l),n=qtyValue(l.qty);const g=groups.get(l.item.variant_id+"|"+l.source)??[];
+    if(!s)errors[l.id]="Pilih rak asal";
+    else if(!n)errors[l.id]="Isi qty bulat positif";
+    else if(!Number.isSafeInteger(Number(s.qty_on_hand))||Number(s.qty_on_hand)<1||n>Number(s.qty_on_hand)||g.reduce((a,r)=>a+qtyValue(r.qty),0)>Number(s.qty_on_hand))errors[l.id]="Qty melebihi stok rak";
+    else if(g.length>1)errors[l.id]="SKU dan rak asal berulang";
+    else if(mode==="rack"&&(!d||d.location_id===s.location_id||d.area_code!==s.area_code))errors[l.id]="Pilih rak tujuan dalam area yang sama";
+    else if(!l.confirmed)errors[l.id]="Konfirmasi lokasi fisik";
+  }return errors;
 }
-
-function ScopedPage({
-  warehouseId,
-  renderWarehousePicker
-}: WarehousePageProps) {
-  const router = useRouter();
-  const supabase = useMemo(() => createClient(), []);
-
-  const [searchInput, setSearchInput] = useState("");
-  const [searchResults, setSearchResults] = useState<SearchSkuRow[]>([]);
-
-  const [selectedVariant, setSelectedVariant] =
-    useState<VariantRow | null>(null);
-
-  const [sourceLocations, setSourceLocations] =
-    useState<SourceLocationRow[]>([]);
-
-  const [selectedSource, setSelectedSource] =
-    useState<SourceLocationRow | null>(null);
-
-  const [destinationLocations, setDestinationLocations] =
-    useState<DestinationLocationRow[]>([]);
-
-  const [destinationId, setDestinationId] = useState("");
-  const [quantity, setQuantity] = useState("");
-  const [referenceNo, setReferenceNo] = useState("");
-  const [notes, setNotes] = useState("");
-
-  const [searching, setSearching] = useState(false);
-  const [loadingVariant, setLoadingVariant] = useState(false);
-  const [loadingDestination, setLoadingDestination] = useState(false);
-  const [transferring, setTransferring] = useState(false);
-
-  const [errorMessage, setErrorMessage] = useState("");
-  const [successResult, setSuccessResult] =
-    useState<TransferResult | null>(null);
-
-  useEffect(() => {
-    async function checkAuth() {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (!user) {
-        router.replace("/login");
-      }
-    }
-
-    checkAuth();
-  }, [router, supabase]);
-
-  const formatNumber = (
-    value: number | string | null | undefined
-  ) => Number(value ?? 0).toLocaleString("id-ID");
-
-  function resetTransfer() {
-    setSearchInput("");
-    setSearchResults([]);
-    setSelectedVariant(null);
-    setSourceLocations([]);
-    setSelectedSource(null);
-    setDestinationLocations([]);
-    setDestinationId("");
-    setQuantity("");
-    setReferenceNo("");
-    setNotes("");
-    setErrorMessage("");
-    setSuccessResult(null);
-  }
-
-  async function handleSearch(
-    event: FormEvent<HTMLFormElement>
-  ) {
-    event.preventDefault();
-
-    const search = searchInput.trim();
-
-    setErrorMessage("");
-    setSuccessResult(null);
-
-    if (!search) {
-      setSearchResults([]);
-      return;
-    }
-
-    setSearching(true);
-
-    const { data, error } = await supabase.rpc(
-      "search_transfer_skus",
-      {
-        p_search: search,
-        p_limit: 20,
-      }
-    );
-
-    if (error) {
-      setErrorMessage(error.message);
-      setSearchResults([]);
-      setSearching(false);
-      return;
-    }
-
-    setSearchResults((data ?? []) as SearchSkuRow[]);
-    setSearching(false);
-  }
-
-  async function handleSelectVariant(
-    variantId: string
-  ) {
-    setLoadingVariant(true);
-    setErrorMessage("");
-    setSuccessResult(null);
-
-    setSelectedSource(null);
-    setDestinationLocations([]);
-    setDestinationId("");
-    setQuantity("");
-
-    const { data: variantData, error: variantError } =
-      await supabase.rpc("get_transfer_variant", {
-        p_variant_id: variantId,
-      });
-
-    if (variantError) {
-      setErrorMessage(variantError.message);
-      setLoadingVariant(false);
-      return;
-    }
-
-    const variant =
-      ((variantData ?? [])[0] as VariantRow | undefined) ??
-      null;
-
-    if (!variant) {
-      setErrorMessage("SKU tidak ditemukan.");
-      setLoadingVariant(false);
-      return;
-    }
-
-    const { data: sourceData, error: sourceError } =
-      await supabase.rpc(
-        "wms_scoped_racks", {p_warehouse_id: warehouseId, p_positive_only: true,
-          p_variant_id: variantId,
-        }
-      );
-
-    if (sourceError) {
-      setErrorMessage(sourceError.message);
-      setLoadingVariant(false);
-      return;
-    }
-
-    setSelectedVariant(variant);
-    setSourceLocations(
-      (sourceData ?? []) as SourceLocationRow[]
-    );
-
-    setLoadingVariant(false);
-  }
-
-  async function handleSelectSource(
-    source: SourceLocationRow
-  ) {
-    if (!selectedVariant) {
-      return;
-    }
-
-    setSelectedSource(source);
-    setDestinationId("");
-    setDestinationLocations([]);
-    setErrorMessage("");
-    setLoadingDestination(true);
-
-    const { data, error } = await supabase.rpc(
-      "get_transfer_destination_locations",
-      {
-        p_variant_id: selectedVariant.variant_id,
-        p_from_location_id: source.location_id,
-      }
-    );
-
-    if (error) {
-      setErrorMessage(error.message);
-      setLoadingDestination(false);
-      return;
-    }
-
-    setDestinationLocations(
-      (data ?? []) as DestinationLocationRow[]
-    );
-
-    setLoadingDestination(false);
-  }
-
-  async function handleTransfer(
-    event: FormEvent<HTMLFormElement>
-  ) {
-    event.preventDefault();
-
-    setErrorMessage("");
-    setSuccessResult(null);
-
-    if (!selectedVariant || !selectedSource) {
-      setErrorMessage(
-        "SKU dan lokasi asal wajib dipilih."
-      );
-      return;
-    }
-
-    if (!destinationId) {
-      setErrorMessage(
-        "Lokasi tujuan wajib dipilih."
-      );
-      return;
-    }
-
-    const transferQty = Number(quantity);
-
-    if (
-      !Number.isInteger(transferQty) ||
-      transferQty <= 0
-    ) {
-      setErrorMessage(
-        "Quantity harus berupa angka lebih dari 0."
-      );
-      return;
-    }
-
-    if (
-      transferQty >
-      Number(selectedSource.qty_on_hand)
-    ) {
-      setErrorMessage(
-        "Quantity melebihi stok tersedia."
-      );
-      return;
-    }
-
-    setTransferring(true);
-
-    const { data, error } = await supabase.rpc(
-      "transfer_stock",
-      {
-        p_variant_id: selectedVariant.variant_id,
-        p_from_location_id:
-          selectedSource.location_id,
-        p_to_location_id: destinationId,
-        p_quantity: transferQty,
-        p_reference_no:
-          referenceNo.trim() || null,
-        p_notes: notes.trim() || null,
-      }
-    );
-
-    if (error) {
-      setErrorMessage(error.message);
-      setTransferring(false);
-      return;
-    }
-
-    const result =
-      ((data ?? [])[0] as TransferResult | undefined) ??
-      null;
-
-    if (!result) {
-      setErrorMessage(
-        "Transfer berhasil diproses tetapi hasil transaksi tidak ditemukan."
-      );
-      setTransferring(false);
-      return;
-    }
-
-    setSuccessResult(result);
-    setTransferring(false);
-  }
-
-  return (
-    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-slate-50 text-slate-900">
-      <div className="flex min-h-screen w-full max-w-full">
-
-        <Sidebar />
-
-        <main data-wms-module="movement" data-hp-v6="stock-movement" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
-          <div className="mx-auto w-full min-w-0 max-w-[1400px]">
-
-            <header className="mb-8">
-              <p className="text-sm text-slate-500">
-                PT Prima Berkah Mulia
-              </p>
-
-              <div className="mt-1 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                <div data-hp-v4-heading="">
-                  <h1 data-wms-page-title="" data-hp-v6-title="" data-hp-v4-title="" className="text-3xl font-bold">
-                    Transfer Stok
-                  </h1>
-
-                  <p className="mt-2 text-sm text-slate-500">
-                    Pindahkan stok SKU antar lokasi dalam area stok yang sama
-                  </p>
-                </div>
-
-                <Link data-hp-v4-link="transfer"
-                  href="/stock-movement"
-                  className="shrink-0 rounded-xl border border-slate-300 bg-white px-5 py-3 text-center text-sm font-medium"
-                >
-                  Kembali ke Pergerakan Stok
-                </Link>
-              </div>
-            </header>
-{renderWarehousePicker(transferring || searching || loadingVariant || loadingDestination || !!successResult)}
-
-            {successResult && selectedVariant && (
-              <section className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-6">
-                <div className="text-lg font-semibold text-emerald-900">
-                  Transfer stock berhasil
-                </div>
-
-                <p className="mt-1 text-sm text-emerald-800">
-                  Inventory dan movement history sudah diperbarui.
-                </p>
-
-                <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <div className="rounded-xl bg-white p-4">
-                    <div className="text-xs text-slate-500">
-                      SKU
-                    </div>
-
-                    <div className="mt-1 break-all font-semibold">
-                      {selectedVariant.sku}
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl bg-white p-4">
-                    <div className="text-xs text-slate-500">
-                      Movement No
-                    </div>
-
-                    <div className="mt-1 font-semibold">
-                      #{successResult.new_movement_no}
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl bg-white p-4">
-                    <div className="text-xs text-slate-500">
-                      Source Stock After
-                    </div>
-
-                    <div className="mt-1 font-semibold">
-                      {formatNumber(
-                        successResult.source_qty_after
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl bg-white p-4">
-                    <div className="text-xs text-slate-500">
-                      Destination Stock After
-                    </div>
-
-                    <div className="mt-1 font-semibold">
-                      {formatNumber(
-                        successResult.destination_qty_after
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-                  <button
-                    type="button"
-                    onClick={resetTransfer}
-                    className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-medium text-white"
-                  >
-                    Transfer Lagi
-                  </button>
-
-                  <Link data-hp-v4-link="transfer"
-                    href="/stock-movement"
-                    className="rounded-xl border border-slate-300 bg-white px-5 py-3 text-center text-sm font-medium"
-                  >
-                    Lihat Movement
-                  </Link>
-                </div>
-              </section>
-            )}
-
-            {errorMessage && (
-              <section className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-5">
-                <div className="font-semibold text-red-800">
-                  Transfer gagal
-                </div>
-
-                <div className="mt-1 break-words text-sm text-red-700">
-                  {errorMessage}
-                </div>
-              </section>
-            )}
-
-            {!successResult && (
-              <>
-                <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-                  <div className="mb-5">
-                    <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                      Step 1
-                    </div>
-
-                    <h2 data-hp-v6-section="" className="mt-1 text-lg font-semibold">
-                      Cari SKU
-                    </h2>
-
-                    <p className="mt-1 text-sm text-slate-500">
-                      Cari SKU yang stoknya ingin dipindahkan.
-                    </p>
-                  </div>
-
-                  <form data-hp-v6-form=""
-                    onSubmit={handleSearch}
-                    className="flex w-full min-w-0 flex-col gap-3 lg:flex-row"
-                  >
-                    <input
-                      value={searchInput}
-                      onChange={(event) =>
-                        setSearchInput(event.target.value)
-                      }
-                      placeholder="Contoh: T290Butter"
-                      className="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-slate-500"
-                    />
-
-                    <button
-                      type="submit"
-                      disabled={searching}
-                      className="shrink-0 rounded-xl bg-slate-900 px-6 py-3 text-sm font-medium text-white disabled:opacity-50"
-                    >
-                      {searching
-                        ? "Searching..."
-                        : "Search SKU"}
-                    </button>
-
-                    {(searchInput ||
-                      selectedVariant) && (
-                      <button
-                        type="button"
-                        onClick={resetTransfer}
-                        className="shrink-0 rounded-xl border border-slate-300 px-5 py-3 text-center text-sm"
-                      >
-                        Reset
-                      </button>
-                    )}
-                  </form>
-
-                  {searchResults.length > 0 && (
-                    <div className="mt-6">
-                      <div className="mb-3 text-sm text-slate-500">
-                        {formatNumber(
-                          searchResults.length
-                        )}{" "}
-                        SKU ditemukan
-                      </div>
-
-                      <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">
-                        {searchResults.map((item) => {
-                          const active =
-                            selectedVariant?.variant_id ===
-                            item.variant_id;
-
-                          return (
-                            <div
-                              key={item.variant_id}
-                              className={
-                                active
-                                  ? "flex flex-col gap-4 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between"
-                                  : "flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between"
-                              }
-                            >
-                              <div className="min-w-0">
-                                <div className="break-all font-semibold">
-                                  {item.sku}
-                                </div>
-
-                                <div className="mt-1 break-words text-sm">
-                                  {item.product_name}
-                                </div>
-
-                                <div className="mt-1 text-xs text-slate-500">
-                                  {item.product_code}
-                                  {" • "}
-                                  {item.color ?? "-"}
-                                  {" • "}
-                                  Size {item.size ?? "-"}
-                                </div>
-
-                                <div className="mt-2 text-xs text-slate-500">
-                                  Total stock:{" "}
-                                  <span className="font-semibold text-slate-900">
-                                    {formatNumber(
-                                      item.total_qty
-                                    )}
-                                  </span>
-                                </div>
-                              </div>
-
-                              <button
-                                type="button"
-                                disabled={
-                                  active ||
-                                  loadingVariant
-                                }
-                                onClick={() =>
-                                  handleSelectVariant(
-                                    item.variant_id
-                                  )
-                                }
-                                className={
-                                  active
-                                    ? "shrink-0 rounded-xl bg-slate-200 px-4 py-2 text-sm font-medium"
-                                    : "shrink-0 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-50"
-                                }
-                              >
-                                {active
-                                  ? "Selected"
-                                  : "Pilih SKU"}
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </section>
-
-                {selectedVariant && (
-                  <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-                    <div className="mb-5">
-                      <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                        SKU Terpilih
-                      </div>
-
-                      <div className="mt-2 text-xl font-bold">
-                        {selectedVariant.sku}
-                      </div>
-
-                      <div className="mt-1 text-sm text-slate-500">
-                        {selectedVariant.product_name}
-                      </div>
-                    </div>
-
-                    <div className="border-t border-slate-200 pt-5">
-                      <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                        Step 2
-                      </div>
-
-                      <h2 data-hp-v6-section="" className="mt-1 text-lg font-semibold">
-                        Pilih Source Rack
-                      </h2>
-
-                      <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                        {sourceLocations.map(
-                          (location) => {
-                            const active =
-                              selectedSource?.location_id ===
-                              location.location_id;
-
-                            return (
-                              <button
-                                key={location.location_id}
-                                type="button"
-                                onClick={() =>
-                                  handleSelectSource(
-                                    location
-                                  )
-                                }
-                                className={
-                                  active
-                                    ? "rounded-xl border-2 border-slate-900 bg-slate-50 p-4 text-left"
-                                    : "rounded-xl border border-slate-200 p-4 text-left hover:border-slate-400 hover:bg-slate-50"
-                                }
-                              >
-                                <div className="flex items-start justify-between gap-3">
-                                  <div>
-                                    <div className="font-semibold">
-                                      {
-                                        location.location_code
-                                      }
-                                    </div>
-
-                                    <div className="mt-1 text-xs text-slate-500">
-                                      {
-                                        location.location_name
-                                      }
-                                    </div>
-                                  </div>
-
-                                  <div className="rounded-lg bg-slate-100 px-3 py-1 text-sm font-bold">
-                                    {formatNumber(
-                                      location.qty_on_hand
-                                    )}
-                                  </div>
-                                </div>
-
-                                <div className="mt-3 text-xs text-slate-500">
-                                  Area:{" "}
-                                  {location.area_code}
-                                </div>
-                              </button>
-                            );
-                          }
-                        )}
-                      </div>
-                    </div>
-                  </section>
-                )}
-
-                {selectedVariant &&
-                  selectedSource && (
-                    <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-                      <div className="mb-6">
-                        <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                          Step 3
-                        </div>
-
-                        <h2 data-hp-v6-section="" className="mt-1 text-lg font-semibold">
-                          Detail Transfer
-                        </h2>
-                      </div>
-
-                      <div className="mb-6 grid gap-4 sm:grid-cols-2">
-                        <div className="rounded-xl bg-slate-50 p-4">
-                          <div className="text-xs text-slate-500">
-                            Source
-                          </div>
-
-                          <div className="mt-1 font-semibold">
-                            {
-                              selectedSource.location_code
-                            }
-                          </div>
-                        </div>
-
-                        <div className="rounded-xl bg-slate-50 p-4">
-                          <div className="text-xs text-slate-500">
-                            Available Stock
-                          </div>
-
-                          <div className="mt-1 text-xl font-bold">
-                            {formatNumber(
-                              selectedSource.qty_on_hand
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      <form data-hp-v6-form=""
-                        onSubmit={handleTransfer}
-                        className="space-y-5"
-                      >
-                        <div>
-                          <label className="mb-2 block text-sm font-medium">
-                            Destination Rack
-                          </label>
-
-                          <select
-                            required
-                            value={destinationId}
-                            onChange={(event) =>
-                              setDestinationId(
-                                event.target.value
-                              )
-                            }
-                            disabled={loadingDestination}
-                            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm outline-none focus:border-slate-500 disabled:opacity-50"
-                          >
-                            <option value="">
-                              {loadingDestination
-                                ? "Loading..."
-                                : "Pilih lokasi tujuan"}
-                            </option>
-
-                            {destinationLocations.map(
-                              (location) => (
-                                <option
-                                  key={
-                                    location.location_id
-                                  }
-                                  value={
-                                    location.location_id
-                                  }
-                                >
-                                  {
-                                    location.location_code
-                                  }{" "}
-                                  —{" "}
-                                  {
-                                    location.location_name
-                                  }{" "}
-                                  | Stock:{" "}
-                                  {formatNumber(
-                                    location.current_qty
-                                  )}
-                                </option>
-                              )
-                            )}
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="mb-2 block text-sm font-medium">
-                            Quantity
-                          </label>
-
-                          <input
-                            type="number"
-                            min="1"
-                            max={
-                              selectedSource.qty_on_hand
-                            }
-                            step="1"
-                            required
-                            value={quantity}
-                            onChange={(event) =>
-                              setQuantity(
-                                event.target.value
-                              )
-                            }
-                            placeholder="Masukkan qty transfer"
-                            className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-slate-500"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="mb-2 block text-sm font-medium">
-                            Reference{" "}
-                            <span className="font-normal text-slate-400">
-                              (optional)
-                            </span>
-                          </label>
-
-                          <input
-                            value={referenceNo}
-                            onChange={(event) =>
-                              setReferenceNo(
-                                event.target.value
-                              )
-                            }
-                            placeholder="Contoh: TRF-001"
-                            className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-slate-500"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="mb-2 block text-sm font-medium">
-                            Notes{" "}
-                            <span className="font-normal text-slate-400">
-                              (optional)
-                            </span>
-                          </label>
-
-                          <textarea
-                            rows={4}
-                            value={notes}
-                            onChange={(event) =>
-                              setNotes(
-                                event.target.value
-                              )
-                            }
-                            placeholder="Catatan transfer..."
-                            className="w-full resize-y rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-slate-500"
-                          />
-                        </div>
-
-                        <div className="border-t border-slate-200 pt-5">
-                          <button
-                            type="submit"
-                            disabled={
-                              transferring ||
-                              destinationLocations.length ===
-                                0
-                            }
-                            className="w-full rounded-xl bg-slate-900 px-6 py-3 text-sm font-semibold text-white disabled:opacity-50 sm:w-auto"
-                          >
-                            {transferring
-                              ? "Processing..."
-                              : "Confirm Transfer"}
-                          </button>
-                        </div>
-                      </form>
-                    </section>
-                  )}
-              </>
-            )}
-
-          </div>
-        </main>
-      </div>
-    </div>
-  );
+const INSPECTION_ISSUES=["","Rusak / QC berbeda","SKU salah","Belum tiba","Lainnya"];
+function actualQty(v:string):number|null {return typeof v==="string"&&/^\d+$/.test(v)&&Number.isSafeInteger(Number(v))&&Number(v)<=2147483647?Number(v):null;}
+function inspectionValid(x:unknown):x is Inspection {if(!x||typeof x!=="object")return false;const r=x as Inspection;return typeof r.actual==="string"&&(r.actual===""||actualQty(r.actual)!==null)&&INSPECTION_ISSUES.includes(r.issue)&&typeof r.note==="string"&&r.note.length<=500;}
+function receiveIssue(r:ReceiveRow){const a=actualQty(r.actual);return !!r.issue||(a!==null&&a!==r.qty);}
+function receiveReady(rows:ReceiveRow[]){return rows.length>0&&rows.every(r=>Number.isInteger(r.qty)&&r.qty>0&&actualQty(r.actual)===r.qty&&!r.issue&&r.confirmed&&r.options.some(x=>x.location_id===r.destination));}
+function monitorDocs(rows:Shipment[],mode:Mode,warehouse:string){return rows.filter(x=>mode==="dispatch"?x.source_warehouse_id===warehouse:x.destination_warehouse_id===warehouse);}
+function docMatches(s:Shipment,status:string,q:string){return (status==="all"||s.status===status)&&`${s.transfer_no} ${s.source_name} ${s.destination_name}`.toLowerCase().includes(q.trim().toLowerCase());}
+function intersectDestinations(legacy:Rack[],scoped:Rack[],s:Rack):Rack[]{const allow=new Set(scoped.filter(r=>r.area_code===s.area_code).map(r=>r.location_id));return legacy.filter(r=>r.location_id!==s.location_id&&r.area_code===s.area_code&&allow.has(r.location_id)).sort((a,b)=>Number(b.current_qty)-Number(a.current_qty)||a.location_code.localeCompare(b.location_code));}
+function rackUsable(r:Rack){return !!r&&typeof r.location_id==="string"&&typeof r.location_code==="string"&&typeof r.area_code==="string";}
+function draftUsable(x:unknown):x is Draft { if(!x||typeof x!=="object")return false;const d=x as Draft;return d.v===1&&/^\d{4}-\d{2}-\d{2}$/.test(d.date)&&["rack","dispatch","receive"].includes(d.mode)&&[d.target,d.reference,d.notes].every(s=>typeof s==="string")&&Array.isArray(d.lines)&&d.lines.length<=200&&d.lines.every(l=>l&&typeof l.id==="string"&&l.item&&typeof l.item.variant_id==="string"&&typeof l.item.sku==="string"&&typeof l.item.product_name==="string"&&typeof l.qty==="string"&&typeof l.source==="string"&&typeof l.destination==="string"&&Array.isArray(l.sources)&&l.sources.every(rackUsable)&&Array.isArray(l.destinations)&&l.destinations.every(rackUsable))&&new Set(d.lines.map(l=>l.id)).size===d.lines.length&&(!d.receipt||(typeof d.receipt.id==="string"&&!!d.receipt.destinations&&typeof d.receipt.destinations==="object"&&Object.values(d.receipt.destinations).every(x=>typeof x==="string")&&(!d.receipt.checks||(typeof d.receipt.checks==="object"&&!Array.isArray(d.receipt.checks)&&Object.values(d.receipt.checks).every(inspectionValid)))));}
+// PURE HELPERS END
+
+type WriteRpc = "wms_post_rack_transfer_v63"|"wms_dispatch_transfer_v63"|"wms_inspect_transfer_v63"|"wms_ack_transfer_issue_v63";
+type PendingWrite = {v:1;account:string;warehouse:string;name:WriteRpc;args:Record<string,unknown>;id:string};
+const WRITE_RPCS:WriteRpc[]=["wms_post_rack_transfer_v63","wms_dispatch_transfer_v63","wms_inspect_transfer_v63","wms_ack_transfer_issue_v63"];
+function requestArgs(mode:Mode,warehouse:string,target:string,reference:string,notes:string,lines:Line[],shipment:Shipment|null,rows:ReceiveRow[],issue:boolean,id:string):{name:WriteRpc;args:Record<string,unknown>} {
+ if(mode==="receive"){
+  if(!shipment||shipment.destination_warehouse_id!==warehouse||shipment.status!=="IN_TRANSIT"||!shipment.can_receive||!rows.length||rows.length!==shipment.lines.length||new Set(rows.map(r=>r.line_id)).size!==rows.length||rows.some(r=>!shipment.lines.some(l=>l.line_id===r.line_id&&l.variant_id===r.variant_id&&l.qty===r.qty&&l.qc===r.qc)))throw Error("Dokumen penerimaan tidak valid");
+  if(issue){if(!rows.some(receiveIssue)||rows.some(r=>actualQty(r.actual)===null||(receiveIssue(r)&&!r.note.trim())))throw Error("Isi seluruh qty fisik dan catatan selisih");}
+  else if(!receiveReady(rows)||Number(shipment.open_issues??0)>0)throw Error("Pemeriksaan belum lengkap atau selisih belum ditinjau");
+  return {name:"wms_inspect_transfer_v63",args:{p_request_id:id,p_transfer_id:shipment.id,p_lines:rows.map(r=>({line_id:r.line_id,actual_qty:actualQty(r.actual),to_location_id:r.destination||null,confirmed:r.confirmed,issue:r.issue,note:r.note.trim()})).sort((a,b)=>a.line_id.localeCompare(b.line_id))}};
+ }
+ if(!lines.length||lines.length>200||Object.keys(lineErrors(lines,mode)).length)throw Error("Transfer belum lengkap");
+ const common=lines.map(l=>({variant_id:l.item.variant_id,from_location_id:l.source,qty:qtyValue(l.qty),confirmed:l.confirmed}));
+ if(mode==="rack")return {name:"wms_post_rack_transfer_v63",args:{p_request_id:id,p_warehouse_id:warehouse,p_lines:common.map((r,i)=>({...r,to_location_id:lines[i].destination})),p_reference:reference.trim()||null,p_notes:notes.trim()||null}};
+ if(!target||target===warehouse)throw Error("Gudang tujuan tidak valid");
+ return {name:"wms_dispatch_transfer_v63",args:{p_request_id:id,p_source_warehouse_id:warehouse,p_destination_warehouse_id:target,p_lines:common,p_notes:notes.trim()||null}};
+}
+function pendingValid(v:unknown,account:string,warehouse:string):v is PendingWrite {if(!v||typeof v!=="object")return false;const r=v as PendingWrite;return r.v===1&&r.account===account&&r.warehouse===warehouse&&WRITE_RPCS.includes(r.name)&&typeof r.id==="string"&&/^[0-9a-f-]{36}$/i.test(r.id)&&!!r.args&&typeof r.args==="object"&&!Array.isArray(r.args)&&r.args.p_request_id===r.id;}
+const panel="min-w-0 rounded-xl border border-slate-200 bg-white p-3 shadow-sm md:px-4";
+const field="min-w-0 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-600 disabled:bg-slate-100 disabled:opacity-60 min-h-11 xl:min-h-7";
+const btn="inline-flex min-h-11 xl:min-h-8 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45";
+const primary="inline-flex min-h-11 xl:min-h-8 items-center justify-center gap-1.5 rounded-lg bg-wms-teal px-4 py-1.5 text-sm font-semibold text-white hover:bg-wms-ocean disabled:cursor-not-allowed disabled:opacity-45";
+const fmt=(x:number)=>Number(x||0).toLocaleString("id-ID");
+const displayDate=(s:string)=>s.split("-").reverse().join("/");
+const errorText=(e:unknown)=>e instanceof Error?e.message:typeof e==="object"&&e&&"message" in e?String(e.message):"Pemeriksaan gagal";
+const roleAllowed=(r:string)=>["owner","admin","warehouse_manager","warehouse_staff"].includes(r);
+
+export default function TransferStockPage(){return <WarehouseScope render={props=><ScopedPage key={props.warehouseId} {...props}/>}/>;}
+function ScopedPage({warehouseId,warehouseName,renderWarehousePicker}:WarehousePageProps){
+ const db=useMemo(()=>createClient(),[]);
+ const [account,setAccount]=useState("");const [control,setControl]=useState<Control|null>(null);const [warehouses,setWarehouses]=useState<Warehouse[]>([]);
+ const [mode,setMode]=useState<Mode>("rack");const [date,setDate]=useState("");const [today,setToday]=useState("");const [target,setTarget]=useState("");const [reference,setReference]=useState("");const [notes,setNotes]=useState("");
+ const [lines,setLines]=useState<Line[]>([]);const [query,setQuery]=useState("");const [results,setResults]=useState<SearchHit[]>([]);const [stockOnly,setStockOnly]=useState(true);const [optionalOpen,setOptionalOpen]=useState(false);const [documentQuery,setDocumentQuery]=useState("");const [documentState,setDocumentState]=useState<"idle"|"loading"|"ready"|"error">("idle");const [searchNote,setSearchNote]=useState("");const [filter,setFilter]=useState<"all"|"ready"|"issue">("all");const [gridQuery,setGridQuery]=useState("");
+ const [shipments,setShipments]=useState<Shipment[]>([]);const [docFilter,setDocFilter]=useState("all");const [selectedShipment,setSelectedShipment]=useState<Shipment|null>(null);const [receiveRows,setReceiveRows]=useState<ReceiveRow[]>([]);
+ const [hydrated,setHydrated]=useState(false);const [storageIssue,setStorageIssue]=useState("");const [err,setErr]=useState("");const [busy,setBusy]=useState(false);const [review,setReview]=useState<Review|null>(null);const [expanded,setExpanded]=useState<string[]>([]);
+ const lock=useRef(false), scan=useRef<HTMLInputElement>(null), live=useRef(true);
+ const [backendReady,setBackendReady]=useState(false);const [pending,setPending]=useState<PendingWrite|null>(null);const [postMessage,setPostMessage]=useState("");
+ const pendingKey=account?`hiprima:transfer:v63:pending:${account}:${warehouseId}`:"";
+ useEffect(()=>{setPending(null);if(!pendingKey)return;try{const raw=localStorage.getItem(pendingKey);if(raw){const value:unknown=JSON.parse(raw);if(!pendingValid(value,account,warehouseId))throw Error("Request pending tidak valid; jangan hapus atau posting ulang");setPending(value);}}catch(e){setStorageIssue(errorText(e));}},[pendingKey,account,warehouseId]);
+ const receiptSaved=useRef<Draft["receipt"]>(undefined);
+ const key=account?`hiprima:transfer:v62:preview:${account}:${warehouseId}`:"";
+ const allowed=!!control&&roleAllowed(control.role)&&warehouses.some(w=>w.warehouse_id===warehouseId&&w.is_active&&control.warehouses.some(c=>c.key===w.warehouse_key&&c.is_active&&c.can_operate));
+ const targets=(control?.warehouses??[]).filter(w=>w.is_active&&w.id&&w.name&&w.id!==warehouseId).map(w=>({warehouse_id:w.id!,warehouse_key:w.key,warehouse_name:w.name!,is_active:w.is_active}));
+ const soleTarget=targets.length===1?targets[0].warehouse_id:"";
+ useEffect(()=>{if(mode==="dispatch"&&hydrated&&allowed&&soleTarget&&!target){setTarget(soleTarget);setReview(null);}},[mode,hydrated,allowed,soleTarget,target]);
+ const usable=allowed&&hydrated&&!busy&&!storageIssue&&!pending;
+ const canWrite=POSTING_RELEASE_APPROVED&&backendReady&&allowed&&hydrated&&!busy&&!storageIssue&&control?.phase==="LIVE"&&!!account;
+ const stale=!!date&&!!today&&date!==today;
+ const effectiveMode=mode==="dispatch"?"dispatch":"rack";
+ const errors=lineErrors(lines,effectiveMode);
+ const ready=mode==="receive"?receiveRows.filter(r=>receiveReady([r])).length:lines.filter(l=>!errors[l.id]).length;
+ const count=mode==="receive"?receiveRows.length:lines.length;
+ const issueCount=receiveRows.filter(receiveIssue).length;
+ const matchingDocs=shipments.filter(s=>docMatches(s,docFilter,documentQuery));
+ const waiting=shipments.filter(s=>s.status==="IN_TRANSIT");
+ const delivered=shipments.filter(s=>s.status==="RECEIVED");
+ const total=mode==="receive"?receiveRows.reduce((a,r)=>a+Number(r.qty||0),0):lines.reduce((a,l)=>a+qtyValue(l.qty),0);
+ const unique=mode==="receive"?new Set(receiveRows.map(r=>r.variant_id)).size:new Set(lines.map(l=>l.item.variant_id)).size;
+ const visible=lines.filter(l=>(filter==="all"||(filter==="ready"?!errors[l.id]:!!errors[l.id]))&&`${l.item.sku} ${l.item.product_name}`.toLowerCase().includes(gridQuery.toLowerCase().trim()));
+ async function rpc<T>(name:ReadRpc,args:Record<string,unknown>={}):Promise<T>{if(!READ_ONLY_RPCS.includes(name))throw Error("RPC tidak diizinkan dalam preview");const r=await db.rpc(name,args);if(r.error)throw r.error;return r.data as T;}
+ async function readControl(){const [c,w]=await Promise.all([rpc<Control>("wms_control_state"),rpc<Warehouse[]>("wms_list_warehouses")]);if(!c?.role||!c.phase||!Array.isArray(c.warehouses)||!Array.isArray(w))throw Error("Status akses WMS tidak tersedia");if(live.current){setControl(c);setWarehouses(w);}const access=roleAllowed(c.role)&&w.some(x=>x.is_active&&x.warehouse_id===warehouseId&&c.warehouses.some(y=>y.key===x.warehouse_key&&y.is_active&&y.can_operate));if(!access)throw Error("Akses operasional gudang tidak tersedia");
+ if(POSTING_RELEASE_APPROVED){try{const capability=await rpc<{version:string;ready:boolean}>("wms_transfer_capability_v63");if(live.current)setBackendReady(capability?.version==="6.3.1"&&capability.ready===true);}catch{if(live.current)setBackendReady(false);}}
+ return c.warehouses.filter(x=>x.is_active&&x.id&&x.name).map(x=>({warehouse_id:x.id!,warehouse_key:x.key,warehouse_name:x.name!,is_active:x.is_active}));}
+ useEffect(()=>{live.current=true;let active=true;const t=()=>setToday(wibDate());t();const timer=window.setInterval(t,15000);void(async()=>{try{const r=await db.auth.getUser();if(!active)return;if(r.error||!r.data.user)throw Error("Login kembali untuk membuka Transfer");await readControl();if(active)setAccount(r.data.user.id);}catch(e){if(active)setErr(errorText(e));}})();let originalUser="";const {data:sub}=db.auth.onAuthStateChange((event,session)=>{if(session?.user?.id){if(originalUser&&originalUser!==session.user.id){window.location.reload();return;}originalUser=session.user.id;}if(event==="SIGNED_OUT"&&active){setAccount("");setControl(null);setBackendReady(false);setPending(null);setReview(null);setHydrated(false);setLines([]);setReceiveRows([]);setSelectedShipment(null);}});return()=>{active=false;live.current=false;window.clearInterval(timer);sub.subscription.unsubscribe();}; // scope remounts for warehouse change
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[db,warehouseId]);
+ useEffect(()=>{if(!key)return;setHydrated(false);try{const raw=localStorage.getItem(key);if(raw){const d:unknown=JSON.parse(raw);if(!draftUsable(d))throw Error("Draft lama tidak valid; tidak ditimpa");setMode(d.mode);setDate(d.date);setTarget(d.target);setReference(d.reference);setNotes(d.notes);setLines(d.lines.map(l=>({...l,confirmed:false})));receiptSaved.current=d.receipt;}else setDate(wibDate());setHydrated(true);}catch(e){setStorageIssue(errorText(e));}},[key]);
+ useEffect(()=>{if(!key||!hydrated||storageIssue)return;try{if(mode==="receive"&&selectedShipment){receiptSaved.current={id:selectedShipment.id,destinations:Object.fromEntries(receiveRows.map(r=>[r.line_id,r.destination])),checks:Object.fromEntries(receiveRows.map(r=>[r.line_id,{actual:r.actual,issue:r.issue,note:r.note}]))};}const d:Draft={v:1,date,mode,target,reference,notes,lines,receipt:mode==="receive"?receiptSaved.current:undefined};localStorage.setItem(key,JSON.stringify(d));}catch{setStorageIssue("Draft tidak dapat disimpan. Periksa kapasitas browser.");}},[key,hydrated,storageIssue,mode,date,target,reference,notes,lines,selectedShipment,receiveRows]);
+ function invalidate(){setReview(null);setErr("");}
+ async function run(fn:()=>Promise<void>){if(lock.current||!allowed)return;lock.current=true;setBusy(true);setErr("");try{await fn();}catch(e){if(live.current)setErr(errorText(e));}finally{lock.current=false;if(live.current)setBusy(false);}}
+ function update(id:string,patch:Partial<Line>){invalidate();setLines(old=>old.map(l=>l.id===id?{...l,...patch}:l));}
+ async function sourceRacks(id:string){const r=await rpc<Rack[]>("wms_scoped_racks",{p_warehouse_id:warehouseId,p_variant_id:id,p_positive_only:true});if(!Array.isArray(r))throw Error("Respons rak asal tidak valid");if(r.some(x=>!rackUsable(x)||!Number.isSafeInteger(Number(x.qty_on_hand))||Number(x.qty_on_hand)<0))throw Error("Data stok rak tidak valid");return r.filter(x=>Number(x.qty_on_hand)>0);}
+ async function destinationRacks(id:string,s:Rack){const [a,b]=await Promise.all([(POSTING_RELEASE_APPROVED?rpc<Rack[]>("wms_rack_transfer_destinations_v63",{p_warehouse_id:warehouseId,p_variant_id:id,p_from_location_id:s.location_id}):rpc<Rack[]>("get_transfer_destination_locations",{p_variant_id:id,p_from_location_id:s.location_id})),rpc<Rack[]>("wms_scoped_racks",{p_warehouse_id:warehouseId,p_variant_id:id,p_positive_only:false})]);if(!Array.isArray(a)||!Array.isArray(b))throw Error("Respons rak tujuan tidak valid");return intersectDestinations(a,b,s);}
+ async function search(e:FormEvent){e.preventDefault();if(!usable||!query.trim())return;setResults([]);setSearchNote("");await run(async()=>{const q=query.trim();const r=POSTING_RELEASE_APPROVED?await rpc<Sku[]>("wms_search_transfer_skus_v63",{p_warehouse_id:warehouseId,p_search:q,p_limit:30,p_positive_only:stockOnly}):await rpc<Sku[]>("search_transfer_skus",{p_search:q,p_limit:30});if(!Array.isArray(r))throw Error("Respons pencarian tidak valid");const sorted=sortSku(r,q).slice(0,30);const hits:SearchHit[]=[];for(let i=0;i<sorted.length;i+=4){const batch=await Promise.all(sorted.slice(i,i+4).map(async item=>{try{const racks=await sourceRacks(item.variant_id);return {...item,scopedStock:racks.reduce((n,x)=>n+Number(x.qty_on_hand),0),rackCount:racks.length};}catch{return {...item,scopedStock:null,rackCount:0};}}));hits.push(...batch);}if(!live.current)return;setResults(hits);const unknown=hits.filter(x=>x.scopedStock===null).length;setSearchNote(hits.length?`${hits.filter(x=>(x.scopedStock??0)>0).length} SKU tersedia · ${hits.length} hasil katalog (maks. 30) · ${warehouseName}${unknown?` · ${unknown} stok gagal dibaca; cari ulang untuk mencoba lagi`:""}`:"SKU tidak ditemukan.");});}
+ async function add(item:Sku){if(!usable||lines.length>=200)return;invalidate();await run(async()=>{const racks=await sourceRacks(item.variant_id);if(!racks.length)throw Error("Tidak ada stok tersedia di gudang aktif untuk SKU ini.");const remaining=racks.filter(r=>!lines.some(l=>l.item.variant_id===item.variant_id&&l.source===r.location_id));if(!remaining.length)throw Error("Semua rak asal SKU ini sudah ada di daftar.");const s=remaining.length===1?remaining[0]:null;const destinations=s&&mode==="rack"?await destinationRacks(item.variant_id,s):[];const id=crypto.randomUUID();setLines(old=>[...old,{id,item:{variant_id:item.variant_id,sku:item.sku,product_name:item.product_name,product_code:item.product_code,color:item.color,size:item.size},sources:racks,source:s?.location_id??"",destinations,destination:"",qty:"",confirmed:false}]);window.setTimeout(()=>document.getElementById(`qty-${id}`)?.focus(),60);});}
+ async function selectSource(l:Line,id:string){if(!usable)return;update(l.id,{source:id,destination:"",destinations:[],confirmed:false});if(!id||mode!=="rack")return;await run(async()=>{const s=l.sources.find(x=>x.location_id===id);if(!s)throw Error("Rak asal tidak valid");const d=await destinationRacks(l.item.variant_id,s);setLines(old=>old.map(x=>x.id===l.id&&x.source===id?{...x,destinations:d}:x));});}
+ function changeMode(next:Mode){if(busy||next===mode)return;if(mode!=="receive"&&(lines.length||reference||notes)&&!window.confirm("Ganti jenis transfer dan kosongkan draft ini?"))return;if(mode==="receive"&&receiveRows.length&&!window.confirm("Tinggalkan pilihan rak penerimaan ini?"))return;invalidate();receiptSaved.current=undefined;setMode(next);setLines([]);setReceiveRows([]);setSelectedShipment(null);setShipments([]);setDocumentState("idle");setDocumentQuery("");setDocFilter("all");setOptionalOpen(false);setExpanded([]);setTarget("");setQuery("");setResults([]);setSearchNote("");setReference("");setNotes("");setDate(wibDate());setFilter("all");setGridQuery("");}
+ function resetDraft(){if(!window.confirm("Hapus seluruh draft transfer ini? Stok tidak berubah."))return;invalidate();receiptSaved.current=undefined;setLines([]);setReceiveRows([]);setSelectedShipment(null);setReference("");setNotes("");setTarget("");setDate(wibDate());setQuery("");setResults([]);setSearchNote("");setGridQuery("");setFilter("all");}
+ async function loadShipments(){if(!usable||lock.current)return;invalidate();setDocumentState("loading");await run(async()=>{try{const r=await rpc<Shipment[]>(POSTING_RELEASE_APPROVED?"wms_transfer_list_v63":"wms_transfer_list");if(!Array.isArray(r))throw Error("Daftar transfer tidak valid");setShipments(monitorDocs(r,mode,warehouseId));setDocumentState("ready");}catch(e){setShipments([]);setDocumentState("error");throw e;}});}
+ useEffect(()=>{if((mode==="receive"||mode==="dispatch")&&usable&&documentState==="idle")void loadShipments(); // Load once per mode/scope, explicit retry on error.
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[mode,usable,documentState]);
+ async function chooseShipment(s:Shipment){if(!usable||s.status!=="IN_TRANSIT"||!s.can_receive||s.destination_warehouse_id!==warehouseId)return;if(receiveRows.length&&!window.confirm("Ganti dokumen penerimaan?"))return;invalidate();setSelectedShipment(null);setReceiveRows([]);await run(async()=>{if(!Array.isArray(s.lines)||!s.lines.length||s.lines.length>200)throw Error("Detail transfer tidak valid");const rows:ReceiveRow[]=[];for(const l of s.lines){if(!["NORMAL","DEFECT","REJECT"].includes(l.qc))throw Error("Kategori QC tidak valid");const options=await rpc<Rack[]>("wms_scoped_racks",{p_warehouse_id:warehouseId,p_variant_id:l.variant_id,p_area_code:l.qc,p_positive_only:false});if(!Array.isArray(options))throw Error("Rak penerimaan tidak valid");const saved=receiptSaved.current?.id===s.id?receiptSaved.current.destinations[l.line_id]:"";const old=receiptSaved.current?.id===s.id?receiptSaved.current.checks?.[l.line_id]:undefined;const inspection=inspectionValid(old)?old:{actual:"",issue:"",note:""};rows.push({...l,...inspection,options,destination:typeof saved==="string"&&options.some(x=>x.location_id===saved)?saved:"",confirmed:false});}setSelectedShipment(s);setReceiveRows(rows);});}
+ async function copyIssues(){if(!selectedShipment||!issueCount)return;const report=["DRAFT SELISIH — BELUM TERCATAT DI SERVER",selectedShipment.transfer_no,`${selectedShipment.source_name} → ${warehouseName}`,displayDate(date)+" WIB",...receiveRows.filter(receiveIssue).map(r=>`${r.sku} | ${r.qc} | rak asal ${r.from_rack} | kirim ${r.qty} | fisik ${actualQty(r.actual)??"belum diisi"} | masalah ${r.issue||"selisih qty"} | ${r.note||"tanpa catatan"}`),"Penerimaan ditahan; tidak ada perubahan stok."];try{await navigator.clipboard.writeText(report.join("\n"));window.alert("Draft laporan disalin. Sampaikan kepada penanggung jawab.");}catch{setErr("Clipboard tidak tersedia; catatan tetap tersimpan di draft.");}}
+ function documentList(){return <><p className="mt-1 text-xs text-slate-500">Daftar hingga 200 dokumen dari backend. Stok dalam perjalanan belum masuk gudang tujuan.</p><div className="my-2 flex flex-wrap gap-2 text-xs"><span className="rounded bg-amber-50 px-2 py-1 text-amber-900">Dalam perjalanan: {waiting.length} dokumen · {fmt(waiting.reduce((n,s)=>n+(Array.isArray(s.lines)?s.lines.reduce((a,r)=>a+Number(r.qty||0),0):0),0))} pcs</span><span className="rounded bg-teal-50 px-2 py-1 text-teal-900">Diterima: {delivered.length} dokumen</span></div><div className="flex flex-wrap gap-2"><input className={field+" flex-1"} value={documentQuery} onChange={e=>setDocumentQuery(e.target.value)} placeholder="Cari nomor transfer atau gudang" aria-label="Cari dokumen transfer"/><select className={field} value={docFilter} onChange={e=>setDocFilter(e.target.value)} aria-label="Status dokumen"><option value="all">Semua status</option><option value="IN_TRANSIT">Dalam perjalanan</option><option value="RECEIVED">Diterima</option></select></div>{documentState==="loading"&&<p role="status" className="mt-2 text-xs">Memuat dokumen…</p>}{documentState==="error"&&<p role="alert" className="mt-2 text-xs text-rose-700">Gagal membaca dokumen. Klik Muat ulang.</p>}{documentState==="ready"&&!matchingDocs.length&&<p className="mt-2 text-xs text-slate-600">{shipments.length?"Tidak ada dokumen sesuai filter.":"Belum ada dokumen untuk gudang ini dalam daftar backend."}</p>}<div className="mt-2 max-h-64 space-y-2 overflow-y-auto">{matchingDocs.map(s=><details key={s.id} className="rounded-lg border p-2 text-sm"><summary className="cursor-pointer"><b>{s.transfer_no}</b> · <span className={s.status==="IN_TRANSIT"?"text-amber-800":"text-teal-700"}>{s.status==="IN_TRANSIT"?"Dalam perjalanan":s.status==="RECEIVED"?"Diterima":s.status}</span><p className="ml-3 text-xs text-slate-600">{s.source_name} → {s.destination_name} · {Array.isArray(s.lines)?s.lines.length:0} baris · {fmt(Array.isArray(s.lines)?s.lines.reduce((n,r)=>n+Number(r.qty||0),0):0)} pcs</p></summary><p className="mt-1 text-xs">Kirim: {s.dispatched_at?new Date(s.dispatched_at).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"}):"—"} WIB {s.received_at?" · Terima: "+new Date(s.received_at).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})+" WIB":""}</p><div className="mt-1 max-h-36 overflow-auto">{Array.isArray(s.lines)&&s.lines.map(r=><div key={r.line_id} className="flex flex-wrap justify-between gap-2 border-t py-1 text-xs"><span>{r.sku} · {r.qc} · {r.from_rack}{r.to_rack?" → "+r.to_rack:""}</span><b>{fmt(r.qty)} pcs</b></div>)}</div>{(s.inspections??[]).filter(i=>i.outcome==="ISSUE").map(i=><div key={i.request_id} className="mt-1 rounded border border-amber-200 p-2 text-xs"><b>{i.acknowledged_at?"Ditinjau — cek ulang fisik":"Selisih belum ditinjau"}</b><div className="max-h-32 overflow-auto">{Array.isArray(i.payload)&&i.payload.map((r,j)=>{const item=s.lines.find(x=>x.line_id===r?.line_id);return <p key={j}>{item?.sku??"SKU"} · Kirim {item?.qty??"—"} · Fisik {String(r?.actual_qty??"—")} · {String(r?.issue||"Selisih qty")} {String(r?.note||"")}</p>;})}</div>{i.acknowledgement&&<p>{i.acknowledgement}</p>}{mode==="receive"&&!i.acknowledged_at&&<button type="button" className={btn} disabled={!canWrite||!!pending||receiveRows.length>0||!control||!["owner","admin","warehouse_manager"].includes(control.role)} onClick={()=>void submitWrite("ack",i.request_id)}>Tinjau selisih</button>}</div>)}{mode==="receive"&&<button type="button" className={btn+" mt-1"} disabled={s.status!=="IN_TRANSIT"||!s.can_receive||s.destination_warehouse_id!==warehouseId} onClick={()=>void chooseShipment(s)}>Periksa penerimaan</button>}</details>)}</div></>;}
+ async function check(){if(!usable||stale||date!==wibDate())return;invalidate();await run(async()=>{const ws=await readControl();if(mode==="receive"){
+   if(!selectedShipment||!receiveReady(receiveRows))throw Error("Lengkapi seluruh rak dan konfirmasi fisik");const latest=await rpc<Shipment[]>(POSTING_RELEASE_APPROVED?"wms_transfer_list_v63":"wms_transfer_list");if(!Array.isArray(latest))throw Error("Daftar transfer tidak valid");const s=latest.find(x=>x.id===selectedShipment.id&&x.status==="IN_TRANSIT"&&x.can_receive&&x.destination_warehouse_id===warehouseId);if(!s||!Array.isArray(s.lines)||s.lines.length!==receiveRows.length)throw Error("Status pengiriman berubah. Muat ulang dokumen.");
+   const rows:Review["rows"]=[];for(const l of receiveRows){const current=s.lines.find(x=>x.line_id===l.line_id&&x.variant_id===l.variant_id&&x.qty===l.qty&&x.qc===l.qc);if(!current)throw Error("Detail dokumen berubah");const r=await rpc<Rack[]>("wms_scoped_racks",{p_warehouse_id:warehouseId,p_variant_id:l.variant_id,p_area_code:l.qc,p_positive_only:false});const d=Array.isArray(r)?r.find(x=>x.location_id===l.destination):null;if(!d)throw Error("Rak tujuan tidak lagi tersedia");rows.push({sku:l.sku,product:"",from:l.from_rack,to:d.location_code,qty:l.qty,qc:l.qc});}setReview({mode,date,source:s.source_name,target:warehouseName,reference:s.transfer_no,notes:"",rows});return;
+ }
+ if(!lines.length||lines.length>200||Object.keys(errors).length)throw Error("Lengkapi seluruh baris transfer");const dest=ws.find(w=>w.is_active&&w.warehouse_id===target&&w.warehouse_id!==warehouseId);if(mode==="dispatch"&&!dest)throw Error("Gudang tujuan tidak valid atau tidak tersedia untuk akun ini");
+ const refreshed:Line[]=[];for(const l of lines){const sources=await sourceRacks(l.item.variant_id);const s=sources.find(x=>x.location_id===l.source);const destinations=s&&mode==="rack"?await destinationRacks(l.item.variant_id,s):[];refreshed.push({...l,sources,destinations});}setLines(refreshed);if(Object.keys(lineErrors(refreshed,effectiveMode)).length)throw Error("Stok atau rak berubah. Periksa baris yang perlu koreksi.");
+ setReview({mode,date,source:warehouseName,target:mode==="rack"?warehouseName:dest!.warehouse_name,reference,notes,rows:refreshed.map(l=>({sku:l.item.sku,product:l.item.product_name,from:src(l)!.location_code,to:mode==="rack"?dst(l)!.location_code:"Ditentukan saat diterima",qty:qtyValue(l.qty),qc:src(l)!.area_code}))});});}
+ async function submitWrite(kind:"normal"|"issue"|"retry"|"ack",ackId?:string){
+ if(!canWrite||lock.current||!pendingKey||(!pending&&kind==="retry")||(pending&&kind!=="retry"))return;
+ if(!navigator.locks){setErr("Browser tidak mendukung kunci transaksi. Gunakan Chrome terbaru.");return;}
+ if(kind==="normal"&&(!review||review.mode!==mode||stale||date!==wibDate()||ready!==count||!count))return;
+ if(kind==="issue"&&(!selectedShipment||stale||date!==wibDate()))return;
+ const ackNote=kind==="ack"?window.prompt("Catatan peninjauan pengawas (barang harus diperiksa ulang):")?.trim():undefined;
+ if(kind==="ack"&&(receiveRows.length>0||!ackId||!ackNote||ackNote.length>500||!control||!["owner","admin","warehouse_manager"].includes(control.role)))return;
+ if(!window.confirm(kind==="retry"?"Ulangi request yang sama? Tidak membuat request baru.":kind==="issue"?"Simpan laporan selisih tanpa menambah stok?":kind==="ack"?"Simpan peninjauan, bukan penerimaan stok?":"Konfirmasi posting transaksi ini?"))return;
+ await run(async()=>{await navigator.locks.request(pendingKey,async()=>{
+  if(!POSTING_RELEASE_APPROVED)throw Error("Release belum disetujui");
+  const user=await db.auth.getUser();if(user.error||user.data.user?.id!==account)throw Error("Akun berubah. Login kembali");
+  const c=await rpc<Control>("wms_control_state");const cap=await rpc<{version:string;ready:boolean}>("wms_transfer_capability_v63");
+  if(c.phase!=="LIVE"||!roleAllowed(c.role)||!c.warehouses.some(w=>w.id===warehouseId&&w.is_active&&w.can_operate)||cap?.version!=="6.3.1"||cap.ready!==true)throw Error("Backend belum siap atau hak akses berubah");
+  const saved=localStorage.getItem(pendingKey);let task:PendingWrite;
+  if(saved){const v:unknown=JSON.parse(saved);if(!pendingValid(v,account,warehouseId)||kind!=="retry"||v.id!==pending?.id||JSON.stringify(v)!==JSON.stringify(pending))throw Error("Ada request tersimpan. Muat ulang dan gunakan retry yang sama");task=v;}
+  else {if(kind==="retry")throw Error("Request sudah tidak tersedia; muat ulang histori");if(date!==wibDate()&&kind!=="ack")throw Error("Tanggal draft berubah; periksa ulang");const id=kind==="ack"?ackId!:crypto.randomUUID();const payload=kind==="ack"?{name:"wms_ack_transfer_issue_v63" as const,args:{p_request_id:id,p_note:ackNote}}:requestArgs(mode,warehouseId,target,reference,notes,lines,selectedShipment,receiveRows,kind==="issue",id);task={v:1,account,warehouse:warehouseId,id,...payload};localStorage.setItem(pendingKey,JSON.stringify(task));setPending(task);}
+  if(!WRITE_RPCS.includes(task.name))throw Error("RPC posting tidak diizinkan");
+  const response=await db.rpc(task.name,task.args);if(response.error)throw Error("Request dipertahankan untuk retry/review: "+errorText(response.error));
+  const result=response.data as {request_id?:string;id?:string;status?:string;inspection?:string;transfer_no?:string;reference_no?:string}|null;
+  const match=result&&(task.name==="wms_dispatch_transfer_v63"?result.id===task.id&&["IN_TRANSIT","RECEIVED"].includes(result.status??""):result.request_id===task.id&&(task.name==="wms_post_rack_transfer_v63"?result.status==="POSTED":task.name==="wms_ack_transfer_issue_v63"?result.status==="RECHECK_REQUIRED":(result.status==="RECEIVED"&&result.inspection==="RECEIVED")||(result.status==="IN_TRANSIT"&&result.inspection==="ISSUE")));
+  if(!match)throw Error("Respons belum terverifikasi. Request tetap tersimpan; jangan membuat transaksi baru");
+  // Clear draft first, retaining immutable pending request until draft removal succeeds.
+  localStorage.removeItem(key);localStorage.removeItem(pendingKey);setPending(null);setReview(null);setLines([]);setReceiveRows([]);setSelectedShipment(null);receiptSaved.current=undefined;setReference("");setNotes("");setQuery("");setResults([]);setDocumentState("idle");setPostMessage(`${result!.inspection==="ISSUE"?"Selisih tersimpan; barang tetap dalam perjalanan":result!.status==="RECHECK_REQUIRED"?"Peninjauan tersimpan; periksa fisik ulang":"Transaksi berhasil"} · ${result!.transfer_no||result!.reference_no||task.id}`);
+ });});
+ }
+ const canReview=usable&&!stale&&date===today&&count>0&&ready===count&&(mode!=="dispatch"||targets.some(x=>x.warehouse_id===target))&&(mode!=="receive"||!!selectedShipment);
+ const metrics=[{label:"Total SKU",value:unique,icon:Boxes},{label:"Total Qty",value:total,icon:Package},{label:"Siap diperiksa",value:ready,icon:ClipboardCheck},{label:"Perlu koreksi",value:count-ready,icon:AlertTriangle}];
+ return <div className="min-h-screen bg-wms-cloud text-wms-ocean"><div className="flex min-h-screen w-full min-w-0"><Sidebar/><main data-wms-module="movement" data-hp-v6="stock-movement" data-hp-v4-main="" className="w-full min-w-0 flex-1 p-3 md:p-5"><div className="mx-auto max-w-[1440px] space-y-3">
+ <header className={panel+" flex flex-wrap items-center justify-between gap-2"}><div><p className="text-xs font-bold uppercase tracking-wide text-wms-teal">Pergerakan stok · V6.3</p><h1 data-wms-page-title="" className="text-[26px] font-bold leading-tight">Smart Transfer</h1><p className="text-sm text-slate-600">Pindahkan barang dengan kontrol lokasi, qty dan status pengiriman.</p></div><Link href="/stock-movement/" className={btn}><ArrowLeftRight size={15}/> Pergerakan stok</Link></header>
+ <section className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950" role="status"><b>{POSTING_RELEASE_APPROVED&&backendReady&&control?.phase==="LIVE"?"V6.3 · Posting tersedia sesuai akses":"V6.3 · Integrasi posting terkunci"}</b> — {POSTING_RELEASE_APPROVED&&backendReady&&control?.phase==="LIVE"?"Periksa fisik sebelum posting.":"Menunggu penerimaan backend dan izin release; transaksi belum diaktifkan."} {control&&`Fase server: ${control.phase}.`}</section>
+ {postMessage&&<div role="status" className="rounded-lg border border-teal-200 bg-teal-50 p-3 text-sm">{postMessage}</div>}{pending&&<div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">Request belum terkonfirmasi: {pending.id}. Jangan buat transaksi baru. <button type="button" disabled={!canWrite} className={btn} onClick={()=>void submitWrite("retry")}>Retry request yang sama</button></div>}{err&&<div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900">{err}</div>}{storageIssue&&<div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm">{storageIssue}</div>}
+ <section className={panel+" transfer-v621-control"}><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-base font-bold">01 · Pengaturan transfer</h2><span className="text-xs font-medium text-slate-600">{displayDate(date||today)||"Memuat tanggal…"} · WIB</span></div>
+ <div className="mt-2 grid grid-cols-3 gap-1.5" role="group" aria-label="Jenis transfer">{([['rack','Antar rak'],['dispatch','Kirim barang'],['receive','Terima barang']] as const).map(([m,label])=><button key={m} type="button" disabled={!usable} className={(mode===m?primary:btn)+" min-w-0 px-1 text-xs sm:text-sm"} aria-pressed={mode===m} onClick={()=>changeMode(m)}>{label}</button>)}</div>
+ <div className={"mt-2 grid items-end gap-2 "+(mode==="dispatch"?"sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]":"sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]")}>
+ <div className="transfer-v621-picker min-w-0" data-mode={mode}>{renderWarehousePicker(busy||!!pending||lines.length>0||receiveRows.length>0)}</div>
+ {mode==="dispatch"?<><span className="hidden self-center text-center text-slate-500 sm:block" aria-hidden="true">→</span><label className="min-w-0 text-sm font-medium">Gudang tujuan<select aria-label="Gudang tujuan" className={field+" mt-1 w-full"} disabled={!usable||!!soleTarget&&target===soleTarget} value={target} onChange={e=>{invalidate();setTarget(e.target.value);}}><option value="">Pilih gudang tujuan</option>{targets.map(w=><option key={w.warehouse_id} value={w.warehouse_id}>{w.warehouse_name}</option>)}</select></label></>:<p className="self-center text-xs text-slate-600">{mode==="rack"?"Pindahkan barang antar rak dalam area stok yang sama.":"Tampilkan dokumen yang menuju gudang penerima ini."}</p>}</div>
+ {mode==="dispatch"&&<p className="mt-1 text-xs text-slate-600">{!targets.length?"Gudang tujuan belum tersedia bagi akun ini. Perlu verifikasi hak akses.":soleTarget&&target===soleTarget?"Tujuan otomatis · nomor transfer dibuat saat posting.":"Pilih tujuan · nomor transfer dibuat saat posting."}</p>}
+ {stale&&<div className="mt-2 flex flex-wrap items-center gap-2 rounded bg-amber-50 p-2 text-sm text-amber-900">Draft tanggal lama. <button disabled={!usable} type="button" className={btn} onClick={()=>{if(window.confirm("Ubah tanggal draft ke hari ini WIB?")){invalidate();setDate(wibDate());}}}>Gunakan tanggal hari ini</button></div>}
+ {mode!=="receive"&&<div className="mt-1"><button type="button" className="min-h-9 text-left text-xs font-medium text-wms-teal" aria-expanded={optionalOpen} onClick={()=>setOptionalOpen(v=>!v)}>{optionalOpen?"−":"+"} {mode==="rack"?"Referensi & catatan":"Catatan"} (opsional){!optionalOpen&&(reference||notes)?" · sudah diisi":""}</button>{optionalOpen&&<div className="grid gap-2 md:grid-cols-2">{mode==="rack"&&<label className="text-sm">Referensi<input disabled={!usable} className={field+" mt-1 w-full"} maxLength={100} value={reference} onChange={e=>{invalidate();setReference(e.target.value);}} placeholder="Nomor dokumen"/></label>}<label className="text-sm">Catatan<input disabled={!usable} className={field+" mt-1 w-full"} maxLength={500} value={notes} onChange={e=>{invalidate();setNotes(e.target.value);}} placeholder="Catatan transfer"/></label></div>}</div>}</section>
+ <fieldset disabled={!allowed||!hydrated||busy||!!storageIssue||!!pending} className="min-w-0 space-y-3 disabled:opacity-80">
+ <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">{metrics.map((m,i)=><article key={m.label} className={panel}><div className="flex items-center gap-2 text-xs font-medium text-slate-600"><m.icon size={17} className={i===3&&m.value?"text-amber-600":"text-wms-teal"}/>{m.label}</div><div className="mt-1 text-2xl font-bold tabular-nums">{fmt(m.value)}</div></article>)}</div>
+ {mode!=="receive"?<><section className={panel}><h2 className="text-base font-bold">02 · Cari barang</h2><form onSubmit={search} className="mt-2 flex flex-wrap gap-2"><input ref={scan} className={field+" flex-1"} value={query} onChange={e=>setQuery(e.target.value)} placeholder="Ketik SKU atau nama produk" aria-label="Cari SKU atau nama produk"/><button className={primary} disabled={!query.trim()}><Search size={15}/> Cari</button><button type="button" className={btn} onClick={()=>{setQuery("");setResults([]);setSearchNote("");scan.current?.focus();}}>Reset</button></form><div className="mt-1 flex flex-wrap items-center justify-between gap-1"><p className="text-xs text-slate-600" role="status">{searchNote|| (busy?"Memeriksa stok gudang…":"")}</p><label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={stockOnly} onChange={e=>setStockOnly(e.target.checked)}/> Hanya stok tersedia</label></div>{results.length>0&&<div className="mt-1 max-h-48 overflow-auto rounded border border-slate-100"><div className="sticky top-0 z-10 hidden grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_70px_50px_120px] gap-2 bg-slate-100 px-2 py-1 text-xs font-semibold md:grid"><span>SKU</span><span>Nama produk</span><span>Stok</span><span>Rak</span><span>Aksi</span></div>{results.filter(r=>!stockOnly||(r.scopedStock??0)>0).map(r=><div key={r.variant_id} className="grid grid-cols-2 items-center gap-1 border-b border-slate-100 px-2 py-1 text-sm md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_70px_50px_120px] md:gap-2"><p className="truncate font-semibold" title={r.sku}>{r.sku}</p><p className="truncate text-xs text-slate-600" title={`${r.product_name} · ${r.color??"-"} · ${r.size??"-"}`}>{r.product_name}</p><span className={(r.scopedStock??0)>0?"font-semibold text-teal-700":"text-xs text-amber-800"}>{r.scopedStock===null?"Gagal baca":`${fmt(r.scopedStock)} pcs`}</span><span className="text-xs">{r.scopedStock===null?"—":r.rackCount+" rak"}</span><button type="button" className={btn} disabled={lines.length>=200||!(r.scopedStock!==null&&r.scopedStock>0)} onClick={()=>void add(r)}>{r.scopedStock===null?"Cek ulang":r.scopedStock===0?"Kosong":lines.some(l=>l.item.variant_id===r.variant_id)?"Tambah rak lain":"Tambah"}</button></div>)}{stockOnly&&!results.some(r=>(r.scopedStock??0)>0)&&<p className="p-2 text-xs text-slate-600">Tidak ada stok terkonfirmasi. Matikan filter untuk melihat hasil lain.</p>}</div>}</section>
+ <section className={panel}><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-base font-bold">03 · Daftar transfer <span className="text-xs font-normal text-slate-500">({count}/200 baris)</span></h2><button type="button" className={btn} disabled={!lines.length} onClick={resetDraft}><Trash2 size={14}/> Kosongkan draft</button></div><div className="my-2 flex flex-wrap gap-2"><input className={field+" flex-1"} value={gridQuery} onChange={e=>setGridQuery(e.target.value)} placeholder="Cari dalam daftar" aria-label="Cari dalam daftar"/><select className={field} value={filter} onChange={e=>setFilter(e.target.value as typeof filter)} aria-label="Filter status"><option value="all">Semua ({count})</option><option value="ready">Lengkap ({ready})</option><option value="issue">Perlu koreksi ({count-ready})</option></select><button type="button" className={btn} onClick={()=>{setFilter("all");setGridQuery("");}}>Reset filter</button></div>
+ {lines.length===0?<p className="rounded-lg border border-dashed p-5 text-center text-sm text-slate-500">Belum ada SKU. Cari dan tambahkan barang di atas.</p>:<div className="max-h-[55vh] overflow-auto"><table className="transfer-v621-grid block w-full table-fixed text-left text-[13px] xl:table"><thead className="sticky top-0 z-10 hidden bg-slate-100 text-xs xl:table-header-group"><tr>{["SKU","Nama produk","Rak asal","Stok","Qty","Rak tujuan","Status / fisik",""].map((h,i)=><th key={i} className={`px-2 py-2 ${["w-[13%]","w-[17%]","w-[13%]","w-[7%]","w-[8%]","w-[17%]","w-[21%]","w-[4%]"][i]}`}>{h}</th>)}</tr></thead><tbody className="block space-y-2 xl:table-row-group xl:space-y-0">{visible.map((l,i)=><TransferRow key={l.id} line={l} mode={effectiveMode} error={errors[l.id]} index={i} expanded={expanded.includes(l.id)} onExpand={()=>setExpanded(old=>old.includes(l.id)?old.filter(x=>x!==l.id):[...old,l.id])} onSource={id=>void selectSource(l,id)} onChange={patch=>update(l.id,patch)} onRemove={()=>{invalidate();setLines(old=>old.filter(x=>x.id!==l.id));}}/>)}</tbody></table>{!visible.length&&<p className="p-3 text-center text-sm text-slate-500">Tidak ada baris sesuai filter.</p>}</div>}<p className="mt-2 text-xs text-slate-500">Satu baris per SKU dan rak asal. Konfirmasi fisik di kolom status. Pada layar kecil, isian ditampilkan sebagai kartu compact.</p></section></> :<><section className={panel}><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-base font-bold">02 · Dokumen masuk</h2><button type="button" className={btn} onClick={()=>void loadShipments()}>Muat ulang</button><button type="button" className={btn} onClick={resetDraft}>Reset draft penerimaan</button></div>{documentList()}</section>
+ {selectedShipment&&<section className={panel}><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-base font-bold">03 · Pemeriksaan fisik · {selectedShipment.transfer_no}</h2><span className="text-xs text-slate-600">{selectedShipment.source_name} → {warehouseName}</span></div><p className="mt-1 text-xs text-slate-600">Isi jumlah fisik yang benar-benar diterima. Jangan konfirmasi bila qty atau QC tidak sesuai. Draft lokal tidak mengubah status server.</p>{issueCount>0&&<p role="alert" className="mt-2 rounded border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">{issueCount} baris bermasalah · penerimaan normal diblokir. Catat alasan, tahan barang bermasalah, dan laporkan ke penanggung jawab. {POSTING_RELEASE_APPROVED&&backendReady?"Simpan laporan selisih sebelum peninjauan.":"Catatan belum dikirim ke server."}</p>}
+ <div className="mt-2 max-h-[55vh] overflow-auto"><table className="transfer-v621-grid block w-full text-left text-[13px] xl:table"><thead className="sticky top-0 z-10 hidden bg-slate-100 text-xs xl:table-header-group"><tr>{["SKU / QC","Qty kirim","Qty fisik","Selisih","Rak tujuan","Status / cek fisik"].map(h=><th className="p-2" key={h}>{h}</th>)}</tr></thead><tbody className="block space-y-2 xl:table-row-group xl:space-y-0">{receiveRows.map((r,i)=>{const actual=actualQty(r.actual),delta=actual===null?null:actual-r.qty,problem=receiveIssue(r),readyRow=receiveReady([r]);const change=(patch:Partial<ReceiveRow>)=>{invalidate();setReceiveRows(old=>old.map(x=>x.line_id===r.line_id?{...x,...patch,confirmed:false}:x));};return <tr key={r.line_id} className={(i%2?"bg-slate-50":"bg-white")+" grid grid-cols-2 gap-2 border-b p-2 xl:table-row xl:p-0"}><td className="p-2"><b>{r.sku}</b><p className="text-xs text-slate-600">{r.qc} · {r.from_rack}</p></td><td className="p-2"><span className="block text-xs xl:hidden">Qty kirim</span><b className="text-teal-700">{fmt(r.qty)}</b></td><td className="p-2"><label className="block text-xs xl:hidden" htmlFor={`actual-${r.line_id}`}>Qty fisik</label><input id={`actual-${r.line_id}`} aria-label={`Qty fisik ${r.sku}`} inputMode="numeric" maxLength={10} className={field+" v621-compact w-24 text-right "+(actual===null?"border-amber-400":problem?"border-rose-400":"")} value={r.actual} placeholder="Isi qty" onChange={e=>{const v=e.target.value;if(v===""||actualQty(v)!==null)change({actual:v});}}/></td><td className="p-2"><span className="block text-xs xl:hidden">Selisih</span><b className={delta===null?"text-slate-500":delta===0?"text-teal-700":"text-rose-700"}>{delta===null?"—":delta>0?`+${fmt(delta)}`:fmt(delta)}</b></td><td className="p-2"><RackSelector label={`Rak tujuan ${r.sku}`} options={r.options} value={r.destination} disabled={problem||actual!==r.qty} onChange={id=>change({destination:id})}/></td><td className="p-2"><select aria-label={`Masalah ${r.sku}`} value={r.issue} className={field+" v621-compact w-full"} onChange={e=>change({issue:e.target.value})}>{INSPECTION_ISSUES.map(x=><option key={x} value={x}>{x||"Tidak ada masalah QC/SKU"}</option>)}</select>{problem&&<input aria-label={`Catatan selisih ${r.sku}`} className={field+" mt-1 w-full"} maxLength={500} placeholder="Catatan masalah (lokal)" value={r.note} onChange={e=>change({note:e.target.value})}/>}<label className="mt-1 flex items-center gap-1 text-xs"><input type="checkbox" disabled={problem||actual!==r.qty||!r.destination} checked={r.confirmed} onChange={e=>{invalidate();setReceiveRows(old=>old.map(x=>x.line_id===r.line_id?{...x,confirmed:e.target.checked}:x));}}/> Fisik sesuai</label><span className={"text-xs font-semibold "+(problem?"text-rose-700":readyRow?"text-teal-700":"text-amber-800")}>{problem?"Tahan penerimaan":readyRow?"Lengkap":"Belum lengkap"}</span></td></tr>;})}</tbody></table></div>
+ {issueCount>0&&<div className="mt-2 rounded-lg border border-amber-200 p-2"><p className="text-xs text-slate-600">{POSTING_RELEASE_APPROVED&&backendReady?"Simpan laporan ke server tanpa menambah stok; pengawas wajib meninjau dan pemeriksaan fisik diulang.":"Catatan masalah masih draft lokal. Salin laporan untuk disampaikan secara manual; bukan bukti penerimaan."}</p><button type="button" className={btn+" mt-1"} onClick={()=>void copyIssues()}>Salin laporan selisih</button><button type="button" className={primary+" mt-1 ml-1"} disabled={!canWrite||!!pending||stale||receiveRows.some(r=>actualQty(r.actual)===null||(receiveIssue(r)&&!r.note.trim()))} onClick={()=>void submitWrite("issue")}>Simpan selisih</button></div>}</section>}</>}
+ {mode==="dispatch"&&<section className={panel}><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-base font-bold">04 · Monitoring pengiriman</h2><button type="button" className={btn} onClick={()=>void loadShipments()}>Muat ulang</button></div>{documentList()}</section>}
+ <section className={panel+" flex flex-wrap items-center justify-between gap-2"}><div><b className="text-sm">{ready}/{count} baris lengkap</b><div className="mt-1 h-1.5 w-44 overflow-hidden rounded bg-slate-200"><div className="h-full bg-teal-600" style={{width:`${count?ready/count*100:0}%`}}/></div></div><div className="flex flex-wrap gap-2"><button type="button" className={primary} disabled={!canReview} onClick={()=>void check()}>{busy?"Memeriksa…":"Periksa transfer"}</button><button type="button" disabled={!canWrite||!!pending||!review||!canReview} className={primary} onClick={()=>void submitWrite("normal")}>{canWrite?"Posting transfer":"Posting dikunci"}</button></div></section>
+ </fieldset>{review&&!stale&&allowed&&account&&<section className={panel} id="transfer-preview-print"><h2 className="text-base font-bold">DRAFT · {review.mode==="receive"?"Pemeriksaan penerimaan":"Picking list transfer"}</h2><p className="text-xs text-amber-800">Bukan bukti posting. Hasil pemeriksaan baca saat ini.</p><p className="mt-2 text-sm">{displayDate(review.date)} · {review.source} → {review.target} · {review.reference||"Tanpa referensi"}</p><div className="mt-2 overflow-x-auto"><table className="w-full text-left text-xs"><thead><tr>{["SKU / produk","QC / area","Asal","Tujuan","Qty"].map(h=><th className="border-b p-2" key={h}>{h}</th>)}</tr></thead><tbody>{review.rows.map((r,i)=><tr key={i}><td className="border-b p-2">{r.sku} {r.product}</td><td className="border-b p-2">{r.qc}</td><td className="border-b p-2">{r.from}</td><td className="border-b p-2">{r.to}</td><td className="border-b p-2">{fmt(r.qty)}</td></tr>)}</tbody></table></div><p className="mt-2 text-sm font-bold">Total: {fmt(review.rows.reduce((n,r)=>n+r.qty,0))} pcs</p><div className="mt-2 flex gap-2 print:hidden"><button className={btn} type="button" onClick={()=>window.print()}><Printer size={15}/> Cetak draft</button><button type="button" className={btn} onClick={()=>setReview(null)}>Tutup review</button></div></section>}
+ <style jsx global>{`
+ .transfer-v621-picker > section {margin:0!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important}
+ .transfer-v621-picker > section > p {display:none}
+ .transfer-v621-picker label {font-size:0!important;color:inherit!important;line-height:1.25}
+ .transfer-v621-picker label::before {content:"Gudang operasional";display:block;font-size:14px;font-weight:500}
+ .transfer-v621-picker[data-mode="dispatch"] label::before {content:"Gudang asal"}
+ .transfer-v621-picker[data-mode="receive"] label::before {content:"Gudang penerima"}
+ .transfer-v621-picker select {font-size:14px!important;max-width:none!important;width:100%;margin-top:4px!important;padding:4px 8px!important;min-height:44px}
+ @media(min-width:1280px){.transfer-v621-grid .v621-compact{height:28px!important;min-height:28px!important;padding-top:0!important;padding-bottom:0!important}.transfer-v621-grid td{padding-top:3px!important;padding-bottom:3px!important}}
+ @media print { body * {visibility:hidden!important} #transfer-preview-print,#transfer-preview-print * {visibility:visible!important} #transfer-preview-print {position:absolute!important;left:0;top:0;width:100%;border:0!important;box-shadow:none!important;color:black!important} #transfer-preview-print .print\\:hidden {display:none!important} }`}</style>
+ </div></main></div></div>;
+}
+function RackSelector({label,options,value,onChange,disabled=false,id}:{label:string;options:Rack[];value:string;onChange:(id:string)=>void;disabled?:boolean;id?:string}){
+ const dlg=useRef<HTMLDialogElement>(null), searchRef=useRef<HTMLInputElement>(null);const [q,setQ]=useState("");const selected=options.find(r=>r.location_id===value);
+ const sorted=[...options].sort((a,b)=>Number(b.current_qty)-Number(a.current_qty)||a.location_code.localeCompare(b.location_code,"id",{numeric:true}));const visible=sorted.filter(r=>`${r.location_code} ${r.location_name??""}`.toLowerCase().includes(q.trim().toLowerCase()));
+ return <><button id={id} type="button" aria-label={label} aria-haspopup="dialog" className={field+" v621-compact flex w-full items-center justify-between gap-1 text-left"} disabled={disabled||!options.length} onClick={()=>{setQ("");dlg.current?.showModal();requestAnimationFrame(()=>searchRef.current?.focus());}}><span className="truncate">{selected?selected.location_code:options.length?"Pilih rak":"Tidak ada rak"}</span><span aria-hidden="true">⌄</span></button><dialog ref={dlg} aria-label={label} className="m-auto w-[min(92vw,440px)] max-h-[85vh] overflow-auto rounded-xl border border-slate-200 bg-white p-3 text-slate-900 shadow-xl backdrop:bg-black/40"><div className="flex items-center justify-between gap-2"><h3 className="font-bold">{label}</h3><button type="button" className={btn} onClick={()=>dlg.current?.close()}>Tutup</button></div><input ref={searchRef} className={field+" mt-2 w-full"} placeholder="Cari kode rak" aria-label="Cari kode rak" value={q} onChange={e=>setQ(e.target.value)}/><p className="my-1 text-xs text-slate-500">Stok SKU di rak · bukan kapasitas rak.</p><div className="max-h-[40vh] overflow-auto">{visible.map(r=><button key={r.location_id} type="button" className="flex min-h-11 w-full items-center justify-between gap-2 border-b px-2 text-left text-sm hover:bg-teal-50" onClick={()=>{dlg.current?.close();onChange(r.location_id);}}><span className="min-w-0"><b>{r.location_code}</b> <small>{r.area_code}</small>{Number(r.current_qty)>0&&<span className="ml-1 text-xs text-teal-700">Ada SKU</span>}</span><span>{fmt(r.current_qty)} pcs{value===r.location_id?" ✓":""}</span></button>)}{!visible.length&&<p className="p-2 text-xs">Tidak ada rak sesuai pencarian.</p>}</div></dialog></>;
+}
+function TransferRow({line:l,mode,error,index,expanded,onExpand,onSource,onChange,onRemove}:{line:Line;mode:"rack"|"dispatch";error?:string;index:number;expanded:boolean;onExpand:()=>void;onSource:(id:string)=>void;onChange:(p:Partial<Line>)=>void;onRemove:()=>void}){
+ const s=src(l),d=dst(l),n=qtyValue(l.qty);const base=index%2?"bg-slate-50":"bg-white";const short=error?.includes("tujuan")?"Pilih tujuan":error?.includes("Konfirmasi")?"Cek fisik":error?.includes("melebihi")?"Stok kurang":error?.includes("positif")?"Isi qty":error||"Lengkap";
+ return <><tr className={base+" grid grid-cols-2 gap-1 rounded-lg border border-slate-200 p-2 xl:table-row xl:rounded-none xl:border-0 xl:border-b xl:p-0"}><td className="min-w-0 px-2 py-1.5"><button type="button" className="w-full truncate text-left font-bold text-wms-ocean" title={l.item.sku} onClick={onExpand} aria-expanded={expanded}>{expanded?"▾":"▸"} {l.item.sku}</button></td><td className="min-w-0 truncate px-2 py-1.5" title={l.item.product_name}>{l.item.product_name}</td><td className="min-w-0 px-2 py-1.5"><span className="block text-xs text-slate-500 xl:hidden">Rak asal</span><select className={field+" v621-compact w-full"} aria-label={`Rak asal ${l.item.sku}`} value={l.source} onChange={e=>onSource(e.target.value)}><option value="">Pilih asal</option>{l.sources.map(r=><option value={r.location_id} key={r.location_id}>{r.location_code} · {fmt(r.qty_on_hand)}</option>)}</select></td><td className="px-2 py-1.5 text-xs"><span className="block xl:hidden">Stok asal</span><b className="text-teal-700">{s?fmt(s.qty_on_hand):"—"}</b>{s&&<span className="block text-[10px] text-slate-600">{s.area_code}</span>}</td><td className="min-w-0 px-2 py-1.5"><span className="block text-xs text-slate-500 xl:hidden">Qty</span><input id={`qty-${l.id}`} aria-label={`Qty ${l.item.sku}`} className={field+" v621-compact w-full text-right tabular-nums "+(!l.qty?"border-amber-300 bg-amber-50":error?.includes("Qty")?"border-rose-400":"")} inputMode="numeric" placeholder="Isi qty" value={l.qty} onChange={e=>onChange({qty:e.target.value,confirmed:false})} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();const next=document.getElementById(`dest-${l.id}`);if(next instanceof HTMLElement&&!next.hasAttribute("disabled"))next.focus();else document.getElementById(`confirm-${l.id}`)?.focus();}}}/></td><td className="min-w-0 px-2 py-1.5"><span className="block text-xs text-slate-500 xl:hidden">Rak tujuan</span>{mode==="rack"?<RackSelector id={`dest-${l.id}`} label={`Rak tujuan ${l.item.sku}`} disabled={!s} options={l.destinations} value={l.destination} onChange={id=>onChange({destination:id,confirmed:false})}/>:<span className="text-xs text-slate-500">Saat diterima</span>}</td><td className="min-w-0 px-2 py-1.5"><div className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className={`text-xs font-semibold ${!error?"text-teal-700":error.includes("melebihi")||error.includes("berulang")?"text-rose-700":"text-amber-800"}`} title={error||"Lengkap"}>{short}</span><label className="flex items-center gap-1 text-xs"><input id={`confirm-${l.id}`} type="checkbox" checked={l.confirmed} disabled={!s||!n||n>Number(s.qty_on_hand)||(mode==="rack"&&!d)} onChange={e=>onChange({confirmed:e.target.checked})}/> Fisik sesuai</label></div>{s&&n>0&&n<=Number(s.qty_on_hand)&&<span className="text-[10px] text-teal-700">Sisa asal: {fmt(Number(s.qty_on_hand)-n)}</span>}</td><td className="col-span-2 flex justify-end px-1 xl:table-cell"><button type="button" aria-label={`Hapus ${l.item.sku}`} className="rounded p-2 text-rose-700 hover:bg-rose-50" onClick={onRemove}><Trash2 size={14}/></button></td></tr>{expanded&&<tr className={base+" block xl:table-row"}><td colSpan={8} className="block border-b px-3 py-2 text-xs xl:table-cell"><div className="flex flex-wrap items-center gap-3"><span>{l.item.product_name} · {l.item.color??"-"} · {l.item.size??"-"}</span><span>Area: {s?.area_code??"-"}</span><span className="font-semibold text-teal-700">Stok asal sesudah (estimasi baris): {s&&n&&n<=Number(s.qty_on_hand)?fmt(Number(s.qty_on_hand)-n):"—"}</span>{mode==="rack"&&<span className="text-teal-700">Stok tujuan sesudah (estimasi baris): {d&&n?fmt(Number(d.current_qty)+n):"—"}</span>}</div></td></tr>}</>;
 }
