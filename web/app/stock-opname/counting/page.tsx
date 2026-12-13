@@ -1,4 +1,5 @@
 "use client";
+import {normalizeQty661} from "@/components/StaffUX661";
 
 
 
@@ -978,7 +979,7 @@ export default function StockOpnameCountingPage() {
 
       if (
 
-        !Number.isInteger(qty) ||
+        !/^[0-9]+$/.test(raw) || !Number.isSafeInteger(qty) || qty > 2147483647 || !Number.isInteger(qty) ||
 
         qty < 0
 
@@ -2238,7 +2239,7 @@ export default function StockOpnameCountingPage() {
 
 
 
-          <main data-wms-v66="wms-v66-counting-ready" data-wms-module="opname" data-hp-v6="stock-opname" data-hp-v4-main="" className="flex-1 p-6 md:p-10">
+          <main data-wms-v661="wms-v661-counting-ready" data-wms-module="opname" data-hp-v6="stock-opname" data-hp-v4-main="" className="flex-1 p-6 md:p-10">
 
             <div className="mx-auto max-w-[1500px] rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
 
@@ -2268,7 +2269,7 @@ export default function StockOpnameCountingPage() {
 
 
 
-        <main data-wms-v66="wms-v66-counting-ready" data-wms-module="opname" data-hp-v6="stock-opname" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-4 pb-28 sm:p-6 sm:pb-28 md:p-10 md:pb-28">
+        <main data-wms-v661="wms-v661-counting-ready" data-wms-module="opname" data-hp-v6="stock-opname" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-4 pb-28 sm:p-6 sm:pb-28 md:p-10 md:pb-28">
 
           <div className="mx-auto w-full min-w-0 max-w-[1500px]">
 
@@ -3189,7 +3190,7 @@ export default function StockOpnameCountingPage() {
 
                               <tr>
 
-                                <th className={isCycleCount ? "w-[19%] px-3 py-4" : "px-5 py-4"}>
+                                <th className={isCycleCount ? "w-[19%] px-3 py-2" : "px-3 py-2"}>
 
                                   SKU
 
@@ -3197,7 +3198,7 @@ export default function StockOpnameCountingPage() {
 
 
 
-                                <th className={isCycleCount ? "w-[38%] px-3 py-4" : "px-5 py-4"}>
+                                <th className={isCycleCount ? "w-[38%] px-3 py-2" : "px-3 py-2"}>
 
                                   Produk
 
@@ -3205,7 +3206,7 @@ export default function StockOpnameCountingPage() {
 
 
 
-                                <th className={isCycleCount ? "w-[22%] px-3 py-4" : "px-5 py-4"}>
+                                <th className={isCycleCount ? "w-[22%] px-3 py-2" : "px-3 py-2"}>
 
                                   Variant
 
@@ -3213,7 +3214,7 @@ export default function StockOpnameCountingPage() {
 
 
 
-                                <th className={isCycleCount ? "w-[21%] px-3 py-4 text-center" : "w-44 px-5 py-4 text-center"}>
+                                <th className={isCycleCount ? "w-[21%] px-3 py-2 text-center" : "w-44 px-3 py-2 text-center"}>
 
                                   Fisik
 
@@ -3241,7 +3242,7 @@ export default function StockOpnameCountingPage() {
 
                                   >
 
-                                    <td className={isCycleCount ? "break-all px-3 py-4 font-semibold" : "px-5 py-4 font-semibold"}>
+                                    <td className={isCycleCount ? "break-all px-3 py-2 font-semibold" : "px-3 py-2 font-semibold"}>
 
                                       {
 
@@ -3253,7 +3254,7 @@ export default function StockOpnameCountingPage() {
 
 
 
-                                    <td className={isCycleCount ? "break-words px-3 py-4" : "px-5 py-4"}>
+                                    <td className={isCycleCount ? "break-words px-3 py-2" : "px-3 py-2"}>
 
                                       <div className="font-medium">
 
@@ -3281,7 +3282,7 @@ export default function StockOpnameCountingPage() {
 
 
 
-                                    <td className={isCycleCount ? "break-words px-3 py-4 text-slate-600" : "px-5 py-4 text-slate-600"}>
+                                    <td className={isCycleCount ? "break-words px-3 py-2 text-slate-600" : "px-3 py-2 text-slate-600"}>
 
                                       {[
 
@@ -3317,11 +3318,7 @@ export default function StockOpnameCountingPage() {
 
                                           data-count-input="true" data-v66-count={line.line_id}
 
-                                          type="number"
-
-                                          min="0"
-
-                                          step="1"
+                                          type="text" pattern="[0-9]*"
 
                                           inputMode="numeric"
 
@@ -3373,11 +3370,7 @@ export default function StockOpnameCountingPage() {
 
                                                 [line.line_id]:
 
-                                                  event
-
-                                                    .target
-
-                                                    .value,
+                                                  normalizeQty661(event.target.value),
 
                                               })
 
@@ -3573,11 +3566,7 @@ export default function StockOpnameCountingPage() {
 
                                     data-count-input="true" data-v66-count={line.line_id}
 
-                                    type="number"
-
-                                    min="0"
-
-                                    step="1"
+                                    type="text" pattern="[0-9]*"
 
                                     inputMode="numeric"
 
@@ -3627,11 +3616,7 @@ export default function StockOpnameCountingPage() {
 
                                           [line.line_id]:
 
-                                            event
-
-                                              .target
-
-                                              .value,
+                                            normalizeQty661(event.target.value),
 
                                         })
 

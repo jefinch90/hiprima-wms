@@ -51,6 +51,35 @@ function ScopedPage({
 
   const [errorMessage, setErrorMessage] =
     useState("");
+  // Informational preview only, using the same scoped read RPC as Cycle Count.
+  const [scopePreview, setScopePreview] = useState<{normal:number;defect:number;reject:number;total:number}|null>(null);
+  const [scopeStatus, setScopeStatus] = useState("loading");
+  useEffect(() => {
+    if (loading || !warehouseId) return;
+    let active = true;
+    setScopePreview(null); setScopeStatus("loading");
+    async function loadScope() {
+      try {
+        const {data,error} = await supabase.rpc("wms_stock_opname_locations_scoped", {p_warehouse_id:warehouseId});
+        if (!active) return;
+        if (error || !Array.isArray(data)) {setScopeStatus("unavailable");return;}
+        const seen = new Set<string>();
+        const counts = {normal:0,defect:0,reject:0,total:0};
+        for (const row of data) {
+          if (!row.location_id || seen.has(String(row.location_id))) continue;
+          seen.add(String(row.location_id));
+          const area = `${row.area_code ?? ""} ${row.area_name ?? ""}`.toLowerCase();
+          if (area.includes("defect")) counts.defect++;
+          else if (area.includes("reject")) counts.reject++;
+          else counts.normal++;
+          counts.total++;
+        }
+        setScopePreview(counts);setScopeStatus("ready");
+      } catch {if (active) setScopeStatus("unavailable");}
+    }
+    void loadScope();
+    return () => {active=false;};
+  }, [loading,warehouseId,supabase]);
 
   useEffect(() => {
     let mounted = true;
@@ -197,9 +226,9 @@ function ScopedPage({
       <div className="flex min-h-screen w-full max-w-full">
         <Sidebar />
 
-        <main data-wms-v66="wms-v66-full-ready" data-wms-module="opname" data-hp-v6="stock-opname" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
-          <div className="mx-auto w-full min-w-0 max-w-[1000px]">
-            <header className="mb-8 rounded-2xl border border-slate-200 bg-white p-4">
+        <main data-wms-v661="wms-v661-full-ready" data-wms-module="opname" data-hp-v6="stock-opname" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-4 sm:p-6 lg:p-5">
+          <div className="mx-auto w-full min-w-0 max-w-[1300px]">
+            <header className="mb-4 rounded-2xl border border-slate-200 bg-white p-4">
               <p className="text-sm text-slate-500">
                 Stock Opname
               </p>
@@ -207,12 +236,11 @@ function ScopedPage({
               <div className="mt-1 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div data-hp-v4-heading="">
                   <h1 data-wms-page-title="" data-hp-v6-title="" data-hp-v4-title="" className="text-3xl font-bold">
-                    New Full Stock Opname
+                    Stock Opname Menyeluruh
                   </h1>
 
                   <p className="mt-2 text-sm text-slate-500">
-                    Hitung seluruh stok fisik
-                    pada semua rack aktif di gudang terpilih.
+                    Hitung seluruh stok fisik pada semua rak aktif di gudang terpilih.
                   </p>
                 </div>
 
@@ -220,110 +248,48 @@ function ScopedPage({
                   href="/stock-opname"
                   className="shrink-0 rounded-xl border border-slate-300 bg-white px-5 py-3 text-center text-sm font-medium"
                 >
-                  Back
+                  Kembali
                 </Link>
               </div>
             </header>
 <div role="status" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{phase66==="LIVE"?"LIVE — Stock Opname tersedia sesuai hak akses":phase66==="PREPARATION"?"PREPARATION — Transaksi stok terkunci — Sistem sedang dalam tahap persiapan operasional.":"Stock Opname terkunci — Fase: "+phase66}</div>
-{<div className="[&>section]:!bg-transparent [&>section]:!border-0 [&>section]:!p-0 [&>section]:!mb-3">{renderWarehousePicker(processing || loading)}</div>}
-
             {errorMessage && (
-              <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">
-                {errorMessage}
-              </div>
+              <div role="alert" className="mb-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{errorMessage}</div>
             )}
-
-            <form data-hp-v6-form=""
-              onSubmit={handleSubmit}
-              className="space-y-6"
-            >
-              <section className="rounded-2xl border border-amber-200 bg-amber-50 p-6">
-                <h2 data-hp-v6-section="" className="font-semibold text-amber-900">
-                  Sebelum memulai
-                </h2>
-
-                <div className="mt-3 space-y-2 text-sm leading-6 text-amber-800">
-                  <p>
-                    Full Stock Opname gudang terpilih akan
-                    mengambil snapshot seluruh
-                    inventory pada semua rack
-                    aktif.
-                  </p>
-
-                  <p>
-                    Sebaiknya aktivitas
-                    inbound, outbound,
-                    transfer, dan adjustment
-                    dikendalikan selama proses
-                    counting.
-                  </p>
-
-                  <p>
-                    Jika stok berubah setelah
-                    snapshot, sistem akan
-                    menolak Finalize untuk
-                    mencegah data transaksi
-                    terbaru tertimpa.
-                  </p>
+            <form data-hp-v6-form="" onSubmit={handleSubmit} className="grid gap-3 lg:grid-cols-2 lg:items-start">
+              <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <h2 className="mb-3 text-base font-semibold text-slate-900">01 · Cakupan opname</h2>
+                <div className="[&>section]:!bg-transparent [&>section]:!border-0 [&>section]:!p-0 [&>section]:!mb-2 [&>section_label]:!text-slate-700 [&>section_p]:!text-slate-500">{renderWarehousePicker(processing || loading)}</div>
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {([
+                    ["Total rak",scopePreview?.total,"text-slate-900"],
+                    ["NORMAL",scopePreview?.normal,"text-teal-700"],
+                    ["DEFECT",scopePreview?.defect,"text-amber-700"],
+                    ["REJECT",scopePreview?.reject,"text-red-700"],
+                  ] as const).map(([label,count,color])=>(
+                    <div key={label} className="min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                      <div className="text-xs font-medium text-slate-600">{label}</div>
+                      <div className={`mt-1 text-2xl font-bold tabular-nums ${color}`}>{count===undefined?"—":count.toLocaleString("id-ID")}</div>
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-2 text-xs text-slate-500" role="status">{scopeStatus==="ready"?"Pratinjau rak dari gudang terpilih. Cakupan resmi ditentukan saat sesi dibuat.":scopeStatus==="unavailable"?"Ringkasan rak belum tersedia. Cakupan resmi ditentukan saat sesi dibuat.":"Memuat ringkasan rak..."}</p>
+                <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                  <p className="font-semibold">Sebelum memulai</p>
+                  <p className="mt-1 leading-5">Kendalikan pergerakan barang selama penghitungan. Jika stok berubah setelah snapshot, finalisasi akan ditolak.</p>
                 </div>
               </section>
-
-              <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-                <label className="mb-2 block text-sm font-medium">
-                  Notes{" "}
-                  <span className="font-normal text-slate-400">
-                    (optional)
-                  </span>
+              <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <h2 className="mb-3 text-base font-semibold text-slate-900">02 · Konfirmasi sesi</h2>
+                <label htmlFor="full-opname-notes" className="mb-1 block text-sm font-medium">Catatan <span className="font-normal text-slate-500">(opsional)</span></label>
+                <textarea id="full-opname-notes" rows={2} value={notes} onChange={(event)=>setNotes(event.target.value)} placeholder="Contoh: Stock Opname Semester 2" className="w-full resize-y rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600" />
+                <label className="mt-3 flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3">
+                  <input type="checkbox" checked={confirmed} onChange={(event)=>setConfirmed(event.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-teal-700" />
+                  <span className="text-sm leading-5 text-slate-700">Saya sudah memeriksa gudang dan memahami sesi mencakup semua rak aktif. Hasil hitung harus direview sebelum finalisasi.</span>
                 </label>
-
-                <textarea
-                  rows={4}
-                  value={notes}
-                  onChange={(event) =>
-                    setNotes(
-                      event.target.value
-                    )
-                  }
-                  placeholder="Contoh: Full Stock Opname Semester 2 2026"
-                  className="w-full resize-y rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-slate-500"
-                />
-
-                <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-4">
-                  <input
-                    type="checkbox"
-                    checked={confirmed}
-                    onChange={(event) =>
-                      setConfirmed(
-                        event.target
-                          .checked
-                      )
-                    }
-                    className="mt-1 h-4 w-4 shrink-0"
-                  />
-
-                  <span className="text-sm leading-6 text-slate-700">
-                    Saya memahami bahwa
-                    session ini mencakup semua
-                    rack aktif dan hasil
-                    counting harus direview
-                    sebelum Finalize.
-                  </span>
-                </label>
-
-                <div className="mt-5 border-t border-slate-200 pt-5">
-                  <button
-                    type="submit"
-                    disabled={phase66!=="LIVE" || 
-                      loading ||
-                      processing ||
-                      !confirmed
-                    }
-                    className="w-full rounded-xl bg-slate-900 px-6 py-3 text-sm font-semibold text-white disabled:opacity-40 sm:w-auto"
-                  >
-                    {processing
-                      ? "Creating..."
-                      : "Create Full Stock Opname"}
-                  </button>
+                <div className="mt-3 border-t border-slate-200 pt-3">
+                  <button type="submit" disabled={phase66!=="LIVE" || loading || processing || !confirmed} className="w-full rounded-lg bg-teal-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-40">{processing?"Membuat sesi...":"Mulai Stock Opname"}</button>
+                  <p className="mt-2 text-xs text-slate-500" role="status">{phase66!=="LIVE"?"Terkunci sampai Go Live.":loading?"Memeriksa akses...":!confirmed?"Centang konfirmasi untuk melanjutkan.":"Stok tidak berubah sampai finalisasi berhasil."}</p>
                 </div>
               </section>
             </form>

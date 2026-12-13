@@ -100,6 +100,8 @@ export default function StockOpnamePage() {
   const [sessions, setSessions] =
     useState<StockOpnameSession[]>([]);
 
+  const [historyQuery,setHistoryQuery]=useState("");const [historyStatus,setHistoryStatus]=useState("all");
+  const visibleSessions=sessions.filter(x=>(historyStatus==="all"||x.status===historyStatus)&&JSON.stringify(x).toLowerCase().includes(historyQuery.trim().toLowerCase()));
   const [loading, setLoading] =
     useState(true);
 
@@ -197,16 +199,16 @@ export default function StockOpnamePage() {
       <div className="flex min-h-screen w-full max-w-full">
         <Sidebar />
 
-        <main data-wms-v66="wms-v66-opname-ready" data-wms-module="opname" data-hp-v4-main="" data-hp-polish="opname" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
+        <main data-wms-v661="wms-v661-opname-ready" data-wms-module="opname" data-hp-v4-main="" data-hp-polish="opname" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
           <div className="mx-auto w-full min-w-0 max-w-[1500px]">
             <WmsPageHeader
               eyebrow="KONTROL PERSEDIAAN"
-              title="Smart Stock Opname · V6.6"
+              title="Smart Stock Opname · V6.6.1"
               description="Pantau hitung berkala dan stok fisik menyeluruh."
             />
             <div role="status" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{phase66==="LIVE"?"LIVE — Stock Opname tersedia sesuai hak akses":phase66==="PREPARATION"?"PREPARATION — Transaksi stok terkunci — Sistem sedang dalam tahap persiapan operasional.":"Stock Opname terkunci — Fase: "+phase66}</div>
 
-            <section className="mb-8 grid max-w-3xl gap-3 sm:grid-cols-2">
+            <section className="mb-3 grid grid-cols-2 gap-2 lg:grid-cols-4">{[["Sesi aktif",sessions.filter(x=>["draft","counting","review"].includes(x.status)).length],["Menghitung",sessions.filter(x=>x.status==="counting").length],["Menunggu review",sessions.filter(x=>x.status==="review").length],["Selesai",sessions.filter(x=>x.status==="finalized").length]].map(([label,n])=><div key={label} className="rounded-xl border bg-white p-3"><p className="text-xs text-slate-600">{label}</p><b className="text-2xl">{loading?"—":n}</b></div>)}</section><p className="mb-2 text-xs text-slate-500">Ringkasan dari sesi yang dimuat sesuai akses.</p><section className="mb-5 grid gap-3 sm:grid-cols-2">
               <article className="flex min-w-0 flex-col items-start gap-3 rounded-2xl border border-teal-100 bg-white p-4 shadow-sm transition-shadow hover:shadow-md">
                 <span className="grid h-11 w-11 place-items-center rounded-xl bg-wms-mint text-wms-ocean">
                   <RefreshCw aria-hidden="true" size={22} />
@@ -300,14 +302,14 @@ export default function StockOpnamePage() {
                 </button>
               </div>
 
-              {loading ? (
+              <div className="flex flex-wrap gap-2 px-4 py-2"><input className="min-w-[180px] flex-1 rounded-lg border px-3 py-2" value={historyQuery} onChange={e=>setHistoryQuery(e.target.value)} placeholder="Cari nomor sesi / catatan"/><select className="rounded-lg border px-3 py-2" value={historyStatus} onChange={e=>setHistoryStatus(e.target.value)}><option value="all">Semua status</option>{Object.entries(STATUS_LABELS).map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></div>{loading ? (
                 <div className="p-5">
                   <WmsLoadingState label="Memuat riwayat..." />
                 </div>
-              ) : sessions.length === 0 ? (
+              ) : visibleSessions.length === 0 ? (
                 <div className="p-5">
                   <WmsEmptyState
-                    title="Belum ada sesi"
+                    title="Belum ada sesi sesuai tampilan"
                     description="Buat Cycle Count atau Stock Opname menyeluruh untuk memulai."
                     icon={CalendarCheck2}
                   />
@@ -315,7 +317,7 @@ export default function StockOpnamePage() {
               ) : (
                 <div>
                   <div className="divide-y divide-slate-100 xl:hidden">
-                    {sessions.map((item) => (
+                    {visibleSessions.map((item) => (
                       <article key={item.session_id} className="space-y-3 p-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <Link
@@ -394,7 +396,7 @@ export default function StockOpnamePage() {
                     </thead>
 
                     <tbody className="divide-y divide-slate-100">
-                      {sessions.map(
+                      {visibleSessions.map(
                         (item) => (
                           <tr
                             key={

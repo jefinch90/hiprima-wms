@@ -1,4 +1,5 @@
 "use client";
+import {normalizeQty661} from "@/components/StaffUX661";
 
 
 
@@ -1352,7 +1353,7 @@ export default function StockOpnameReviewPage() {
 
     if (
 
-      !Number.isInteger(
+      !/^[0-9]+$/.test(raw) || !Number.isSafeInteger(qty) || qty > 2147483647 || !Number.isInteger(
 
         qty
 
@@ -1800,7 +1801,7 @@ export default function StockOpnameReviewPage() {
 
 
 
-          <main data-wms-v66="wms-v66-review-ready" data-wms-module="opname" data-hp-v6="stock-opname" data-hp-v4-main="" className="flex-1 p-6 md:p-10">
+          <main data-wms-v661="wms-v661-review-ready" data-wms-module="opname" data-hp-v6="stock-opname" data-hp-v4-main="" className="flex-1 p-6 md:p-10">
 
             <div className="mx-auto max-w-[1500px] rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
 
@@ -1830,7 +1831,7 @@ export default function StockOpnameReviewPage() {
 
 
 
-        <main data-wms-v66="wms-v66-review-ready" data-wms-module="opname" data-hp-v6="stock-opname" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-4 pb-28 sm:p-6 sm:pb-28 lg:h-dvh lg:overflow-hidden lg:p-6 lg:pb-6">
+        <main data-wms-v661="wms-v661-review-ready" data-wms-module="opname" data-hp-v6="stock-opname" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-4 pb-28 sm:p-6 sm:pb-28 lg:h-dvh lg:overflow-hidden lg:p-6 lg:pb-6">
 
           <div className="mx-auto flex w-full min-w-0 max-w-[1500px] flex-col lg:h-full">
 
@@ -2572,7 +2573,7 @@ export default function StockOpnameReviewPage() {
 
                               <tr>
 
-                                <th className="w-[19%] whitespace-nowrap px-4 py-4 align-middle">
+                                <th className="w-[19%] whitespace-nowrap px-3 py-2 align-middle">
 
                                   SKU
 
@@ -2580,7 +2581,7 @@ export default function StockOpnameReviewPage() {
 
 
 
-                                <th className="w-[29%] whitespace-nowrap px-4 py-4 align-middle">
+                                <th className="w-[29%] whitespace-nowrap px-3 py-2 align-middle">
 
                                   Produk
 
@@ -2588,7 +2589,7 @@ export default function StockOpnameReviewPage() {
 
 
 
-                                <th className="w-[11%] whitespace-nowrap px-3 py-4 text-center align-middle">
+                                <th className="w-[11%] whitespace-nowrap px-3 py-2 text-center align-middle">
 
                                   System
 
@@ -2596,7 +2597,7 @@ export default function StockOpnameReviewPage() {
 
 
 
-                                <th className="w-[13%] whitespace-nowrap px-3 py-4 text-center align-middle">
+                                <th className="w-[13%] whitespace-nowrap px-3 py-2 text-center align-middle">
 
                                   Fisik Final
 
@@ -2604,7 +2605,7 @@ export default function StockOpnameReviewPage() {
 
 
 
-                                <th className="w-[12%] whitespace-nowrap px-3 py-4 text-center align-middle">
+                                <th className="w-[12%] whitespace-nowrap px-3 py-2 text-center align-middle">
 
                                   Selisih
 
@@ -2612,7 +2613,7 @@ export default function StockOpnameReviewPage() {
 
 
 
-                                <th className="w-[16%] whitespace-nowrap px-4 py-4 text-center align-middle">
+                                <th className="w-[16%] whitespace-nowrap px-3 py-2 text-center align-middle">
 
                                   Recount
 
@@ -2666,7 +2667,7 @@ export default function StockOpnameReviewPage() {
 
                                     >
 
-                                      <td className="whitespace-nowrap px-4 py-4 align-top font-semibold">
+                                      <td className="whitespace-nowrap px-3 py-2 align-top font-semibold">
 
                                         {
 
@@ -2678,7 +2679,7 @@ export default function StockOpnameReviewPage() {
 
 
 
-                                      <td className="min-w-0 px-4 py-4 align-top">
+                                      <td className="min-w-0 px-3 py-2 align-top">
 
                                         <div className="break-words font-medium">
 
@@ -2722,7 +2723,7 @@ export default function StockOpnameReviewPage() {
 
 
 
-                                      <td className="px-3 py-4 text-center align-top font-semibold">
+                                      <td className="px-3 py-2 text-center align-top font-semibold">
 
                                         {formatNumber(
 
@@ -2734,7 +2735,7 @@ export default function StockOpnameReviewPage() {
 
 
 
-                                      <td className="px-3 py-4 text-center align-top">
+                                      <td className="px-3 py-2 text-center align-top">
 
                                         <div className="font-semibold">
 
@@ -2770,7 +2771,7 @@ export default function StockOpnameReviewPage() {
 
 
 
-                                      <td className="px-3 py-4 text-center align-top">
+                                      <td className="px-3 py-2 text-center align-top">
 
                                         <span
 
@@ -2812,7 +2813,7 @@ export default function StockOpnameReviewPage() {
 
 
 
-                                      <td className="px-4 py-4 text-center align-top">
+                                      <td className="px-3 py-2 text-center align-top">
 
                                         {variance === 0 ? (
 
@@ -2832,13 +2833,9 @@ export default function StockOpnameReviewPage() {
 
                                             <input
 
-                                              type="number"
+                                              type="text" pattern="[0-9]*"
 
-                                              min="0"
-
-                                              step="1"
-
-                                              inputMode="numeric"
+                                              inputMode="numeric" onFocus={event=>event.currentTarget.select()}
 
                                               value={
 
@@ -2860,7 +2857,7 @@ export default function StockOpnameReviewPage() {
 
                                                     [line.line_id]:
 
-                                                      event.target.value,
+                                                      normalizeQty661(event.target.value),
 
                                                   })
 
@@ -3216,13 +3213,9 @@ export default function StockOpnameReviewPage() {
 
                                         <input
 
-                                          type="number"
+                                          type="text" pattern="[0-9]*"
 
-                                          min="0"
-
-                                          step="1"
-
-                                          inputMode="numeric"
+                                          inputMode="numeric" onFocus={event=>event.currentTarget.select()}
 
                                           value={
 
@@ -3256,11 +3249,7 @@ export default function StockOpnameReviewPage() {
 
                                                 [line.line_id]:
 
-                                                  event
-
-                                                    .target
-
-                                                    .value,
+                                                  normalizeQty661(event.target.value),
 
                                               })
 

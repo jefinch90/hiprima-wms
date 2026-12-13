@@ -101,6 +101,7 @@ function ScopedPage({
   const [areaFilter, setAreaFilter] =
     useState<AreaFilter>("all");
 
+  const [onlySelected,setOnlySelected]=useState(false);
   const [notes, setNotes] =
     useState("");
 
@@ -208,6 +209,7 @@ function ScopedPage({
 
       return locations.filter(
         (item) => {
+          if(onlySelected&&!selected.includes(item.location_id))return false;
           const matchesArea =
             areaFilter === "all" ||
             getAreaType(item) ===
@@ -234,11 +236,11 @@ function ScopedPage({
             keyword
           );
         }
-      );
+      ).sort((a,b)=>a.location_code.localeCompare(b.location_code,"id",{numeric:true}));
     }, [
       locations,
       search,
-      areaFilter,
+      areaFilter,onlySelected,selected,
     ]);
 
   const visibleIds =
@@ -459,8 +461,8 @@ function ScopedPage({
       <div className="flex min-h-screen w-full max-w-full">
         <Sidebar />
 
-        <main data-wms-v66="wms-v66-cycle-count-ready" data-wms-module="opname" data-hp-v6="stock-opname" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-4 pb-28 sm:p-6 sm:pb-28 lg:h-dvh lg:overflow-hidden lg:p-6 lg:pb-6">
-          <div className="mx-auto w-full min-w-0 max-w-[1300px] lg:flex lg:h-full lg:flex-col">
+        <main data-wms-v661="wms-v661-cycle-count-ready" data-wms-module="opname" data-hp-v6="stock-opname" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-4 pb-28 sm:p-6 sm:pb-28 lg:p-5">
+          <div className="mx-auto w-full min-w-0 max-w-[1300px] ">
             <header className="mb-6 shrink-0 lg:mb-4 rounded-2xl border border-slate-200 bg-white p-4">
               <p className="text-sm text-slate-500">
                 Stock Opname
@@ -469,7 +471,7 @@ function ScopedPage({
               <div className="mt-1 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div data-hp-v4-heading="">
                   <h1 data-wms-page-title="" data-hp-v6-title="" data-hp-v4-title="" className="text-2xl font-bold sm:text-3xl">
-                    New Cycle Count
+                    Buat Cycle Count
                   </h1>
 
                   <p className="mt-2 text-sm text-slate-500">
@@ -482,7 +484,7 @@ function ScopedPage({
                   href="/stock-opname"
                   className="shrink-0 rounded-xl border border-slate-300 bg-white px-5 py-3 text-center text-sm font-medium"
                 >
-                  Back
+                  Kembali
                 </Link>
               </div>
             </header>
@@ -497,10 +499,10 @@ function ScopedPage({
 
             <form data-hp-v6-form=""
               onSubmit={handleSubmit}
-              className="min-h-0 lg:flex lg:flex-1 lg:flex-col"
+              className="min-h-0 "
             >
-              <section className="min-h-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:flex lg:flex-1 lg:flex-col">
-                <div className="border-b border-slate-200 p-4 sm:p-5">
+              <section className="min-h-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm ">
+                <div className="border-b border-slate-200 p-3">
                   <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
                     <div className="min-w-0 flex-1">
                       <input
@@ -513,7 +515,7 @@ function ScopedPage({
                               .value
                           )
                         }
-                        placeholder="Cari rack... contoh: 10D, DEF, REJ"
+                        placeholder="Cari kode rak / area..."
                         className="h-11 w-full min-w-0 rounded-xl border border-slate-300 px-4 text-sm outline-none focus:border-slate-500"
                       />
                     </div>
@@ -575,12 +577,12 @@ function ScopedPage({
                           {formatNumber(
                             totalSelectedQty
                           )}{" "}
-                          pcs sistem
+                          pcs sistem terpilih · {formatNumber(locations.filter(x=>selected.includes(x.location_id)).reduce((n,x)=>n+Number(x.total_sku||0),0))} baris SKU–rak
                         </span>
                       )}
                     </div>
 
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap items-center gap-2"><label className="flex gap-2 text-xs"><input type="checkbox" checked={onlySelected} onChange={e=>setOnlySelected(e.target.checked)}/> Rak terpilih saja</label>
                       <button
                         type="button"
                         onClick={
@@ -607,7 +609,7 @@ function ScopedPage({
                           }
                           className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-red-600"
                         >
-                          Clear
+                          Reset pilihan
                         </button>
                       )}
                     </div>
@@ -616,7 +618,7 @@ function ScopedPage({
 
                 {loading ? (
                   <div className="p-10 text-center text-sm text-slate-500">
-                    Loading racks...
+                    Memuat rak...
                   </div>
                 ) : filteredLocations.length ===
                   0 ? (
@@ -633,27 +635,27 @@ function ScopedPage({
                   </div>
                 ) : (
                   <>
-                    <div className="hidden max-h-[52vh] overflow-auto md:block lg:min-h-0 lg:max-h-none lg:flex-1">
+                    <div className="hidden max-h-[60vh] overflow-auto md:block">
                       <table data-hp-v6-table="" className="w-full min-w-[800px] text-left text-sm">
                         <thead className="sticky top-0 z-10 bg-slate-50 text-xs uppercase tracking-wide text-slate-500 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                           <tr>
-                            <th className="w-16 px-5 py-4">
-                              Select
+                            <th className="w-16 px-3 py-2">
+                              Pilih
                             </th>
 
-                            <th className="px-5 py-4">
-                              Rack
+                            <th className="px-3 py-2">
+                              Rak
                             </th>
 
-                            <th className="px-5 py-4">
+                            <th className="px-3 py-2">
                               Area
                             </th>
 
-                            <th className="px-5 py-4 text-right">
+                            <th className="px-3 py-2 text-right">
                               SKU
                             </th>
 
-                            <th className="px-5 py-4 text-right">
+                            <th className="px-3 py-2 text-right">
                               Qty
                             </th>
                           </tr>
@@ -684,7 +686,7 @@ function ScopedPage({
                                   }
                                 >
                                   <td
-                                    className="px-5 py-4"
+                                    className="px-3 py-2"
                                     onClick={(
                                       event
                                     ) =>
@@ -705,7 +707,7 @@ function ScopedPage({
                                     />
                                   </td>
 
-                                  <td className="px-5 py-4">
+                                  <td className="px-3 py-2">
                                     <div className="font-semibold">
                                       {
                                         item.location_code
@@ -719,7 +721,7 @@ function ScopedPage({
                                     </div>
                                   </td>
 
-                                  <td className="px-5 py-4">
+                                  <td className="px-3 py-2">
                                     <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium">
                                       {
                                         item.area_name
@@ -727,13 +729,13 @@ function ScopedPage({
                                     </span>
                                   </td>
 
-                                  <td className="px-5 py-4 text-right font-medium">
+                                  <td className="px-3 py-2 text-right font-medium">
                                     {formatNumber(
                                       item.total_sku
                                     )}
                                   </td>
 
-                                  <td className="px-5 py-4 text-right font-semibold">
+                                  <td className="px-3 py-2 text-right font-semibold">
                                     {formatNumber(
                                       item.total_qty
                                     )}
@@ -865,7 +867,7 @@ function ScopedPage({
                     >
                       {processing
                         ? "Creating..."
-                        : "Create Cycle Count"}
+                        : "Buat Cycle Count"}
                     </button>
                   </div>
                 </div>
