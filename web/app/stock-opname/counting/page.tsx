@@ -287,6 +287,9 @@ export default function StockOpnameCountingPage() {
     []
 
   );
+  const [phase66,setPhase66]=useState("UNKNOWN");
+  useEffect(()=>{let active=true;const read=async()=>{try{const r=await supabase.rpc("wms_control_state");if(active)setPhase66(r.error?"UNKNOWN":String(r.data?.phase??"UNKNOWN"));}catch{if(active)setPhase66("UNKNOWN");}};void read();window.addEventListener("focus",read);return()=>{active=false;window.removeEventListener("focus",read);};},[supabase]);
+
 
 
 
@@ -396,6 +399,7 @@ export default function StockOpnameCountingPage() {
 
 
 
+  const newCountFocus=useRef<string|null>(null);
   const [skuSearch, setSkuSearch] =
 
     useState("");
@@ -420,7 +424,8 @@ export default function StockOpnameCountingPage() {
 
 
 
-  const canCount =
+  useEffect(()=>{if(loadingLines||!newCountFocus.current)return;const id=newCountFocus.current;const el=Array.from(document.querySelectorAll<HTMLInputElement>("input[data-v66-count]")).find(x=>x.dataset.v66Count===id&&!x.disabled&&x.getClientRects().length>0);if(el){newCountFocus.current=null;el.focus();el.select();}},[lines,loadingLines]);
+  const canCount = phase66 === "LIVE" &&
 
     EDIT_ROLES.includes(role) &&
 
@@ -634,82 +639,11 @@ export default function StockOpnameCountingPage() {
 
 
 
-      const { data, error } =
-
-        await supabase.rpc(
-
-          "get_stock_opname_lines_by_rack",
-
-          {
-
-            p_session_id: id,
-
-            p_location_id:
-
-              locationId,
-
-            p_search:
-
-              search.trim() ||
-
-              null,
-
-            p_limit: 500,
-
-            p_offset: 0,
-
-          }
-
-        );
-
-
-
-      if (error) {
-
-        setLines([]);
-
-        setDraftCounts({});
-
-        setErrorMessage(
-
-          error.message
-
-        );
-
-        setLoadingLines(false);
-
-        return;
-
-      }
-
-
-
-      let rows = (data ?? []) as CountLine[];
+      let rows:CountLine[]=[];for(let offset=0;;offset+=500){const {data,error}=await supabase.rpc("get_stock_opname_lines_by_rack",{p_session_id:id,p_location_id:locationId,p_search:search.trim()||null,p_limit:500,p_offset:offset});if(error){setLines([]);setDraftCounts({});setErrorMessage(error.message);setLoadingLines(false);return;}const batch=(data??[]) as CountLine[];rows.push(...batch);if(batch.length<500)break;}
 
       if (rows.length > 0) {
 
-        const { data: reasonData, error: reasonError } = await supabase.rpc(
-
-          "get_cycle_count_line_reasons", { p_line_ids: rows.map((row) => row.line_id) }
-
-        );
-
-        if (reasonError) {
-
-          setErrorMessage(reasonError.message);
-
-          setLoadingLines(false);
-
-          return;
-
-        }
-
-        const reasons = new Map(
-
-          ((reasonData ?? []) as CountLine[]).map((row) => [row.line_id, row])
-
-        );
-
+        const reasons=new Map<string,CountLine>();for(let i=0;i<rows.length;i+=500){const {data:reasonData,error:reasonError}=await supabase.rpc("get_cycle_count_line_reasons",{p_line_ids:rows.slice(i,i+500).map(row=>row.line_id)});if(reasonError){setErrorMessage(reasonError.message);setLoadingLines(false);return;}for(const reason of (reasonData??[]) as CountLine[])reasons.set(reason.line_id,reason);}
         rows = rows.map((row) => ({ ...row, ...reasons.get(row.line_id) }));
 
       }
@@ -1520,9 +1454,9 @@ export default function StockOpnameCountingPage() {
 
       await supabase.rpc(
 
-        "search_adjustment_skus",
+        "wms_search_opname_skus_v66",
 
-        {
+        { p_session_id:sessionId,
 
           p_search: search,
 
@@ -1604,7 +1538,8 @@ export default function StockOpnameCountingPage() {
 
 
 
-    const { error } =
+    await saveQueueRef.current;
+    const { data, error } =
 
       await supabase.rpc(
 
@@ -1649,6 +1584,7 @@ export default function StockOpnameCountingPage() {
 
 
     setSkuSearch("");
+    newCountFocus.current=String(data?.[0]?.line_id??"");setLineSearch("");
 
     setSkuResults([]);
 
@@ -2302,7 +2238,7 @@ export default function StockOpnameCountingPage() {
 
 
 
-          <main data-wms-module="opname" data-hp-v6="stock-opname" data-hp-v4-main="" className="flex-1 p-6 md:p-10">
+          <main data-wms-v66="wms-v66-counting-ready" data-wms-module="opname" data-hp-v6="stock-opname" data-hp-v4-main="" className="flex-1 p-6 md:p-10">
 
             <div className="mx-auto max-w-[1500px] rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
 
@@ -2332,11 +2268,11 @@ export default function StockOpnameCountingPage() {
 
 
 
-        <main data-wms-module="opname" data-hp-v6="stock-opname" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-4 pb-28 sm:p-6 sm:pb-28 md:p-10 md:pb-28">
+        <main data-wms-v66="wms-v66-counting-ready" data-wms-module="opname" data-hp-v6="stock-opname" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-4 pb-28 sm:p-6 sm:pb-28 md:p-10 md:pb-28">
 
           <div className="mx-auto w-full min-w-0 max-w-[1500px]">
 
-            <header className="mb-6">
+            <header className="mb-6 rounded-2xl border border-slate-200 bg-white p-4">
 
               <p className="text-sm text-slate-500">
 
@@ -2431,6 +2367,7 @@ export default function StockOpnameCountingPage() {
               </div>
 
             </header>
+<div role="status" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{phase66==="LIVE"?"LIVE — Stock Opname tersedia sesuai hak akses":phase66==="PREPARATION"?"PREPARATION — Transaksi stok terkunci — Sistem sedang dalam tahap persiapan operasional.":"Stock Opname terkunci — Fase: "+phase66}</div>
 
 
 
@@ -3378,7 +3315,7 @@ export default function StockOpnameCountingPage() {
 
                                         <input
 
-                                          data-count-input="true"
+                                          data-count-input="true" data-v66-count={line.line_id}
 
                                           type="number"
 
@@ -3634,7 +3571,7 @@ export default function StockOpnameCountingPage() {
 
                                   <input
 
-                                    data-count-input="true"
+                                    data-count-input="true" data-v66-count={line.line_id}
 
                                     type="number"
 

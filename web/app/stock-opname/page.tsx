@@ -90,6 +90,9 @@ export default function StockOpnamePage() {
     () => createClient(),
     []
   );
+  const [phase66,setPhase66]=useState("UNKNOWN");
+  useEffect(()=>{let active=true;const read=async()=>{try{const r=await supabase.rpc("wms_control_state");if(active)setPhase66(r.error?"UNKNOWN":String(r.data?.phase??"UNKNOWN"));}catch{if(active)setPhase66("UNKNOWN");}};void read();window.addEventListener("focus",read);return()=>{active=false;window.removeEventListener("focus",read);};},[supabase]);
+
 
   const [role, setRole] =
     useState("");
@@ -194,13 +197,14 @@ export default function StockOpnamePage() {
       <div className="flex min-h-screen w-full max-w-full">
         <Sidebar />
 
-        <main data-wms-module="opname" data-hp-v4-main="" data-hp-polish="opname" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
+        <main data-wms-v66="wms-v66-opname-ready" data-wms-module="opname" data-hp-v4-main="" data-hp-polish="opname" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
           <div className="mx-auto w-full min-w-0 max-w-[1500px]">
             <WmsPageHeader
               eyebrow="KONTROL PERSEDIAAN"
-              title="Stock Opname"
+              title="Smart Stock Opname · V6.6"
               description="Pantau hitung berkala dan stok fisik menyeluruh."
             />
+            <div role="status" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{phase66==="LIVE"?"LIVE — Stock Opname tersedia sesuai hak akses":phase66==="PREPARATION"?"PREPARATION — Transaksi stok terkunci — Sistem sedang dalam tahap persiapan operasional.":"Stock Opname terkunci — Fase: "+phase66}</div>
 
             <section className="mb-8 grid max-w-3xl gap-3 sm:grid-cols-2">
               <article className="flex min-w-0 flex-col items-start gap-3 rounded-2xl border border-teal-100 bg-white p-4 shadow-sm transition-shadow hover:shadow-md">

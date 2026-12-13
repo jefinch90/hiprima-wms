@@ -33,6 +33,9 @@ function ScopedPage({
     () => createClient(),
     []
   );
+  const [phase66,setPhase66]=useState("UNKNOWN");
+  useEffect(()=>{let active=true;const read=async()=>{try{const r=await supabase.rpc("wms_control_state");if(active)setPhase66(r.error?"UNKNOWN":String(r.data?.phase??"UNKNOWN"));}catch{if(active)setPhase66("UNKNOWN");}};void read();window.addEventListener("focus",read);return()=>{active=false;window.removeEventListener("focus",read);};},[supabase]);
+
 
   const [notes, setNotes] =
     useState("");
@@ -116,6 +119,7 @@ function ScopedPage({
     event: FormEvent<HTMLFormElement>
   ) {
     event.preventDefault();
+    if(phase66!=="LIVE"||processing){setErrorMessage("Stock Opname terkunci sampai Go Live.");return;}
 
     setErrorMessage("");
 
@@ -193,9 +197,9 @@ function ScopedPage({
       <div className="flex min-h-screen w-full max-w-full">
         <Sidebar />
 
-        <main data-wms-module="opname" data-hp-v6="stock-opname" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
+        <main data-wms-v66="wms-v66-full-ready" data-wms-module="opname" data-hp-v6="stock-opname" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
           <div className="mx-auto w-full min-w-0 max-w-[1000px]">
-            <header className="mb-8">
+            <header className="mb-8 rounded-2xl border border-slate-200 bg-white p-4">
               <p className="text-sm text-slate-500">
                 Stock Opname
               </p>
@@ -220,7 +224,8 @@ function ScopedPage({
                 </Link>
               </div>
             </header>
-{renderWarehousePicker(processing || loading)}
+<div role="status" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{phase66==="LIVE"?"LIVE — Stock Opname tersedia sesuai hak akses":phase66==="PREPARATION"?"PREPARATION — Transaksi stok terkunci — Sistem sedang dalam tahap persiapan operasional.":"Stock Opname terkunci — Fase: "+phase66}</div>
+{<div className="[&>section]:!bg-transparent [&>section]:!border-0 [&>section]:!p-0 [&>section]:!mb-3">{renderWarehousePicker(processing || loading)}</div>}
 
             {errorMessage && (
               <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">
@@ -308,7 +313,7 @@ function ScopedPage({
                 <div className="mt-5 border-t border-slate-200 pt-5">
                   <button
                     type="submit"
-                    disabled={
+                    disabled={phase66!=="LIVE" || 
                       loading ||
                       processing ||
                       !confirmed

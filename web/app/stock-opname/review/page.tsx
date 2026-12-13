@@ -357,6 +357,9 @@ export default function StockOpnameReviewPage() {
     []
 
   );
+  const [phase66,setPhase66]=useState("UNKNOWN");
+  useEffect(()=>{let active=true;const read=async()=>{try{const r=await supabase.rpc("wms_control_state");if(active)setPhase66(r.error?"UNKNOWN":String(r.data?.phase??"UNKNOWN"));}catch{if(active)setPhase66("UNKNOWN");}};void read();window.addEventListener("focus",read);return()=>{active=false;window.removeEventListener("focus",read);};},[supabase]);
+
 
 
 
@@ -528,7 +531,7 @@ export default function StockOpnameReviewPage() {
 
 
 
-  const canRecount =
+  const canRecount = phase66 === "LIVE" &&
 
     RECOUNT_ROLES.includes(role) &&
 
@@ -538,7 +541,7 @@ export default function StockOpnameReviewPage() {
 
 
 
-  const canFinalize =
+  const canFinalize = phase66 === "LIVE" &&
 
     FINALIZE_ROLES.includes(role) &&
 
@@ -1797,7 +1800,7 @@ export default function StockOpnameReviewPage() {
 
 
 
-          <main data-wms-module="opname" data-hp-v6="stock-opname" data-hp-v4-main="" className="flex-1 p-6 md:p-10">
+          <main data-wms-v66="wms-v66-review-ready" data-wms-module="opname" data-hp-v6="stock-opname" data-hp-v4-main="" className="flex-1 p-6 md:p-10">
 
             <div className="mx-auto max-w-[1500px] rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
 
@@ -1827,11 +1830,11 @@ export default function StockOpnameReviewPage() {
 
 
 
-        <main data-wms-module="opname" data-hp-v6="stock-opname" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-4 pb-28 sm:p-6 sm:pb-28 lg:h-dvh lg:overflow-hidden lg:p-6 lg:pb-6">
+        <main data-wms-v66="wms-v66-review-ready" data-wms-module="opname" data-hp-v6="stock-opname" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-4 pb-28 sm:p-6 sm:pb-28 lg:h-dvh lg:overflow-hidden lg:p-6 lg:pb-6">
 
           <div className="mx-auto flex w-full min-w-0 max-w-[1500px] flex-col lg:h-full">
 
-            <header className="mb-4 shrink-0">
+            <header className="mb-4 shrink-0 rounded-2xl border border-slate-200 bg-white p-4">
 
               <p className="text-sm text-slate-500">
 
@@ -1918,6 +1921,7 @@ export default function StockOpnameReviewPage() {
               </div>
 
             </header>
+<div role="status" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{phase66==="LIVE"?"LIVE — Stock Opname tersedia sesuai hak akses":phase66==="PREPARATION"?"PREPARATION — Transaksi stok terkunci — Sistem sedang dalam tahap persiapan operasional.":"Stock Opname terkunci — Fase: "+phase66}</div>
 
 
 
