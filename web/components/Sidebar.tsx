@@ -73,6 +73,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   "Pergerakan Stok": ArrowLeftRight,
   "Stock Opname": ClipboardCheck,
   "Analitik Penjualan": ChartNoAxesCombined,
+  "Warehouse Intelligence": ChartNoAxesCombined,
   "Perencanaan Produksi": Factory,
   "Rencana Produksi": Factory,
   "Review & Persetujuan": ClipboardCheck,
@@ -286,6 +287,11 @@ export default function Sidebar() {
       label: "Stock Opname",
       href: "/stock-opname",
       visible: true,
+    },
+    {
+      label: "Warehouse Intelligence",
+      href: "/warehouse-intelligence/",
+      visible: canAccessProductionPlanning,
     },
     {
       label: "Analitik Penjualan",
