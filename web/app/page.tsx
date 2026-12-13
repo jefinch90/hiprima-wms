@@ -18,6 +18,7 @@ import {
   PackageCheck,
   PackageMinus,
   PackagePlus,
+  PackageSearch,
   RefreshCw,
   ShieldCheck,
   TrendingUp,
@@ -34,7 +35,6 @@ import {
   WmsGreeting,
   WmsLoadingState,
   WmsPageHeader,
-  WmsQuickAccess,
 } from "@/components/wms/DesignSystem";
 import { createClient } from "@/utils/supabase/client";
 import DashboardLegacy from "./DashboardLegacy";
@@ -1943,6 +1943,21 @@ function MovementTrend({
   );
 }
 
+const dashboardTabs = [
+  ["Ringkasan","warehouse","v81-overview"], ["Gudang","warehouse","v8-warehouse"],
+  ["Prioritas","alert","v8-priorities"], ["Kesehatan Stok","quality","v7-health"],
+  ["Nilai Stok","wallet","v8-capital"], ["Operasional","checklist","v8-operations"],
+  ["Tren","sales","v81-trend"], ["Barang Masuk","truck","v8-incoming"],
+  ["Data Master","database","v7-master-data"]
+] as const;
+type DashboardTab = typeof dashboardTabs[number][2];
+function dashboardTab(hash: string): DashboardTab {
+  return dashboardTabs.find(t => "#" + t[2] === hash)?.[2] ?? "v81-overview";
+}
+function isDashboardHash(hash: string) {
+  return dashboardTabs.some(t => "#" + t[2] === hash);
+}
+
 function ExecutiveDashboard({
   displayName,
   role,
@@ -1953,6 +1968,35 @@ function ExecutiveDashboard({
   const db = useMemo(() => createClient(), []);
   const router = useRouter();
 
+  const [tab, setTab] = useState<DashboardTab>("v81-overview");
+  useEffect(() => {
+    const sync = () => {
+      setTab(dashboardTab(window.location.hash));
+      window.scrollTo({top:0, behavior:"auto"});
+    };
+    sync();
+    window.addEventListener("popstate", sync);
+    window.addEventListener("hashchange", sync);
+    return () => {
+      window.removeEventListener("popstate", sync);
+      window.removeEventListener("hashchange", sync);
+    };
+  }, []);
+  useEffect(() => {
+    const nav = document.querySelector<HTMLElement>("[data-v81-navigation]");
+    const active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (nav && active) {
+      const n = nav.getBoundingClientRect(), a = active.getBoundingClientRect();
+      if (a.left < n.left) nav.scrollLeft += a.left - n.left - 8;
+      else if (a.right > n.right) nav.scrollLeft += a.right - n.right + 8;
+    }
+  }, [tab]);
+  const chooseTab = (next: DashboardTab) => {
+    const hash = "#" + next;
+    if (window.location.hash !== hash) window.history.pushState(null, "", hash);
+    setTab(next);
+    window.scrollTo({top:0, behavior:"auto"});
+  };
   const [scope, setScope] = useState("ALL");
   const [qcMode, setQcMode] =
     useState<"qty" | "hpp">("qty");
@@ -2112,6 +2156,9 @@ function ExecutiveDashboard({
         a.sku.localeCompare(b.sku)
       );
   }, [data, stockRows]);
+
+  const officialZeroSampleQty = data?.prices.value && stockRows ? stockRows.reduce((sum,r)=>{const p=data.prices.value?.get(r.variant_id);return sum+(p?.is_non_sale && p.hpp===0 && p.selling_price===0 ? r.total_qty : 0);},0) : null;
+  const incompleteHppQty = priceIssues.filter(r=>r.missingHpp).reduce((sum,r)=>sum+r.total_qty,0);
 
   const noSalesReliable =
     plan !== null &&
@@ -2293,6 +2340,9 @@ function ExecutiveDashboard({
   return (
     <div data-v821-dashboard="" className="min-h-screen w-full max-w-full overflow-x-clip bg-slate-50 text-slate-900">
           <style>{`
+            [data-dashboard-header="compact"] > header { padding: 12px 16px; }
+            [data-dashboard-header="compact"] h1 { font-size: 20px; line-height: 1.4; }
+            [data-dashboard-nav] nav { scrollbar-width: thin; }
             /* HIPRIMA V8.2.1 MOBILE */
 
             @media screen and (max-width:1023px) {
@@ -2368,14 +2418,20 @@ function ExecutiveDashboard({
       <div className="flex min-h-screen w-full max-w-full">
         <Sidebar/>
 
-        <main data-wms-module="dashboard" className="min-w-0 max-w-full flex-1 overflow-x-clip p-4 md:p-6 xl:p-8">
+        <main data-wms-module="dashboard" data-wms-executive="wms-v672-executive-ready" onClick={e => {
+          if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          const link = e.target instanceof Element ? e.target.closest("a[href^='#']") : null;
+          const hash = link?.getAttribute("href") ?? "";
+          if (isDashboardHash(hash)) { e.preventDefault(); chooseTab(dashboardTab(hash)); }
+        }} className="min-w-0 max-w-full flex-1 overflow-x-clip p-4 md:p-6 xl:p-8">
           <div className="mx-auto w-full min-w-0 max-w-[1600px] space-y-4">
 
+            <div data-dashboard-header={tab === "v81-overview" ? "full" : "compact"}>
             <WmsPageHeader
               id="v81-overview"
               eyebrow="PT Prima Berkah Mulia"
-              title={<WmsGreeting name={displayName} />}
-              description="Mulai dari prioritas hari ini. Pantau stok, nilai persediaan, dan aktivitas."
+              title={tab === "v81-overview" ? <WmsGreeting name={displayName} /> : "Dashboard · " + dashboardTabs.find(t=>t[2]===tab)?.[0]}
+              description={tab === "v81-overview" ? "Dashboard V6.7.2 R3 · Prioritas, aktivitas harian, dan ringkasan eksekutif." : "Dashboard V6.7.2 R3 · Ringkasan data persiapan dan operasional."}
               actions={
                 <>
                   <span
@@ -2406,12 +2462,13 @@ function ExecutiveDashboard({
                 </>
               }
             />
+            </div>
 
-            {dailyFocus && (
-              <WmsDailyFocus {...dailyFocus} />
-            )}
-            <WmsQuickAccess role={role} />
 
+
+
+
+            <div data-dashboard-nav="" className="sticky top-0 z-30 space-y-2 rounded-xl bg-slate-50/95 p-2 shadow-sm backdrop-blur">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap gap-2">
                 {[
@@ -2438,37 +2495,76 @@ function ExecutiveDashboard({
               </p>
             </div>
 
-            {data && v && (
-              <nav
-                aria-label="Navigasi ringkas dashboard"
-                data-v81-navigation="" className="flex min-w-0 max-w-full flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-white p-2 shadow-sm">
-
-                {([
-                  ["Ringkasan","warehouse","v81-overview"],["Gudang","warehouse","v8-warehouse"],
-                  ["Prioritas","alert","v8-priorities"],
-                  ["Kesehatan Stok","quality","v7-health"],
-                  ["Nilai Stok","wallet","v8-capital"],
-                  ["Operasional","checklist","v8-operations"],
-                  ["Tren","sales","v81-trend"],["Barang Masuk","truck","v8-incoming"],
-                  ["Data Master","database","v7-master-data"]
-                ] as const).map(([label,kind,id])=>(
-                  <a
-                    key={id}
-                    href={"#"+id}
-                    className="inline-flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-slate-600 hover:bg-wms-mint/50 hover:text-wms-ocean focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-wms-teal">
-
-                    <VisualIcon
-                      kind={kind}
-                      color="#087f80"
-                      size={16}
-                    />
-
-                    {label}
+              <nav aria-label="Navigasi dashboard" data-v81-navigation="" className="flex min-w-0 max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1.5">
+                {dashboardTabs.map(([label,kind,id])=>(
+                  <a key={id} href={"#"+id} aria-current={tab===id?"page":undefined}
+                    className={"inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2.5 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-wms-teal " + (tab===id?"bg-wms-teal text-white":"text-slate-600 hover:bg-wms-mint/50 hover:text-wms-ocean")}>
+                    <VisualIcon kind={kind} color={tab===id?"#ffffff":"#087f80"} size={16}/>{label}
                   </a>
                 ))}
               </nav>
-            )}
+            </div>
+            <div data-dashboard-panel="summary-actions" style={{display:tab === "v81-overview" ? undefined : "none"}} className="space-y-4">
+            {operational && operational.phase !== "LIVE" ? <WmsDailyFocus title="Selesaikan persiapan Go Live" description="Saldo persiapan belum merupakan stok operasional resmi. Tinjau kesiapan gudang sebelum membuka transaksi." icon={ShieldCheck} href="/warehouse-control/" actionLabel="Kontrol Gudang"/> : dailyFocus ? <WmsDailyFocus {...dailyFocus}/> : null}
+            <section className="rounded-xl border border-slate-200 bg-white p-3"><h2 className="mb-2 text-sm font-bold">Akses cepat</h2><nav aria-label="Akses langsung transaksi dan analitik" className="flex flex-wrap gap-2">
+              {([{label:"Produk",href:"/products/",Icon:PackageCheck},{label:"Persediaan",href:"/inventory/",Icon:Boxes},{label:"Kontrol Gudang",href:"/warehouse-control/",Icon:Warehouse},{label:"Stock Opname",href:"/stock-opname/",Icon:ClipboardCheck},{label:"Perencanaan Produksi",href:"/production-planning/v4/",Icon:CalendarDays},{label:"Analitik Penjualan",href:"/sales-analytics/",Icon:ChartNoAxesCombined},{label:"Pengguna",href:"/users/",Icon:ShieldCheck},{label:"Barang masuk",href:"/stock-movement/inbound/",Icon:PackagePlus},{label:"Barang keluar",href:"/stock-movement/outbound/",Icon:PackageMinus},{label:"Transfer",href:"/stock-movement/transfer/",Icon:Truck},{label:"Adjustment",href:"/stock-movement/adjustment/",Icon:ClipboardCheck},{label:"Retur masuk",href:"/stock-movement/return-in/",Icon:PackageCheck},{label:"Retur keluar",href:"/stock-movement/return-out/",Icon:PackageMinus},{label:"Warehouse Intelligence",href:"/warehouse-intelligence/",Icon:PackageSearch}]).map(({label,href,Icon})=><Link key={href} href={href} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold hover:border-teal-600"><Icon size={16}/>{label}</Link>)}
+            </nav></section>
+            </div>
+            <div data-dashboard-panel="operations" style={{display:tab === "v81-overview" || tab === "v8-operations" ? undefined : "none"}}>
+                <Panel id="v8-operations" title="Operasional Gudang"
+                  subtitle="GLOBAL · Aktivitas hari ini (WIB) dan pekerjaan terbuka.">
 
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    <VisualStat
+                      label="Inbound hari ini"
+                      value={movement
+                        ? fmt(movement.inbound)+" pcs" : "-"}
+                      kind="inbound"
+                      color="#0d9488"
+                      href="/stock-movement/inbound/"
+                    />
+
+                    <VisualStat
+                      label="Outbound hari ini"
+                      value={movement
+                        ? fmt(movement.outbound)+" pcs" : "-"}
+                      kind="outbound"
+                      color="#2563eb"
+                      href="/stock-movement/outbound/"
+                    />
+
+                    <VisualStat
+                      label="Transfer berjalan"
+                      value={operational
+                        ? fmt(operational.in_transit)+" pcs" : "-"}
+                      kind="truck"
+                      color="#b45309"
+                      href="/warehouse-control/"
+                    />
+
+                    <VisualStat
+                      label="Stock opname terbuka"
+                      value={operational
+                        ? fmt(operational.open_opnames) : "-"}
+                      kind="checklist"
+                      color="#7c3aed"
+                      href="/stock-opname/"
+                    />
+                  </div>
+
+                  {operations?.error && (
+                    <p className="mt-3 text-xs text-amber-800">
+                      Movement: {operations.error}
+                    </p>
+                  )}
+
+                  {control?.error && (
+                    <p className="mt-3 text-xs text-amber-800">
+                      Warehouse control: {control.error}
+                    </p>
+                  )}
+                </Panel>
+            </div>
             {fatal && <Unavailable error={fatal}/>}
 
             {!fatal && !data && (
@@ -2477,6 +2573,7 @@ function ExecutiveDashboard({
 
             {data && v && (
               <>
+                <div data-dashboard-panel="financial-summary" style={{display:tab === "v81-overview" || tab === "v8-capital" ? undefined : "none"}} className="space-y-4">
                 <section className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                   <KPI accent="teal" icon={Boxes}
                     label="Total Stok"
@@ -2512,7 +2609,9 @@ function ExecutiveDashboard({
                   </p>
                 )}
 
-                {sampleNormal !== null && <section className="grid grid-cols-1 gap-3 sm:grid-cols-2"><Metric label="Normal siap jual (non-sampel)" value={fmt(v.normal_qty-sampleNormal)+" pcs"}/><Metric label="Sampel non-penjualan (Normal)" value={fmt(sampleNormal)+" pcs"}/></section>}
+                {sampleNormal !== null && <section className="grid grid-cols-1 gap-3 sm:grid-cols-2"><Metric label="Normal (di luar SKU non-sale)" value={fmt(v.normal_qty-sampleNormal)+" pcs"}/><Metric label="SKU non-sale (Normal)" value={fmt(sampleNormal)+" pcs"}/></section>}
+                </div>
+                <div data-dashboard-panel="v8-warehouse" style={{display:tab === "v8-warehouse" ? undefined : "none"}}>
                 <Panel id="v8-warehouse" title="Kinerja Gudang"
                   subtitle="Saldo per gudang · pilih kuantitas atau nilai HPP.">
                   <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
@@ -2554,7 +2653,9 @@ function ExecutiveDashboard({
                     Rekonsiliasi qty dan HPP kedua gudang terhadap total: cocok.
                   </p>
                 </Panel>
+                </div>
 
+                <div data-dashboard-panel="v8-priorities" style={{display:tab === "v8-priorities" ? undefined : "none"}}>
                 <Panel id="v8-priorities" title="Prioritas Operasional"
                   subtitle="Tindakan berdasarkan risiko dan kesiapan data.">
 
@@ -2725,7 +2826,9 @@ function ExecutiveDashboard({
                     </p>
                   )}
                 </Panel>
+                </div>
 
+                <div data-dashboard-panel="v7-health" style={{display:tab === "v7-health" ? undefined : "none"}}>
                 <Panel id="v7-health"
                   title="Kesehatan Persediaan"
                   subtitle="GLOBAL · Analisis stok fashion berdasarkan data penjualan.">
@@ -2897,7 +3000,9 @@ function ExecutiveDashboard({
                     </>
                   )}
                 </Panel>
+                </div>
 
+                <div data-dashboard-panel="v8-capital" style={{display:tab === "v8-capital" ? undefined : "none"}}>
                 <Panel id="v8-capital" title="Efisiensi Modal"
                   subtitle="Analisis modal persediaan dan potensi peningkatan produktivitas.">
 
@@ -2973,62 +3078,12 @@ function ExecutiveDashboard({
                     memengaruhi hasil.
                   </p>
                 </Panel>
+                </div>
 
-                <Panel id="v8-operations" title="Operasional Gudang"
-                  subtitle="GLOBAL · Aktivitas hari ini (WIB) dan pekerjaan terbuka.">
-
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                    <VisualStat
-                      label="Inbound hari ini"
-                      value={movement
-                        ? fmt(movement.inbound)+" pcs" : "-"}
-                      kind="inbound"
-                      color="#0d9488"
-                      href="/stock-movement/"
-                    />
-
-                    <VisualStat
-                      label="Outbound hari ini"
-                      value={movement
-                        ? fmt(movement.outbound)+" pcs" : "-"}
-                      kind="outbound"
-                      color="#2563eb"
-                      href="/stock-movement/"
-                    />
-
-                    <VisualStat
-                      label="Transfer berjalan"
-                      value={operational
-                        ? fmt(operational.in_transit)+" pcs" : "-"}
-                      kind="truck"
-                      color="#b45309"
-                      href="/warehouse-control/"
-                    />
-
-                    <VisualStat
-                      label="Stock opname terbuka"
-                      value={operational
-                        ? fmt(operational.open_opnames) : "-"}
-                      kind="checklist"
-                      color="#7c3aed"
-                      href="/stock-opname/"
-                    />
-                  </div>
-
-                  {operations?.error && (
-                    <p className="mt-3 text-xs text-amber-800">
-                      Movement: {operations.error}
-                    </p>
-                  )}
-
-                  {control?.error && (
-                    <p className="mt-3 text-xs text-amber-800">
-                      Warehouse control: {control.error}
-                    </p>
-                  )}
-                </Panel>
-
+                <div data-dashboard-panel="v81-trend" style={{display:tab === "v81-trend" ? undefined : "none"}}>
                 <MovementTrend db={db} refreshKey={refreshKey}/>
+                </div>
+                <div data-dashboard-panel="v8-incoming" style={{display:tab === "v8-incoming" ? undefined : "none"}}>
                 <Panel id="v8-incoming" title="Produksi & Barang Masuk"
                   subtitle="GLOBAL · Pantau PO final dan kesiapan pengiriman.">
 
@@ -3100,7 +3155,9 @@ function ExecutiveDashboard({
                     </p>
                   </details>
                 </Panel>
+                </div>
 
+                <div data-dashboard-panel="v7-master-data" style={{display:tab === "v7-master-data" ? undefined : "none"}}>
                 <Panel id="v7-master-data"
                   title="Kualitas Data Master"
                   subtitle="Kelengkapan HPP dan harga jual SKU berstok pada gudang terpilih.">
@@ -3109,6 +3166,7 @@ function ExecutiveDashboard({
                     <Unavailable error={data.prices.error}/>
                   ) : (
                     <>
+                      {officialZeroSampleQty !== null && <div className="mb-3 grid gap-2 sm:grid-cols-3"><Metric label="Sampel resmi Rp0 (valid)" value={fmt(officialZeroSampleQty)+" pcs"}/><Metric label="HPP belum lengkap" value={fmt(incompleteHppQty)+" pcs"}/><Metric label="SKU bermasalah HPP" value={fmt(quality.missingHpp)}/></div>}
                       <div className="grid items-center gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
 
                         {(()=>{
@@ -3297,7 +3355,10 @@ function ExecutiveDashboard({
                     </VisualLink>
                   </div>
                 </Panel>
+                </div>
 
+                <div data-dashboard-panel="readiness" style={{display:tab === "v7-master-data" ? undefined : "none"}}>
+                <details className="rounded-xl border border-slate-200 bg-white p-3"><summary className="cursor-pointer font-semibold text-sm">Kesiapan data analisis lanjutan</summary>
                 <Panel title="Data Readiness"
                   subtitle="Kesiapan fitur analisis lanjutan.">
 
@@ -3364,8 +3425,10 @@ function ExecutiveDashboard({
                   </details>
                 </Panel>
 
+                </details>
+                </div>
                 <footer className="pb-4 text-xs text-slate-500">
-                  Dashboard V8.2.2 - Executive Command Center.
+                  Dashboard V6.7.2 R3 - Executive Command Center (basis V8.2.2).
                   Filter gudang berlaku untuk stok, valuasi,
                   QC dan master data. Planning, incoming serta
                   operasi diberi cakupan global secara eksplisit.
