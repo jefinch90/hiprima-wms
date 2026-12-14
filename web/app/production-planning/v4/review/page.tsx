@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import SimulationApprovalPanel from "./SimulationApprovalPanel";
 import { createClient } from "@/utils/supabase/client";
@@ -202,8 +202,35 @@ function getReturnedBatchId(data: unknown, currentBatchId: string | null) {
   return batchId;
 }
 
+type WorkspaceLine={id:string;sku:string;vendor:string;qty:number;stock:number;incoming:number};
+type WorkspacePayload={version:1;actor:string;at:number;lead:30;review:7;lines:WorkspaceLine[]};
+function workspaceRead(raw:string|null,now:number):WorkspacePayload {
+  if(!raw||raw.length>3000000)throw Error("Belum ada pilihan dari Ruang Kerja Produksi.");
+  let p:WorkspacePayload;try{p=JSON.parse(raw) as WorkspacePayload;}catch{throw Error("Format pilihan tidak valid.");}
+  if(!p||p.version!==1||typeof p.actor!=="string"||!p.actor||!Number.isFinite(p.at)||p.at>now||now-p.at>30*60*1000||p.lead!==30||p.review!==7||!Array.isArray(p.lines)||!p.lines.length||p.lines.length>10000)throw Error("Pilihan kedaluwarsa atau tidak valid. Kembali ke Ruang Kerja Produksi.");
+  const seen=new Set<string>();
+  for(const l of p.lines){if(!l||typeof l.id!=="string"||!l.id.trim()||typeof l.sku!=="string"||!l.sku.trim()||typeof l.vendor!=="string"||!l.vendor.trim()||seen.has(l.id)||!Number.isSafeInteger(l.qty)||l.qty<=0||!Number.isSafeInteger(l.stock)||l.stock<0||!Number.isSafeInteger(l.incoming)||l.incoming<0)throw Error("Identitas atau jumlah pilihan tidak valid.");seen.add(l.id);}
+  return p;
+}
+function workspaceFresh(p:WorkspacePayload,all:PlanningItem[]):Record<string,Edit>{
+  const byId=new Map(all.map(r=>[r.variant_id,r]));
+  const numeric=(v:unknown)=>{if(typeof v!=="number"&&typeof v!=="string")return null;if(typeof v==="string"&&!v.trim())return null;const n=Number(v);return Number.isSafeInteger(n)&&n>=0?n:null;};
+  const mismatches:string[]=[];
+  const pairs:Array<[string,Edit]>=[];
+  for(const l of p.lines){const r=byId.get(l.id);if(!r||r.sku_master!==l.sku||r.vendor_name!==l.vendor||r.v4_status!=="SIMULATION_ONLY"||r.production_policy!=="ACTIVE_SIMULATION_ONLY"||numeric(r.v4_net_need_before_moq)!==l.qty||numeric(r.v4_stock_normal_units)!==l.stock||numeric(r.v4_incoming_po_final_units)!==l.incoming){mismatches.push(l.sku);continue;}pairs.push([l.id,{decision:"PROPOSE",qty:l.qty,notes:""}]);}
+  if(mismatches.length)throw Error("Data berubah untuk "+mismatches.length+" SKU ("+mismatches.slice(0,5).join(", ")+"). Perbarui rekomendasi dan pilih ulang. Tidak ada pilihan yang diimpor.");
+  return Object.fromEntries(pairs);
+}
+
 export default function ProductionReviewV42() {
+  const [r10Freeze,setR10Freeze]=useState(true);
+
   const [items, setItems] = useState<PlanningItem[]>([]);
+  const [workspaceImportedOnly,setWorkspaceImportedOnly]=useState(false);
+  const [workspaceImportError,setWorkspaceImportError]=useState("");
+  const workspaceLoadLock=useRef(false);
+  const workspaceAutoAttempt=useRef(false);
+  const workspaceFocusPending=useRef(false);
   const [edits, setEdits] = useState<Record<string, Edit>>({});
   const [savedEdits, setSavedEdits] = useState<Record<string, Edit>>({});
   const [skuSaveStates, setSkuSaveStates] = useState<
@@ -355,8 +382,16 @@ export default function ProductionReviewV42() {
     return id;
   }
 
-  async function loadPreview() {
-    if (loading || saving) return;
+  async function loadPreview(fromWorkspace = false) {
+    if (loading || saving || workspaceLoadLock.current) return;
+    setWorkspaceImportError("");
+    let workspacePayload:WorkspacePayload|null=null;
+    if(fromWorkspace){
+      if(batchId||dirty||Object.keys(edits).length||Object.keys(savedEdits).length||notes!==savedNotes||hasSimulationRequest){setWorkspaceImportError("Selesaikan atau simpan draft yang sedang dibuka sebelum memuat pilihan baru.");return;}
+      try{workspacePayload=workspaceRead(window.sessionStorage.getItem("hiprima.planning.v68.shortlist.v1"),Date.now());}catch(e){setWorkspaceImportError(e instanceof Error?e.message:"Pilihan tidak valid.");return;}
+    }
+    workspaceLoadLock.current=true;
+    setWorkspaceImportedOnly(false);
 
     setLoading(true);
     setError("");
@@ -365,6 +400,7 @@ export default function ProductionReviewV42() {
 
     try {
       const db = await requireUser();
+      if(workspacePayload){const {data,error}=await db.auth.getUser();if(error||data.user?.id!==workspacePayload.actor)throw Error("Pilihan berasal dari sesi akun berbeda. Buat pilihan baru.");}
       const all: PlanningItem[] = [];
       const seen = new Set<string>();
       let finished = false;
@@ -433,11 +469,21 @@ export default function ProductionReviewV42() {
         `${all.length} SKU dibaca: ${readyCount} siap untuk Draft, ` +
           `${all.length - readyCount} ditunda karena perlu pemeriksaan.`
       );
+      if(workspacePayload){
+        try{
+          workspaceRead(JSON.stringify(workspacePayload),Date.now());
+          const imported=workspaceFresh(workspacePayload,all);
+          setEdits(imported);setDirty(true);setSearch("");setPage(0);setWorkspaceImportedOnly(true);workspaceFocusPending.current=true;
+          try{window.sessionStorage.removeItem("hiprima.planning.v68.shortlist.v1");}catch{/* imported only into local draft */}
+          setMessage(Object.keys(imported).length+" SKU dimuat ke draft sementara. Periksa qty dan MOQ, lalu simpan melalui alur resmi.");
+        }catch(e){setWorkspaceImportError(e instanceof Error?e.message:"Pilihan tidak dapat diverifikasi.");}
+      }
     } catch (e) {
       setComplete(false);
       setError(e instanceof Error ? e.message : "Gagal memuat data.");
       setMessage("Data belum lengkap.");
     } finally {
+      workspaceLoadLock.current=false;
       setLoading(false);
     }
   }
@@ -454,6 +500,7 @@ export default function ProductionReviewV42() {
     const q = search.trim().toLowerCase();
 
     return eligible.filter((r) => {
+      if(workspaceImportedOnly&&!edits[r.variant_id])return false;
       if (!q) return true;
 
       return [
@@ -466,7 +513,7 @@ export default function ProductionReviewV42() {
         String(value ?? "").toLowerCase().includes(q)
       );
     });
-  }, [eligible, search]);
+  }, [eligible, search, workspaceImportedOnly, edits]);
 
   const pageSize = 10;
   const pages = Math.max(1, Math.ceil(visible.length / pageSize));
@@ -1200,6 +1247,20 @@ export default function ProductionReviewV42() {
   const readinessPassed =
     !!readiness?.sales.fresh && readinessLifecycleIssues.length === 0;
 
+  useEffect(() => {
+    if(workspaceAutoAttempt.current || new URLSearchParams(window.location.search).get("from")!=="workspace")return;
+    workspaceAutoAttempt.current=true;
+    try {
+      if(window.sessionStorage.getItem("hiprima.planning.v68.shortlist.v1"))void loadPreview(true);
+      else setWorkspaceImportError("Pilihan sementara tidak tersedia atau sudah digunakan. Kembali ke rekomendasi untuk memilih ulang.");
+    } catch {setWorkspaceImportError("Pilihan sementara tidak dapat dibaca. Kembali ke rekomendasi.");}
+  },[loadPreview]);
+  useEffect(() => {
+    if(!workspaceFocusPending.current || loading || !complete || !workspaceImportedOnly)return;
+    workspaceFocusPending.current=false;
+    const el=document.getElementById("wms-review-qty");
+    if(el){el.focus({preventScroll:true});el.scrollIntoView({block:"start",behavior:"auto"});}
+  },[loading,complete,workspaceImportedOnly]);
   return (
     <main data-wms-module="production" className="w-full min-w-0 max-w-full overflow-x-clip px-4 pt-6 pb-64 md:px-8 md:pb-44">
       <div className="mx-auto flex max-w-[1600px] min-w-0 flex-col gap-5">
@@ -1209,17 +1270,17 @@ export default function ProductionReviewV42() {
               HI.PRIMA WMS / PERENCANAAN PRODUKSI CERDAS
             </p>
             <h1 data-wms-page-title="" className="mt-1 text-2xl font-bold text-slate-900">
-              Tinjauan & Persetujuan Produksi V4.2
+              Draft Produksi · V6.8 R10
             </h1>
             <p className="mt-2 text-sm text-slate-600">
               Tahap Draft: pilih SKU, revisi jumlah, dan simpan keputusan.
             </p>
           </div>
           <Link
-            href="/production-planning/v4/moq/"
+            href="/production-planning/v4/"
             className="shrink-0 rounded-lg border border-slate-300 px-4 py-3 text-sm"
           >
-            Kembali ke Review MOQ
+            Kembali ke rekomendasi
           </Link>
         </div>
 
@@ -1234,12 +1295,16 @@ export default function ProductionReviewV42() {
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-4">
           <button
             type="button"
-            onClick={loadPreview}
+            onClick={()=>void loadPreview()}
             disabled={busy}
             className="shrink-0 rounded-lg bg-slate-900 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50"
           >
             {loading ? "Memuat..." : "Muat Simulasi V4"}
           </button>
+          <button type="button" disabled={busy||!!batchId||dirty||Object.keys(edits).length>0||Object.keys(savedEdits).length>0||hasSimulationRequest} onClick={()=>void loadPreview(true)} className="rounded-xl bg-teal-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-40">Muat ulang pilihan (jika diperlukan)</button>
+          <Link href="/production-planning/v4/" className="text-sm font-semibold text-teal-800 underline">Kembali ke rekomendasi</Link>
+          {workspaceImportError&&<p role="alert" className="basis-full rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{workspaceImportError}</p>}
+          <p className="basis-full text-xs text-slate-500">Pilihan hanya berlaku 30 menit pada tab dan akun yang sama. Sistem membaca ulang data; tidak ada draft tersimpan otomatis.</p>
           <span className="text-sm text-slate-600" role="status">
             {message || "Muat simulasi untuk memulai."}
           </span>
@@ -1451,14 +1516,7 @@ export default function ProductionReviewV42() {
               {checking ? "Sedang Memeriksa..." : "Periksa Kelayakan Produksi"}
             </button>
 
-            <button
-              type="button"
-              disabled
-              title="Menunggu validasi server, data penjualan, dan MOQ."
-              className="rounded-lg bg-slate-200 px-5 py-3 text-sm font-semibold text-slate-500"
-            >
-              Ajukan Approval — Belum Aktif
-            </button>
+            {batchId && !dirty && !busy && !checking && !checkingReadiness ? <Link href="/production-planning/v4/operations/" className="rounded-lg border border-teal-700 px-3 py-2 text-sm font-semibold text-teal-800">Ke Persetujuan →</Link> : <span className="px-2 text-xs text-slate-500">Simpan draft sebelum menuju Persetujuan.</span>}
           </div>
           {checkResultError && (
             <section
@@ -1580,10 +1638,11 @@ export default function ProductionReviewV42() {
           )}
           </div>
         </div>
-        <section className="min-w-0 rounded-xl border border-slate-200 bg-white">
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs text-slate-500" aria-label="Tahapan produksi"><span>1. Rekomendasi</span><span aria-hidden="true">›</span><strong aria-current="step" className="text-teal-800">2. Draft</strong><span aria-hidden="true">›</span><span>3. Persetujuan</span><span aria-hidden="true">›</span><span>4. PO</span><span aria-hidden="true">›</span><a href="/production-planning/orders/#r10-tracking" className="hover:underline">5. Tracking</a></div>
+        <section id="wms-review-qty" tabIndex={-1} className="min-w-0 rounded-xl border border-slate-200 bg-white">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
             <div>
-              <h2 className="font-bold">Review Qty per SKU</h2>
+              <h2 className="font-bold">Review jumlah produksi</h2><label className="mt-2 flex items-center gap-2 text-sm font-medium text-teal-900"><input type="checkbox" checked={workspaceImportedOnly} onChange={e=>{setWorkspaceImportedOnly(e.target.checked);setPage(0);}} className="h-4 w-4 accent-teal-700"/> Hanya SKU yang dipilih</label>
               <p className="text-xs text-slate-500">
                 {visible.length} SKU tersedia.
                 Produk bermasalah tidak dapat dipilih.
@@ -1601,8 +1660,9 @@ export default function ProductionReviewV42() {
             />
           </div>
 
-          <div className="max-w-full overflow-x-auto">
-            <table className="w-full min-w-[1450px] text-left text-sm">
+          <div className="flex flex-wrap items-center justify-end gap-2 border-b border-slate-200 px-3 py-1.5 text-xs text-slate-600"><span className="mr-auto">Geser tabel mendatar untuk melihat semua kolom.</span><button type="button" aria-pressed={r10Freeze} onClick={()=>setR10Freeze(v=>!v)} className={"rounded-md border px-2 py-1.5 font-medium "+(r10Freeze?"border-teal-700 bg-teal-50 text-teal-800":"border-slate-200 bg-white text-slate-600")}>{r10Freeze?"Lepas kunci produk":"Kunci produk"}</button><button type="button" onClick={()=>document.getElementById("r10-review-table")?.scrollTo({left:0})} className="rounded-md border border-slate-200 bg-white px-2 py-1.5 font-medium text-teal-800">Ke awal tabel</button></div>
+<div id="r10-review-table" tabIndex={0} aria-label="Tabel Draft Produksi, dapat digeser" className="max-w-full overflow-x-auto">
+            <table className="w-full min-w-[1280px] text-left text-[13px] border-separate border-spacing-0">
               <thead className="bg-slate-50">
                 <tr>
                   {[
@@ -1618,7 +1678,7 @@ export default function ProductionReviewV42() {
                     "Status Simpan",
                     "Simpan SKU",
                   ].map((name) => (
-                    <th key={name} className="border-b border-slate-200 px-3 py-3">
+                    <th key={name} className={"border-b border-slate-200 px-3 py-2 whitespace-nowrap"+(name==="SKU / Produk"&&r10Freeze?" sticky left-0 z-20 bg-slate-100 shadow-[1px_0_0_#cbd5e1]":"") }>
                       {name}
                     </th>
                   ))}
@@ -1641,7 +1701,7 @@ export default function ProductionReviewV42() {
                   return (
                     <tr key={r.variant_id}
                         className="border-b border-slate-100 align-top">
-                      <td className="px-3 py-3">
+                      <td className={"px-3 py-2 min-w-[190px]"+(r10Freeze?" sticky left-0 z-10 bg-white shadow-[1px_0_0_#cbd5e1]":"") }>
                         <p className="font-semibold">{r.sku_master}</p>
                         <p className="text-xs text-slate-500">
                           {r.product_name}
@@ -1651,23 +1711,23 @@ export default function ProductionReviewV42() {
                         </p>
                       </td>
 
-                      <td className="px-3 py-3">
+                      <td className="px-3 py-2">
                         {r.vendor_name || "—"}
                       </td>
-                      <td className="px-3 py-3">
+                      <td className="px-3 py-2 text-right tabular-nums">
                         {fmt(r.v4_stock_normal_units)}
                       </td>
-                      <td className="px-3 py-3">
+                      <td className="px-3 py-2 text-right tabular-nums">
                         {fmt(r.v4_incoming_po_final_units)}
                       </td>
-                      <td className="px-3 py-3">
+                      <td className="px-3 py-2 text-right tabular-nums">
                         {fmt(r.target_stock_position_units)}
                       </td>
-                      <td className="px-3 py-3 font-semibold">
+                      <td className="px-3 py-2 font-semibold text-right tabular-nums">
                         {fmt(r.v4_net_need_before_moq)}
                       </td>
 
-                      <td className="px-3 py-3">
+                      <td className="px-3 py-2">
                         <select
                           value={edit?.decision ?? ""}
                           disabled={busy || hasSimulationRequest}
@@ -1688,7 +1748,7 @@ export default function ProductionReviewV42() {
                         </select>
                       </td>
 
-                      <td className="px-3 py-3">
+                      <td className="px-3 py-2">
                         <input
                           type="number"
                           min={0}
@@ -1705,11 +1765,12 @@ export default function ProductionReviewV42() {
                               qty: Number(e.target.value),
                             })
                           }
-                          className="w-28 rounded-lg border border-slate-300 px-2 py-2 disabled:bg-slate-100"
+                          className="w-24 rounded-lg border border-slate-300 px-2 py-2 disabled:bg-slate-100"
                         />
+                        {edit?.decision === "PROPOSE" && r.v4_net_need_before_moq != null && Number.isFinite(Number(r.v4_net_need_before_moq)) && Number.isFinite(edit.qty) && <p className={"mt-1 text-xs tabular-nums "+(edit.qty===Number(r.v4_net_need_before_moq)?"text-slate-500":"text-amber-800")}>{edit.qty===Number(r.v4_net_need_before_moq)?"Sesuai saran":"Selisih "+(edit.qty-Number(r.v4_net_need_before_moq)>0?"+":"")+fmt(edit.qty-Number(r.v4_net_need_before_moq))+" pcs"}</p>}
                       </td>
 
-                      <td className="px-3 py-3">
+                      <td className="px-3 py-2">
                         <input
                           value={edit?.notes ?? ""}
                           disabled={busy || hasSimulationRequest || !edit}
@@ -1723,7 +1784,7 @@ export default function ProductionReviewV42() {
                         />
                       </td>
 
-                      <td className="px-3 py-3">
+                      <td className="px-3 py-2">
                         <span
                           role="status"
                           className={
@@ -1738,7 +1799,7 @@ export default function ProductionReviewV42() {
                         </span>
                       </td>
 
-                      <td className="px-3 py-3">
+                      <td className="px-3 py-2">
                         <button
                           type="button"
                           onClick={() => void saveSku(r.variant_id)}
@@ -1788,6 +1849,33 @@ export default function ProductionReviewV42() {
             </div>
           </div>
         </section>
+        {groupReview.length > 0 && (
+          <section className="rounded-xl border border-slate-200 bg-white p-4">
+            <h2 className="font-bold">Pemeriksaan MOQ Draft</h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Pemeriksaan awal di browser, bukan validasi approval server.
+            </p>
+
+            <div className="mt-3 max-h-60 overflow-auto">
+              {groupReview.map((g) => (
+                <div key={g.name + g.type}
+                     className="flex flex-wrap justify-between gap-2 border-b border-slate-100 py-2 text-sm">
+                  <span className="font-medium">{g.name}</span>
+                  <span>
+                    Qty {fmt(g.qty)} / MOQ {fmt(g.moq)}
+                  </span>
+                  <span className={
+                    g.warning === "Memenuhi minimum"
+                      ? "text-emerald-700"
+                      : "text-amber-700"
+                  }>
+                    {g.warning}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         {readiness &&
           !dirty &&
@@ -1907,11 +1995,11 @@ export default function ProductionReviewV42() {
               </p>
             </section>
           )}
-        <SimulationApprovalPanel
+        <details className="rounded-xl border border-slate-200 bg-white px-4 py-3"><summary className="cursor-pointer text-sm font-semibold text-slate-600">Pengujian lanjutan · Approval simulasi (opsional)</summary><p className="mt-2 text-xs text-slate-500">Bukan tahapan wajib persetujuan operasional. Gunakan hanya untuk pengujian.</p><div className="mt-3"><SimulationApprovalPanel
           batchId={batchId}
           dirty={dirty}
           busy={busy || checking || checkingReadiness}
-        />
+        /></div></details>
         {preflight && (
           <section
             role="status"
@@ -1971,33 +2059,7 @@ export default function ProductionReviewV42() {
           </section>
         )}
 
-        {groupReview.length > 0 && (
-          <section className="rounded-xl border border-slate-200 bg-white p-4">
-            <h2 className="font-bold">Pemeriksaan MOQ Draft</h2>
-            <p className="mt-1 text-xs text-slate-500">
-              Pemeriksaan awal di browser, bukan validasi approval server.
-            </p>
-
-            <div className="mt-3 max-h-60 overflow-auto">
-              {groupReview.map((g) => (
-                <div key={g.name + g.type}
-                     className="flex flex-wrap justify-between gap-2 border-b border-slate-100 py-2 text-sm">
-                  <span className="font-medium">{g.name}</span>
-                  <span>
-                    Qty {fmt(g.qty)} / MOQ {fmt(g.moq)}
-                  </span>
-                  <span className={
-                    g.warning === "Memenuhi minimum"
-                      ? "text-emerald-700"
-                      : "text-amber-700"
-                  }>
-                    {g.warning}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+        
 
         <p className="text-xs text-slate-500">
           Simpan Draft menyimpan catatan dan usulan jumlah, bukan keputusan

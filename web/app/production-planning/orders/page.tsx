@@ -28,6 +28,69 @@ type VerifiedCommercialPo = {
 const officialAmount=(value:number)=>new Intl.NumberFormat("id-ID",{minimumFractionDigits:0,maximumFractionDigits:2}).format(value);
 const officialSameMoney=(a:unknown,b:unknown)=>Math.round(Number(a)*100)===Math.round(Number(b)*100);
 
+// HIPRIMA_V68_R10: tracking uses existing PO overview rows; no new fetch or write.
+type R10Filter = "ALL"|"ACTIVE"|"LATE"|"DUE"|"NO_ETA"|"PARTIAL"|"DONE"|"DRAFT"|"CANCELLED"|"CHECK"|"UNCONFIRMED"|"IN_PRODUCTION"|"READY_AT_VENDOR"|"IN_TRANSIT";
+function r10Day(value: unknown): number|null {
+  if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;
+  const d=Date.parse(value+"T00:00:00Z");
+  return Number.isFinite(d)&&new Date(d).toISOString().slice(0,10)===value?d/86400000:null;
+}
+function r10Today(): number {
+  const p=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+  const get=(k:string)=>p.find(x=>x.type===k)?.value??"";
+  return r10Day(get("year")+"-"+get("month")+"-"+get("day"))??NaN;
+}
+function r10Qty(v:unknown):number|null {
+  if(typeof v!=="number"&&(typeof v!=="string"||!v.trim()))return null;
+  const n=Number(v);return Number.isSafeInteger(n)&&n>=0?n:null;
+}
+function r10Tracking(l:Line,o:Order|undefined,today:number) {
+  const ordered=r10Qty(l.ordered_qty),cancelled=r10Qty(l.cancelled_qty),received=r10Qty(l.received_qty),remaining=r10Qty(l.remaining_qty);
+  const valid=ordered!==null&&cancelled!==null&&received!==null&&remaining!==null&&cancelled+received+remaining===ordered;
+  const effective=valid?ordered!-cancelled!:null;
+  const stage=String(l.progress??"");const status=String(l.po_status??"");
+  const date=r10Day(l.eta_date),delta=date!==null&&Number.isFinite(today)?date-today:null;
+  const conflict=!!o&&o.status!==status;
+  const active=valid&&!conflict&&status==="FINAL"&&remaining!>0;
+  const partial=valid&&!conflict&&["FINAL","CLOSED"].includes(status)&&received!>0&&remaining!>0;
+  const done=valid&&!conflict&&["FINAL","CLOSED"].includes(status)&&effective!>0&&received===effective&&remaining===0;
+  const check=!valid||!o||conflict||!l.variant_id||!["DRAFT","FINAL","CLOSED","CANCELLED"].includes(status)||(status==="CLOSED"&&remaining!==0)||(active&&!["UNCONFIRMED","IN_PRODUCTION","READY_AT_VENDOR","IN_TRANSIT"].includes(stage));
+  const flags:R10Filter[]=["ALL"];
+  if(status==="DRAFT")flags.push("DRAFT");
+  if(status==="CANCELLED"||(valid&&effective===0&&cancelled!>0&&status!=="DRAFT"))flags.push("CANCELLED");
+  if(active){flags.push("ACTIVE");if(delta===null)flags.push("NO_ETA");else if(delta<0)flags.push("LATE");else if(delta<=7)flags.push("DUE");if(["UNCONFIRMED","IN_PRODUCTION","READY_AT_VENDOR","IN_TRANSIT"].includes(stage))flags.push(stage as R10Filter);}
+  if(partial)flags.push("PARTIAL");if(done)flags.push("DONE");if(check)flags.push("CHECK");
+  const percent=valid&&effective!>0?Math.floor(received!/effective!*100):null;
+  const timing=flags.includes("LATE")?`Terlambat ${-delta!} hari`:flags.includes("DUE")?delta===0?"ETA hari ini":`ETA ${delta} hari lagi`:flags.includes("NO_ETA")?"ETA belum valid":"—";
+  const issue=!valid?"Periksa angka qty":!o?"Header PO tidak terbaca":conflict?"Status PO tidak konsisten":!l.variant_id?"SKU belum mapping":check?"Periksa status/progres":"";
+  const rank=flags.includes("LATE")?0:flags.includes("CHECK")?1:flags.includes("DUE")?2:flags.includes("NO_ETA")?3:active?4:status==="DRAFT"?5:6;
+  return {ordered,cancelled,received,remaining,valid,active,partial,done,percent,delta,timing,issue,rank,flags,stage,status};
+}
+function R10TrackingPanel({orders,lines,busy,onOpen}:{orders:Order[];lines:Line[];busy:boolean;onOpen:(id:string)=>void}) {
+  const [filter,setFilter]=useState<R10Filter>("ACTIVE");
+  const [query,setQuery]=useState("");const [vendor,setVendor]=useState("");const [page,setPage]=useState(1);
+  const [sort,setSort]=useState("priority");
+  useEffect(()=>{if(window.location.hash!=="#r10-tracking")return;const frame=window.requestAnimationFrame(()=>document.getElementById("r10-tracking")?.scrollIntoView({block:"start"}));return ()=>window.cancelAnimationFrame(frame);},[]);
+  const today=r10Today();
+  const records=useMemo(()=>{const headers=new Map(orders.map(o=>[o.id,o]));const counts=new Map<string,number>();for(const l of lines)counts.set(l.id,(counts.get(l.id)??0)+1);return lines.map((l,i)=>{const o=headers.get(l.po_id);const info=r10Tracking(l,o,today);if((counts.get(l.id)??0)>1){if(!info.flags.includes("CHECK"))info.flags.push("CHECK");info.issue="ID item ganda; periksa sumber";}return {l,o,info,i};});},[orders,lines,today]);
+  const vendorNames=[...new Set(records.map(x=>x.l.vendor_name).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"id"));
+  const opts:{key:R10Filter;label:string}[]=[{key:"ALL",label:"Semua item"},{key:"ACTIVE",label:"PO Final tersisa"},{key:"LATE",label:"Terlambat"},{key:"DUE",label:"ETA ≤ 7 hari"},{key:"NO_ETA",label:"ETA belum valid"},{key:"PARTIAL",label:"Diterima sebagian"},{key:"DONE",label:"Selesai diterima"},{key:"DRAFT",label:"Draft"},{key:"CANCELLED",label:"Dibatalkan"},{key:"CHECK",label:"Periksa data"},{key:"UNCONFIRMED",label:"Belum dikonfirmasi"},{key:"IN_PRODUCTION",label:"Dalam produksi"},{key:"READY_AT_VENDOR",label:"Ready di vendor"},{key:"IN_TRANSIT",label:"Dalam pengiriman"}];
+  const visible=records.filter(({l,info})=>info.flags.includes(filter)&&(!vendor||l.vendor_name===vendor)&&(!query.trim()||[l.po_number,l.source_sku,l.source_product_name,l.vendor_name].join(" ").toLocaleLowerCase("id").includes(query.trim().toLocaleLowerCase("id")))).sort((a,b)=>{const x=a.info,y=b.info;return (sort==="eta"?(x.delta??Infinity)-(y.delta??Infinity):sort==="remaining"?(y.remaining??-1)-(x.remaining??-1):sort==="vendor"?String(a.l.vendor_name).localeCompare(String(b.l.vendor_name),"id"):x.rank-y.rank||(x.delta??Infinity)-(y.delta??Infinity))||String(a.l.po_number).localeCompare(String(b.l.po_number),"id")||String(a.l.source_sku).localeCompare(String(b.l.source_sku),"id")||a.i-b.i;});
+  const pageCount=Math.max(1,Math.ceil(visible.length/25)),safePage=Math.min(page,pageCount);
+  const number=(n:number|null)=>n===null?"—":n.toLocaleString("id-ID");
+  const stageLabel=(s:string)=>({UNCONFIRMED:"Belum dikonfirmasi",IN_PRODUCTION:"Dalam produksi",READY_AT_VENDOR:"Ready di vendor",IN_TRANSIT:"Dalam pengiriman"} as Record<string,string>)[s]||s||"—";
+  const statusLabel=(s:string)=>({DRAFT:"Draft",FINAL:"Final",CLOSED:"Ditutup",CANCELLED:"Dibatalkan"} as Record<string,string>)[s]||s||"—";
+  return <section id="r10-tracking" className="min-w-0 scroll-mt-4 space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" aria-label="Production Tracking R10">
+    <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-[11px] font-bold uppercase tracking-wide text-teal-800">Tahap 5 · Tracking</p><h2 className="text-lg font-bold text-slate-900">Production Tracking · V6.8 R10</h2><p className="text-xs text-slate-600">Pantau progres vendor, sisa pesanan dan ETA per SKU. Klik Buka PO untuk tindakan resmi pada pesanan existing.</p></div><span className="rounded-md border border-slate-200 px-2 py-1 text-xs text-slate-500">Read-only · {records.length} item terbaca</span></div>
+    <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">{opts.filter(x=>["ACTIVE","LATE","DUE","PARTIAL","DONE","CHECK"].includes(x.key)).map(x=><button key={x.key} type="button" aria-pressed={filter===x.key} onClick={()=>{setFilter(x.key);setPage(1);}} className={"rounded-xl border p-3 text-left "+(filter===x.key?"border-teal-700 bg-teal-50 ring-1 ring-teal-700":"border-slate-200 bg-white hover:bg-slate-50")}><span className="block text-xs text-slate-600">{x.label}</span><strong className={"block text-xl tabular-nums "+(x.key==="LATE"?"text-amber-800":"text-slate-900")}>{records.filter(r=>r.info.flags.includes(x.key)).length}</strong><span className="text-[10px] text-slate-500">baris SKU PO</span></button>)}</div>
+    <div className="flex flex-wrap items-center gap-2"><input type="search" aria-label="Cari tracking" placeholder="Cari PO, produk, SKU, vendor..." className="min-w-[200px] flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm" value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}}/><select aria-label="Filter tracking vendor" className="max-w-[200px] rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm" value={vendor} onChange={e=>{setVendor(e.target.value);setPage(1);}}><option value="">Semua vendor</option>{vendorNames.map(v=><option key={v} value={v}>{v}</option>)}</select><select aria-label="Filter tracking status" className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm" value={filter} onChange={e=>{setFilter(e.target.value as R10Filter);setPage(1);}}>{opts.map(x=><option key={x.key} value={x.key}>{x.label}</option>)}</select><select aria-label="Urutan tracking" className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm" value={sort} onChange={e=>{setSort(e.target.value);setPage(1);}}><option value="priority">Prioritas follow-up</option><option value="eta">ETA terdekat</option><option value="remaining">Sisa terbanyak</option><option value="vendor">Nama vendor</option></select><button type="button" className="px-2 py-2 text-xs font-semibold text-teal-800" onClick={()=>{setQuery("");setVendor("");setFilter("ALL");setSort("priority");setPage(1);}}>Reset</button></div>
+    <div className="max-h-[62vh] overflow-auto rounded-xl border border-slate-200" tabIndex={0} aria-label="Tabel tracking, dapat digeser"><table className="w-full min-w-[1090px] border-separate border-spacing-0 text-left text-xs"><thead className="sticky top-0 z-20 bg-teal-50 text-teal-950"><tr>{["PO / Vendor","Produk / SKU","Qty PO","Batal","Terima","Sisa","% terima","Progres vendor","ETA / Follow-up","Tindakan"].map((h,i)=><th key={h} scope="col" className={"whitespace-nowrap border-b border-teal-100 px-2 py-2.5 "+(i>=2&&i<=6?"text-right":"")}>{h}</th>)}</tr></thead><tbody>{visible.slice((safePage-1)*25,safePage*25).map(({l,o,info,i})=><tr key={l.id+":"+i} className={i%2?"bg-slate-50":"bg-white"}><td className="border-b border-slate-100 px-2 py-2"><strong className="block">{l.po_number||"—"}</strong><span className="block text-slate-600">{l.vendor_name||"—"}</span><span className="block text-[10px] text-slate-500">{statusLabel(info.status)}</span></td><td className="border-b border-slate-100 px-2 py-2"><strong className="block max-w-[210px] break-words">{l.source_product_name||l.source_sku||"—"}</strong><span className="block break-words text-slate-600">{l.source_sku||"—"}</span></td>{[info.ordered,info.cancelled,info.received,info.remaining].map((n,j)=><td key={j} className={"border-b border-slate-100 px-2 py-2 text-right tabular-nums "+(j===3?"font-bold text-teal-800":"")}>{number(n)}</td>)}<td className="border-b border-slate-100 px-2 py-2 text-right tabular-nums">{info.percent===null?"—":info.percent+"%"}</td><td className="border-b border-slate-100 px-2 py-2"><span className="block">{stageLabel(info.stage)}</span><span className="block text-slate-500">{info.done?"Selesai diterima":info.partial?"Diterima sebagian":display(l.tracking_status||"—")}</span></td><td className="border-b border-slate-100 px-2 py-2"><span className="block whitespace-nowrap">{r10Day(l.eta_date)===null?"—":l.eta_date}</span>{info.timing!=="—"&&<span className={"block "+(info.flags.includes("LATE")?"font-bold text-amber-800":"text-slate-600")}>{info.timing}</span>}{info.issue&&<span className="block text-amber-800">{info.issue}</span>}</td><td className="border-b border-slate-100 px-2 py-2"><button type="button" className="whitespace-nowrap rounded-lg border border-teal-700 px-2 py-1.5 font-semibold text-teal-800 disabled:opacity-40" disabled={busy||!o} onClick={()=>onOpen(l.po_id)}>Buka PO</button></td></tr>)}</tbody></table>{visible.length===0&&<p className="p-6 text-center text-sm text-slate-500">Tidak ada item pada filter ini. Pilih Semua item untuk melihat data yang tersedia.</p>}</div>
+    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600"><span>{visible.length} item sesuai filter · halaman {safePage}/{pageCount}</span><div className="flex gap-2"><button type="button" disabled={safePage<=1} onClick={()=>setPage(Math.max(1,safePage-1))} className="rounded-lg border px-3 py-2 disabled:opacity-40">Sebelumnya</button><button type="button" disabled={safePage>=pageCount} onClick={()=>setPage(Math.min(pageCount,safePage+1))} className="rounded-lg border px-3 py-2 disabled:opacity-40">Berikutnya</button></div></div>
+    <p className="text-[11px] leading-relaxed text-slate-500">Ringkasan hanya mencakup baris yang dibaca halaman PO existing (batas query/RLS tetap berlaku); kategori dapat tumpang tindih. Terlambat = ETA per item sebelum hari ini (WIB), hanya PO Final dengan sisa valid. Persentase penerimaan = diterima ÷ (qty PO − batal). Ready di vendor bukan stok gudang. Tidak ada perubahan data dari filter tracking.</p>
+  </section>;
+}
+
+
 export default function ProductionOrdersPage() {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
@@ -606,7 +669,8 @@ const poVendorName=(vendorId:string)=>vendors.find(v=>v.id===vendorId)?.vendor_n
   return <main data-wms-module="production" className="min-w-0 flex-1 overflow-x-hidden p-4 md:p-6 lg:p-8">
       <div className="mx-auto max-w-7xl min-w-0 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><h1 data-wms-page-title="" className="text-2xl font-bold">Pesanan Produksi & Barang Masuk</h1><p className="text-sm text-slate-500">PO Final, kesiapan vendor, pengiriman, dan penerimaan WMS</p></div>
+          <div><p data-wms-hero-copy="" className="text-xs font-semibold uppercase tracking-[0.12em] text-wms-teal">HI.PRIMA WMS / PERENCANAAN PRODUKSI</p>
+<h1 data-wms-page-title="" className="text-2xl font-bold">PO & Tracking · V6.8 R10</h1><p className="text-sm text-slate-500">PO Final, kesiapan vendor, pengiriman, dan penerimaan WMS</p></div>
           <button className={soft} disabled={busy} onClick={()=>void run("Refresh",reload)}>Perbarui Data</button>
         </div>
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Data Excel awal masih <b>Review/Draft</b>. Barang Ready berarti selesai diproduksi di vendor, <b>bukan</b> sudah diterima gudang. Incoming aktif hanya dari PO Final; stok bertambah hanya melalui Inbound WMS.</div>
@@ -617,6 +681,7 @@ const poVendorName=(vendorId:string)=>vendors.find(v=>v.id===vendorId)?.vendor_n
             {[["Data Excel (Review)",initialQty],["Ready di Vendor (Excel)",readyQty],["Incoming PO Final",activeQty],["Sudah Diterima PO Final",receivedQty]].map(([label,value])=><div key={String(label)} className="rounded-xl border bg-white p-4"><p className="text-xs text-slate-500">{label}</p><p className="mt-1 text-xl font-bold">{money(Number(value))} <span className="text-xs font-normal">pcs</span></p></div>)}
           </div>
           <div className="flex flex-wrap gap-2"><button className={tab==="po"?btn:soft} onClick={()=>setTab("po")}>PO & Penerimaan</button><button className={tab==="initial"?btn:soft} onClick={()=>setTab("initial")}>Data Excel Awal ({initial.length} baris)</button></div>
+          {tab==="po"&&["owner","admin","warehouse_manager"].includes(profileRole)&&!loading&&!error&&<R10TrackingPanel orders={orders} lines={lines} busy={busy} onOpen={selectPoAndScroll}/>}
           {tab==="initial" ? <section className="space-y-3 rounded-xl border bg-white p-4">
             <h2 className="text-lg font-bold">Review PO dari Excel</h2><p className="text-sm text-slate-600">Satu kelompok vendor + tanggal belum tentu satu PO resmi. Periksa nomor PO dan pemetaan vendor sebelum mengubahnya menjadi Draft. Tidak ada incoming aktif sampai PO difinalisasi.</p>
             <div className="overflow-x-auto"><table className="min-w-[820px] w-full text-left text-sm"><thead><tr className="border-b bg-slate-100"><th className="p-2">Tanggal</th><th className="p-2">Vendor Sumber</th><th className="p-2">Baris</th><th className="p-2">Qty</th><th className="p-2">Ready</th><th className="p-2">Sudah Dipindah</th><th className="p-2">Tindakan</th></tr></thead><tbody>{groups.map(g=><tr key={g.key} className="border-b"><td className="p-2">{g.date}</td><td className="p-2">{g.vendor}</td><td className="p-2">{g.rows}</td><td className="p-2">{money(g.qty)}</td><td className="p-2">{money(g.ready)}</td><td className="p-2">{g.imported}/{g.rows}</td><td className="p-2"><button disabled={busy||g.imported===g.rows} className={soft} onClick={()=>{setGroupKey(g.key);setPoDate(g.date);setPoNumber("");setVendorId("");}}>Pilih Grup</button></td></tr>)}</tbody></table></div>

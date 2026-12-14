@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useCallback, useEffect, useRef } from "react";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/client";
 
@@ -36,21 +36,105 @@ const numberValue = (value: unknown) => {
     : n;
 };
 
+const planningQty = (v: unknown): number | null => {
+  if (typeof v !== "number" && typeof v !== "string") return null;
+  if (typeof v === "string" && !v.trim()) return null;
+  const n = Number(v);
+  return Number.isSafeInteger(n) && n >= 0 ? n : null;
+};
+const planningStatus = (r: PlanningRow) => {
+  const stock = planningQty(r.v4_stock_normal_units);
+  const incoming = planningQty(r.v4_incoming_po_final_units);
+  const need = planningQty(r.v4_net_need_before_moq);
+  if (typeof r.variant_id !== "string" || !r.variant_id.trim() || typeof r.sku_master !== "string" || !r.sku_master.trim() || typeof r.vendor_name !== "string" || !r.vendor_name.trim() || r.v4_status !== "SIMULATION_ONLY" || r.production_policy !== "ACTIVE_SIMULATION_ONLY" || stock === null || incoming === null || need === null) return "REVIEW";
+  if (need > 0) return "NEED";
+  if (incoming > 0) return "INCOMING";
+  return "NO_NEED";
+};
+
+type DecisionFields = {sold_7?:unknown;sold_30?:unknown;sold_90?:unknown;velocity_30?:unknown;forecast_daily?:unknown;sales_trend?:unknown;forecast_quality?:unknown;abc_class?:unknown;vendor_lead_time_days?:unknown;lead_time_source?:unknown;vendor_lifecycle_status?:unknown;vendor_review_status?:unknown;safety_days?:unknown};
+const decisionFields=(r:PlanningRow)=>r as PlanningRow & DecisionFields;
+const decisionNum=(v:unknown):number|null=>{if(typeof v!=="number"&&typeof v!=="string")return null;if(typeof v==="string"&&!v.trim())return null;const n=Number(v);return Number.isFinite(n)&&n>=0?n:null;};
+const decisionADS=(r:PlanningRow)=>{const sales=decisionNum(decisionFields(r).sold_90);return sales===null?null:sales/90;};
+const decisionForecast=(r:PlanningRow)=>decisionNum(decisionFields(r).forecast_daily);
+const decisionSCD=(r:PlanningRow)=>{const forecast=decisionForecast(r),stock=decisionNum(r.v4_stock_normal_units);return forecast!==null&&forecast>0&&stock!==null&&r.v4_status==="SIMULATION_ONLY"?stock/forecast:null;};
+const decisionTrendRatio=(r:PlanningRow,short:7|30,long:30|90)=>{const d=decisionFields(r),a=decisionNum(short===7?d.sold_7:d.sold_30),b=decisionNum(long===30?d.sold_30:d.sold_90);return a===null||b===null||b===0?null:(a/short/(b/long)-1)*100;};
+const decisionGap=(r:PlanningRow)=>{const d=decisionFields(r),scd=decisionSCD(r),lt=decisionNum(d.vendor_lead_time_days);return scd===null||lt===null||lt<=0||d.lead_time_source!=="VERIFIED_VENDOR"?null:Math.max(0,lt-scd);};
+const decisionRisk=(r:PlanningRow)=>{const gap=decisionGap(r),incoming=decisionNum(r.v4_incoming_po_final_units);if(planningStatus(r)==="REVIEW")return "Periksa data";if(gap===null||incoming===null)return "Belum dinilai";if(gap>0)return incoming>0?"Cek ETA PO":"Risiko kekurangan";return "Cukup selama LT";};
+const decisionReason=(r:PlanningRow)=>{const risk=decisionRisk(r),gap=decisionGap(r);if(risk==="Risiko kekurangan"&&gap!==null)return "Potensi gap "+format(gap)+" hari; cek saldo & sales.";if(risk==="Cek ETA PO")return "SCD di bawah LT; cek jadwal kedatangan PO.";if(risk==="Cukup selama LT"&&planningStatus(r)==="NEED")return "SCD mencapai LT; kebutuhan mengikuti target engine.";return tableReason(r);};
+const decisionTrend=(r:PlanningRow)=>{const v=tableText(decisionFields(r).sales_trend);return ({RISING:"Naik",STABLE:"Stabil",DECLINING:"Turun",NO_RECENT_SALES:"Tanpa sales baru"} as Record<string,string>)[v]||v||"—";};
+
+const decisionRiskQty=(r:PlanningRow):number|null=>{const d=decisionFields(r),stock=decisionNum(r.v4_stock_normal_units),forecast=decisionForecast(r),lt=decisionNum(d.vendor_lead_time_days);if(planningStatus(r)==="REVIEW"||r.v4_status!=="SIMULATION_ONLY"||d.lead_time_source!=="VERIFIED_VENDOR"||stock===null||forecast===null||forecast<=0||lt===null||lt<=0||decisionNum(r.v4_incoming_po_final_units)===null)return null;return Math.max(0,Math.ceil(forecast*lt-stock));};
+const priorityRank=(r:PlanningRow)=>planningStatus(r)==="NEED"?0:decisionRisk(r)==="Cek ETA PO"?1:planningStatus(r)==="REVIEW"?2:3;
+const priorityCompare=(a:PlanningRow,b:PlanningRow)=>{const rank=priorityRank(a)-priorityRank(b);if(rank)return rank;const ra=decisionRiskQty(a),rb=decisionRiskQty(b);if((ra===null)!==(rb===null))return ra===null?1:-1;return (rb??0)-(ra??0)||(planningQty(b.v4_net_need_before_moq)??0)-(planningQty(a.v4_net_need_before_moq)??0)||(decisionGap(b)??0)-(decisionGap(a)??0)||tableText(a.sku_master).localeCompare(tableText(b.sku_master))||tableText(a.variant_id).localeCompare(tableText(b.variant_id));};
+const moqIdentity=(r:PlanningRow)=>{const d=r as PlanningRow & {product_code?:unknown;color?:unknown};return {code:tableText(d.product_code),vendor:tableText(r.vendor_name),color:tableText(d.color),type:tableText(r.vendor_moq_type)};};
+function selectionMoq(chosen:PlanningRow[],all:PlanningRow[]){
+ const groups=new Map<string,{label:string;vendor:string;scope:string;qty:number;count:number;min:number|null;note:string}>();
+ for(const r of chosen){const id=moqIdentity(r),d=decisionFields(r);const typeValid=["PER_PRODUCT","PER_COLOR","BY_REQUEST"].includes(id.type);const identity=!!id.code&&!!id.vendor&&typeValid&&(id.type!=="PER_COLOR"||!!id.color);const key=identity?JSON.stringify([id.code,id.vendor,id.type,id.type==="PER_COLOR"?id.color:""]):JSON.stringify(["unknown",r.variant_id]);
+ const qty=planningQty(r.v4_net_need_before_moq);const min=planningQty(r.vendor_moq_quantity);const related=identity?all.filter(x=>{const a=moqIdentity(x);return a.code===id.code&&a.vendor===id.vendor&&(id.type!=="PER_COLOR"||a.color===id.color||!a.color);}):[];
+ const sameModel=identity?all.filter(x=>{const a=moqIdentity(x);return a.code===id.code&&a.vendor===id.vendor;}):[];
+ const consistent=identity&&sameModel.every(x=>moqIdentity(x).type===id.type)&&related.length>0&&related.every(x=>{const a=moqIdentity(x),f=decisionFields(x);return a.type===id.type&&(id.type!=="PER_COLOR"||a.color===id.color)&&f.lead_time_source==="VERIFIED_VENDOR"&&f.vendor_review_status==="VERIFIED"&&(id.type==="BY_REQUEST"||planningQty(x.vendor_moq_quantity)===min);});
+ const valid=consistent&&d.lead_time_source==="VERIFIED_VENDOR"&&d.vendor_review_status==="VERIFIED"&&qty!==null&&(id.type==="BY_REQUEST"||(min!==null&&min>0));
+ const note=!valid?"Cakupan / parameter perlu verifikasi":id.type==="BY_REQUEST"?"Konfirmasi vendor":"";
+ const scope=id.type==="PER_PRODUCT"?"Per produk":id.type==="PER_COLOR"?"Warna: "+(id.color||"—"):id.type==="BY_REQUEST"?"By Request":"Belum diketahui";
+ const existing=groups.get(key);if(existing){existing.qty+=(qty??0);existing.count++;if(note||existing.min!==(valid&&id.type!=="BY_REQUEST"?min:null)){existing.min=null;existing.note=note||"Parameter tidak konsisten";}}else groups.set(key,{label:id.code||tableText(r.sku_master),vendor:id.vendor||"Vendor belum tersedia",scope,qty:qty??0,count:1,min:valid&&id.type!=="BY_REQUEST"?min:null,note});
+ }return Array.from(groups.values());
+}
+
+type TableSortKey = "priority" | "product" | "sku" | "vendor" | "stock" | "incoming" | "target" | "need" | "lead" | "moq" | "status" | "s7" | "s30" | "s90" | "ads" | "scd" | "trend" | "vendorlt" | "lifecycle" | "risk" | "forecast" | "abc" | "trend90" | "trend7" | "safety" | "riskqty";
+const tableText=(v:unknown)=>String(v??"").trim();
+const tableNumber=(r:PlanningRow,k:TableSortKey):number|null=>{
+  switch(k){case "riskqty":return decisionRiskQty(r);case "trend90":return decisionTrendRatio(r,30,90);case "trend7":return decisionTrendRatio(r,7,30);case "safety":return decisionNum(decisionFields(r).safety_days);case "s7":return decisionNum(decisionFields(r).sold_7);case "s30":return decisionNum(decisionFields(r).sold_30);case "s90":return decisionNum(decisionFields(r).sold_90);case "ads":return decisionADS(r);case "scd":return decisionSCD(r);case "vendorlt":return decisionNum(decisionFields(r).vendor_lead_time_days);case "forecast":return decisionNum(decisionFields(r).forecast_daily);case "stock":return planningQty(r.v4_stock_normal_units);case "incoming":return planningQty(r.v4_incoming_po_final_units);case "target":return planningQty(r.target_stock_position_units);case "need":return planningQty(r.v4_net_need_before_moq);case "lead":return planningQty(r.effective_lead_time_days);case "moq":return planningQty(r.vendor_moq_quantity);default:return null;}
+};
+function tableRows(input:PlanningRow[],vendor:string,zero:boolean,only:boolean,picked:string[],sort:TableSortKey,desc:boolean){
+  const set=new Set(picked);
+  const result=input.filter(r=>(!vendor||tableText(r.vendor_name)===vendor)&&(!zero||planningQty(r.v4_stock_normal_units)===0)&&(!only||set.has(r.variant_id||"")));
+  if(sort==="priority")return result.sort(priorityCompare);
+  const text=(r:PlanningRow)=>sort==="product"?tableText(r.product_name):sort==="sku"?tableText(r.sku_master):sort==="vendor"?tableText(r.vendor_name):sort==="trend"?decisionTrend(r):sort==="lifecycle"?tableText(decisionFields(r).vendor_lifecycle_status):sort==="risk"?decisionRisk(r):sort==="abc"?tableText(decisionFields(r).abc_class):planningStatus(r);
+  return result.sort((a,b)=>{
+    let d=0;
+    if(["product","sku","vendor","status","trend","lifecycle","risk","abc"].includes(sort)){const x=text(a),y=text(b);if(!x||!y){if(x!==y)return x?-1:1;}d=x.localeCompare(y,"id",{numeric:true,sensitivity:"base"});}
+    else {const x=tableNumber(a,sort),y=tableNumber(b,sort);if(x===null||y===null){if(x!==y)return x===null?1:-1;}else d=x-y;}
+    return (desc?-d:d)||tableText(a.sku_master).localeCompare(tableText(b.sku_master),"id",{numeric:true})||tableText(a.variant_id).localeCompare(tableText(b.variant_id));
+  });
+}
+const tableReason=(r:PlanningRow)=>{
+  const status=planningStatus(r),stock=planningQty(r.v4_stock_normal_units);
+  if(status==="REVIEW"){
+ const policy=String(r.production_policy??""),engine=String(r.v4_status??"");
+ const policies:Record<string,string>={BLOCKED_HOLD:"Hold: jangan restock",BLOCKED_DISCONTINUE:"Discontinue: jangan restock",SEASONAL_APPROVAL_REQUIRED:"Seasonal: perlu persetujuan",AMBIGUOUS_VENDOR_MATCH:"Mapping vendor ganda",VENDOR_REVIEW_REQUIRED:"Verifikasi parameter vendor",NO_VERIFIED_VENDOR:"Vendor belum terverifikasi"};
+ const issues:Record<string,string>={SKU_NOT_MATCHED:"Cocokkan SKU master",NEGATIVE_STOCK:"Periksa saldo negatif",RECEIPT_REVIEW:"Rekonsiliasi penerimaan PO",TARGET_NOT_AVAILABLE:"Target stok belum tersedia"};
+ return issues[engine]||policies[policy]||(!r.vendor_name?.trim()?"Vendor belum tersedia":engine!=="SIMULATION_ONLY"?"Periksa status engine":"Periksa identitas SKU dan angka");}
+  if(status==="NEED")return stock===0?"Saldo tercatat nol; cek kesiapan":"Kebutuhan tambahan menurut simulasi";
+  if(status==="INCOMING")return "PO final tersedia; kebutuhan nol";
+  return "Kebutuhan bersih tercatat nol";
+};
+const tableLabel=(r:PlanningRow)=>({NEED:"Perlu ditinjau",REVIEW:"Perlu pemeriksaan",INCOMING:"Ada pesanan masuk",NO_NEED:"Belum perlu tambahan"}[planningStatus(r)]);
+const tableMoq=(r:PlanningRow)=>r.vendor_moq_type==="PER_PRODUCT"?"per produk":r.vendor_moq_type==="PER_COLOR"?"per warna":r.vendor_moq_type==="BY_REQUEST"?"sesuai permintaan":r.vendor_moq_type||"—";
+
 export default function SmartPlanningV4Page() {
+  const [r10Freeze,setR10Freeze]=useState(true);
+
   const [rows, setRows] = useState<PlanningRow[]>([]);
+  const [workspacePicked,setWorkspacePicked] = useState<string[]>([]);
+  const [workspaceSnapshot,setWorkspaceSnapshot] = useState<{actor:string;lead:number;review:number}|null>(null);
+  const [workspaceNotice,setWorkspaceNotice] = useState("");
+  const [workspaceOnly,setWorkspaceOnly] = useState(false);
   const [busy, setBusy] = useState(false);
   const [complete, setComplete] = useState(false);
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("ALL");
+  const [filter, setFilter] = useState("NEED");
   const [tablePage, setTablePage] = useState(1);
   const [tablePageSize, setTablePageSize] = useState(25);
   const [leadTime, setLeadTime] = useState(30);
   const [reviewDays, setReviewDays] = useState(7);
 
-  async function runSimulation() {
-    if (busy) return;
+  const requestInFlight = useRef(false);
+  const autoStarted = useRef(false);
+  const runSimulation = useCallback(async () => {
+    if (busy || requestInFlight.current) return;
 
     if (
       !Number.isInteger(leadTime) ||
@@ -74,8 +158,10 @@ export default function SmartPlanningV4Page() {
       return;
     }
 
+    requestInFlight.current = true;
     setBusy(true);
     setComplete(false);
+    setWorkspacePicked([]); setWorkspaceSnapshot(null); setWorkspaceNotice(""); setWorkspaceOnly(false);
     setRows([]);
     setTablePage(1);
     setError("");
@@ -155,6 +241,7 @@ export default function SmartPlanningV4Page() {
         );
       }
 
+      setWorkspaceSnapshot({actor:authData.user.id,lead:leadTime,review:reviewDays});
       setComplete(true);
       setProgress(
         `${collected.length} SKU selesai diproses. Hasil simulasi, bukan PO.`
@@ -165,75 +252,86 @@ export default function SmartPlanningV4Page() {
       );
       setProgress("Data belum lengkap. Jangan digunakan untuk membuat PO.");
     } finally {
+      requestInFlight.current = false;
       setBusy(false);
     }
-  }
+  }, [busy, leadTime, reviewDays]);
 
-  const summary = useMemo(() => {
-    const ready = rows.filter(
-      (row) =>
-        row.v4_status === "SIMULATION_ONLY" &&
-        row.production_policy === "ACTIVE_SIMULATION_ONLY"
-    ).length;
-    return {
-      total: rows.length,
-      ready,
-      deferred: rows.length - ready,
-      incoming: rows.reduce(
-        (sum, r) => sum + numberValue(r.v4_incoming_po_final_units),
-        0
-      ),
-      stock: rows.reduce(
-        (sum, r) => sum + numberValue(r.v4_stock_normal_units),
-        0
-      ),
-      netNeed: rows.reduce(
-        (sum, r) => sum + numberValue(r.v4_net_need_before_moq),
-        0
-      ),
-    };
-  }, [rows]);
+  useEffect(() => {
+    if (autoStarted.current) return;
+    const timer = window.setTimeout(() => {
+      autoStarted.current = true;
+      void runSimulation();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [runSimulation]);
+
+  const summary = useMemo(() => ({
+    need: rows.filter(r => planningStatus(r) === "NEED").length,
+    review: rows.filter(r => planningStatus(r) === "REVIEW").length,
+    incoming: rows.filter(r => planningStatus(r) === "INCOMING").length,
+    noNeed: rows.filter(r => planningStatus(r) === "NO_NEED").length,
+  }), [rows]);
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
-
-    return rows.filter((r) => {
-      const matchText =
-        !q ||
-        [r.sku_master, r.product_name, r.vendor_name]
-          .some((v) => String(v || "").toLowerCase().includes(q));
-
-      const ready =
-        r.v4_status === "SIMULATION_ONLY" &&
-        r.production_policy === "ACTIVE_SIMULATION_ONLY";
-      const matchFilter =
-        filter === "ALL" ||
-        (filter === "READY" && ready) ||
-        (filter === "REVIEW" && !ready) ||
-        (filter === "NEED" && numberValue(r.v4_net_need_before_moq) > 0) ||
-        (filter === "INCOMING" &&
-          numberValue(r.v4_incoming_po_final_units) > 0);
-
-      return matchText && matchFilter;
-    }).sort((left, right) => {
-      const leftReady =
-        left.v4_status === "SIMULATION_ONLY" &&
-        left.production_policy === "ACTIVE_SIMULATION_ONLY";
-      const rightReady =
-        right.v4_status === "SIMULATION_ONLY" &&
-        right.production_policy === "ACTIVE_SIMULATION_ONLY";
-      if (leftReady !== rightReady) return leftReady ? -1 : 1;
-      const needDifference =
-        numberValue(right.v4_net_need_before_moq) -
-        numberValue(left.v4_net_need_before_moq);
-      return needDifference || String(left.sku_master ?? "").localeCompare(String(right.sku_master ?? ""));
+    const rank = { NEED: 0, REVIEW: 1, INCOMING: 2, NO_NEED: 3 };
+    return rows.filter(r => (!q || [r.sku_master, r.product_name, r.vendor_name].some(v => String(v || "").toLowerCase().includes(q))) && (filter === "ALL" || planningStatus(r) === filter)).sort((a,b) => {
+      const status = rank[planningStatus(a)] - rank[planningStatus(b)];
+      if (status) return status;
+      if (planningStatus(a) === "NEED") {
+        const zero = Number(planningQty(b.v4_stock_normal_units) === 0) - Number(planningQty(a.v4_stock_normal_units) === 0);
+        if (zero) return zero;
+        const difference = numberValue(b.v4_net_need_before_moq) - numberValue(a.v4_net_need_before_moq);
+        if (difference) return difference;
+      }
+      return String(a.sku_master || "").localeCompare(String(b.sku_master || ""));
     });
   }, [rows, search, filter]);
 
-  const totalPages = Math.max(1, Math.ceil(visible.length / tablePageSize));
-  const activePage = Math.min(tablePage, totalPages);
-  const startIndex = (activePage - 1) * tablePageSize;
-  const pageRows = visible.slice(startIndex, startIndex + tablePageSize);
+  const workspaceChoices = useMemo(() => rows.filter(r=>planningStatus(r)==="NEED" && typeof r.variant_id==="string" && workspacePicked.includes(r.variant_id)),[rows,workspacePicked]);
+  const workspaceCanTransfer = complete && !busy && !error && workspaceSnapshot?.lead===30 && workspaceSnapshot?.review===7 && leadTime===30 && reviewDays===7;
+  const workspaceTotal = workspaceChoices.reduce((sum,r)=>sum+(planningQty(r.v4_net_need_before_moq)??0),0);
+  const workspaceToggle = (variants:PlanningRow[],checked:boolean) => {
+    const ids=variants.filter(r=>planningStatus(r)==="NEED"&&typeof r.variant_id==="string").map(r=>r.variant_id as string);
+    setWorkspaceNotice("");
+    setWorkspacePicked(old=>checked?Array.from(new Set([...old,...ids])):old.filter(id=>!ids.includes(id)));
+  };
+  const workspaceTransfer = () => {
+    if(!workspaceCanTransfer || !workspaceSnapshot || !workspaceChoices.length || workspaceChoices.length!==workspacePicked.length)return;
+    try {
+      const payload={version:1,actor:workspaceSnapshot.actor,at:Date.now(),lead:30,review:7,lines:workspaceChoices.map(r=>({id:r.variant_id,sku:r.sku_master,vendor:r.vendor_name,qty:planningQty(r.v4_net_need_before_moq),stock:planningQty(r.v4_stock_normal_units),incoming:planningQty(r.v4_incoming_po_final_units)}))};
+      window.sessionStorage.setItem("hiprima.planning.v68.shortlist.v1",JSON.stringify(payload));
+      window.location.assign("/production-planning/v4/review/?from=workspace");
+    }catch{setWorkspaceNotice("Pilihan belum dapat diteruskan. Coba lagi atau buka Draft Review secara manual.");}
+  };
+  const [tableVendor,setTableVendor]=useState("");
+  const [tableZero,setTableZero]=useState(false);
+  const [tableSort,setTableSort]=useState<TableSortKey>("priority");
+  const [tableDesc,setTableDesc]=useState(false);
+  const [decisionView,setDecisionView]=useState<"full"|"focus">("focus");
+  const [quickScope,setQuickScope]=useState<"all"|"abcA"|"abcB"|"abcC"|"incoming">("all");
+  const [showMoq,setShowMoq]=useState(false);
+  const [salesPeriod,setSalesPeriod]=useState<"all"|"s7"|"s30"|"s90">("s90");
+  const [decisionRiskFilter,setDecisionRiskFilter]=useState("");
+  const [decisionLifeFilter,setDecisionLifeFilter]=useState("");
+  const decisionLifecycles=useMemo(()=>Array.from(new Set(rows.map(r=>tableText(decisionFields(r).vendor_lifecycle_status)).filter(Boolean))).sort(),[rows]);
+  const tableVendors=useMemo(()=>Array.from(new Set(rows.map(r=>tableText(r.vendor_name)).filter(Boolean))).sort((a,b)=>a.localeCompare(b,"id")),[rows]);
+  const flatRows=useMemo(()=>tableRows(visible.filter(r=>(quickScope==="all"||(quickScope==="abcA"&&decisionFields(r).abc_class==="A")||(quickScope==="abcB"&&decisionFields(r).abc_class==="B")||(quickScope==="abcC"&&decisionFields(r).abc_class==="C")||(quickScope==="incoming"&&(planningQty(r.v4_incoming_po_final_units)??0)>0))&&(!decisionRiskFilter||decisionRisk(r)===decisionRiskFilter)&&(!decisionLifeFilter||tableText(decisionFields(r).vendor_lifecycle_status)===decisionLifeFilter)),tableVendor,tableZero,workspaceOnly,workspacePicked,tableSort,tableDesc),[visible,tableVendor,tableZero,workspaceOnly,workspacePicked,tableSort,tableDesc,decisionRiskFilter,decisionLifeFilter,quickScope]);
+  const moqGroups=useMemo(()=>selectionMoq(workspaceChoices,rows),[workspaceChoices,rows]);
+  const totalPages=Math.max(1,Math.ceil(flatRows.length/tablePageSize));
+  const activePage=Math.min(tablePage,totalPages);
+  const startIndex=(activePage-1)*tablePageSize;
+  const pageRows=flatRows.slice(startIndex,startIndex+tablePageSize);
+  const pageEligible=pageRows.filter(r=>planningStatus(r)==="NEED");
+  const pagePicked=pageEligible.filter(r=>workspacePicked.includes(r.variant_id||"")).length;
+  const syncSortColumn=(key:TableSortKey)=>{if(key==="s7"||key==="s30"||key==="s90")setSalesPeriod(old=>old==="all"?old:key);if(["abc","lead","safety","trend7","vendor","target","lifecycle"].includes(key))setDecisionView("full");};
+  const sortTable=(key:TableSortKey)=>{syncSortColumn(key);setTableDesc(tableSort===key?!tableDesc:["need","target","incoming","s7","s30","s90","ads","forecast","trend90","trend7","safety","riskqty"].includes(key));setTableSort(key);setTablePage(1);};
+  const resetTable=()=>{setSalesPeriod("s90");setQuickScope("all");setDecisionRiskFilter("");setDecisionLifeFilter("");setTableVendor("");setTableZero(false);setTableSort("priority");setTableDesc(false);setSearch("");setFilter("ALL");setWorkspaceOnly(false);setTablePage(1);};
+  const r7Columns=([{label:"",key:null,width:"w-[36px]",hint:"Pilihan"},{label:"Produk / SKU",key:"product",width:"w-[205px]",hint:"Nama produk dan SKU"},{label:"Vendor",key:"vendor",width:"w-[115px]",hint:"Vendor produksi",detail:true},{label:"Sales 7D",key:"s7",width:"w-[74px]",hint:"Penjualan 7 hari dari snapshot iSeller"},{label:"Sales 30D",key:"s30",width:"w-[80px]",hint:"Penjualan 30 hari dari snapshot iSeller"},{label:"Sales 90D",key:"s90",width:"w-[80px]",hint:"Penjualan 90 hari dari snapshot iSeller"},{label:"Trend 30/90",key:"trend90",width:"w-[92px]",hint:"Perubahan ADS 30D terhadap ADS 90D"},{label:"Trend 7/30",key:"trend7",width:"w-[92px]",hint:"Perubahan ADS 7D terhadap ADS 30D; label tren engine",detail:true},{label:"ABC",key:"abc",width:"w-[50px]",hint:"Kelas ABC engine",detail:true},{label:"ADS 90D",key:"ads",width:"w-[76px]",hint:"Baseline = Sales 90D / 90"},{label:"Forecast ADS",key:"forecast",width:"w-[94px]",hint:"Forecast harian engine: bobot 30/50/20 pada ADS 7/30/90"},{label:"Stock",key:"stock",width:"w-[66px]",hint:"Saldo normal tercatat; belum resmi pada PREPARATION"},{label:"Incoming",key:"incoming",width:"w-[76px]",hint:"Sisa PO Final"},{label:"SCD",key:"scd",width:"w-[66px]",hint:"Stock Cover Days = Stock / Forecast ADS; tanpa Incoming"},{label:"LT vendor",key:"vendorlt",width:"w-[76px]",hint:"Lead time vendor dari master terverifikasi"},{label:"LT efektif",key:"lead",width:"w-[77px]",hint:"effective_lead_time_days dari engine, bukan SCD",detail:true},{label:"Safety",key:"safety",width:"w-[64px]",hint:"Safety days dari engine",detail:true},{label:"Target",key:"target",width:"w-[66px]",hint:"Target stock engine",detail:true},{label:"Risk Qty",key:"riskqty",width:"w-[78px]",hint:"Potensi kekurangan unit selama LT tanpa Incoming; bukan PO atau lost sales"},{label:"Net Need",key:"need",width:"w-[85px]",hint:"Kebutuhan sebelum MOQ; bukan jumlah PO"},{label:"MOQ",key:"moq",width:"w-[83px]",hint:"Minimum vendor per cakupan produk/warna"},{label:"Lifecycle",key:"lifecycle",width:"w-[95px]",hint:"Lifecycle vendor terverifikasi",detail:true},{label:"Priority",key:"risk",width:"w-[120px]",hint:"Indikasi simulasi dari SCD vs LT vendor; bukan persetujuan resmi"},{label:"Reason / Status",key:"status",width:"w-[230px]",hint:"Alasan dan status engine"}] as {label:string;key:TableSortKey|null;width:string;hint:string;detail?:boolean}[]).filter(c=>(decisionView==="full"||!c.detail)&&(!["s7","s30","s90"].includes(c.key||"")||salesPeriod==="all"||c.key===salesPeriod));
+  const r7Width=r7Columns.reduce((sum,c)=>sum+Number(c.width.match(/\d+/)?.[0]??80),0);
+  const r7Groups=r7Columns.reduce<{label:string;count:number}[]>((groups,c)=>{const k=c.key||"";const label=!k||k==="product"?"PRODUK":k==="vendor"?"VENDOR":["s7","s30","s90","trend90","trend7","abc","ads","forecast"].includes(k)?"DEMAND":["stock","incoming","scd"].includes(k)?"STOCK":["lifecycle","risk","status"].includes(k)?"KEPUTUSAN":"PRODUCTION";const last=groups[groups.length-1];if(last?.label===label)last.count++;else groups.push({label,count:1});return groups;},[]);
+
 
   return (
     <main data-wms-module="production" className="min-w-0 w-full max-w-full overflow-x-hidden px-4 py-6 md:px-8">
@@ -244,7 +342,7 @@ export default function SmartPlanningV4Page() {
               HI.PRIMA WMS / PERENCANAAN PRODUKSI
             </p>
             <h1 data-wms-page-title="" className="mt-1 text-2xl font-bold text-slate-900 md:text-3xl">
-              Perencanaan Produksi Cerdas V4
+              Ruang Kerja Produksi · V6.8 R10
             </h1>
             <p className="mt-2 text-sm text-slate-600">
               Perhitungan stok normal, incoming PO Final dan kebutuhan produksi bersih.
@@ -253,9 +351,7 @@ export default function SmartPlanningV4Page() {
           <Link
             href="/production-planning/v4/operations/"
             className="shrink-0 rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm font-medium text-slate-800"
-          >
-            Ke Review &amp; Persetujuan
-          </Link>
+          >Persetujuan draft tersimpan</Link>
         </div>
 
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
@@ -265,190 +361,79 @@ export default function SmartPlanningV4Page() {
           maupun PO.
         </div>
 
-        <div className="flex min-w-0 flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4">
-          <label className="flex min-w-[145px] flex-col gap-1 text-sm">
-            <span>Lead Time Cadangan</span>
-            <input
-              type="number"
-              min={1}
-              max={365}
-              value={leadTime}
-              disabled={busy}
-              onChange={(e) => setLeadTime(Number(e.target.value))}
-              className="rounded-lg border border-slate-300 px-3 py-2"
-            />
-          </label>
-          <label className="flex min-w-[145px] flex-col gap-1 text-sm">
-            <span>Siklus Review (hari)</span>
-            <input
-              type="number"
-              min={1}
-              max={90}
-              value={reviewDays}
-              disabled={busy}
-              onChange={(e) => setReviewDays(Number(e.target.value))}
-              className="rounded-lg border border-slate-300 px-3 py-2"
-            />
-          </label>
-          <button
-            type="button"
-            onClick={runSimulation}
-            disabled={busy}
-            className="shrink-0 rounded-lg bg-slate-900 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50"
-          >
-            {busy ? "Memproses..." : "Jalankan Simulasi V4"}
-          </button>
-        </div>
-
-        {progress && (
-          <p className="text-sm text-slate-600" role="status">
-            {progress}
-          </p>
-        )}
-        {error && (
-          <div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">
-            {error}
+        <section data-wms-planning="v68-staff-first-r71" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><h2 className="text-lg font-bold text-slate-900">Fokus pekerjaan hari ini</h2><p className="mt-1 text-sm text-slate-600">Mulai dari produk yang perlu ditinjau. Klik kategori untuk menyaring. Jika fase PREPARATION, saldo belum resmi.</p></div>
+            <button type="button" onClick={runSimulation} disabled={busy} className="min-h-11 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{busy ? "Membaca data..." : "Perbarui rekomendasi"}</button>
           </div>
-        )}
-
-        <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
-          {[
-            ["SKU Dibaca", summary.total],
-            ["Siap untuk Draft", summary.ready],
-            ["Ditunda / Perlu Pemeriksaan", summary.deferred],
-            ["Incoming pada SKU Dibaca", `${format(summary.incoming)} pcs`],
-            ["Kebutuhan Bersih (Pra-MOQ)", `${format(summary.netNeed)} pcs`],
-          ].map(([label, value]) => (
-            <div key={String(label)} className="min-w-0 rounded-xl border border-slate-200 bg-white p-4">
-              <p className="text-xs text-slate-500">{label}</p>
-              <p className="mt-2 break-words text-xl font-bold text-slate-900">
-                {value}
-              </p>
-            </div>
-          ))}
-        </div>
-
-        <div className="min-w-0 rounded-xl border border-slate-200 bg-white">
+          <details className="mt-3 rounded-xl border border-slate-200 p-3 text-sm">
+            <summary className="cursor-pointer font-medium text-slate-700">Parameter simulasi · {leadTime} hari produksi / {reviewDays} hari review</summary>
+            <div className="mt-3 flex flex-wrap gap-3">
+              <label className="flex flex-col gap-1">Waktu produksi cadangan (hari)<input type="number" min={1} max={365} value={leadTime} disabled={busy} onChange={e=>{setLeadTime(Number(e.target.value));setComplete(false);setWorkspacePicked([]); setWorkspaceSnapshot(null); setWorkspaceNotice(""); setWorkspaceOnly(false);setRows([]);setTablePage(1);setProgress("Parameter berubah. Perbarui rekomendasi.");setError("");}} className="w-36 rounded-lg border border-slate-300 p-2"/></label>
+              <label className="flex flex-col gap-1">Siklus review (hari)<input type="number" min={1} max={90} value={reviewDays} disabled={busy} onChange={e=>{setReviewDays(Number(e.target.value));setComplete(false);setWorkspacePicked([]); setWorkspaceSnapshot(null); setWorkspaceNotice(""); setWorkspaceOnly(false);setRows([]);setTablePage(1);setProgress("Parameter berubah. Perbarui rekomendasi.");setError("");}} className="w-36 rounded-lg border border-slate-300 p-2"/></label>
+            </div><p className="mt-2 text-xs text-slate-500">Hanya untuk simulasi ini. Tidak mengubah parameter master.</p>
+          </details>
+          {progress && <p role="status" className="mt-3 text-sm text-slate-600">{progress}</p>}
+          {error && <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+        </section>
+        {complete && !error ? <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {([{key:"NEED",label:"Perlu ditinjau",value:summary.need},{key:"REVIEW",label:"Perlu pemeriksaan",value:summary.review},{key:"INCOMING",label:"Ada pesanan masuk",value:summary.incoming},{key:"NO_NEED",label:"Belum perlu tambahan",value:summary.noNeed}]).map(item=><button key={item.key} type="button" aria-pressed={filter===item.key} onClick={()=>{setFilter(filter===item.key?"ALL":item.key);setTablePage(1);}} className={"min-w-0 rounded-2xl border bg-white p-4 text-left shadow-sm "+(filter===item.key?"border-teal-600 ring-2 ring-teal-100":"border-slate-200")}><p className="text-xs font-medium text-slate-600">{item.label}</p><p className="mt-1 text-2xl font-bold text-slate-900">{format(item.value)} <span className="text-xs font-normal text-slate-500">SKU</span></p></button>)}
+        </div>:<p className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">{busy?"Menyiapkan rekomendasi lengkap...":"Rekomendasi belum tersedia. Perbarui data untuk mulai."}</p>}
+        <div className="min-w-0 rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
-            <div>
-              <h2 className="font-bold text-slate-900">
-                Detail Kebutuhan Produksi
-              </h2>
-              <p className="text-xs text-slate-500">
-                {format(visible.length)} SKU tersedia.{" "}
-                {complete
-                  ? "Seluruh halaman preview telah dibaca."
-                  : "Data belum lengkap."}
-              </p>
-            </div>
-            <div className="flex min-w-0 flex-wrap gap-2">
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => { setSearch(e.target.value); setTablePage(1); }}
-                placeholder="Cari SKU, produk, vendor"
-                className="min-w-0 max-w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <select
-                value={filter}
-                onChange={(e) => { setFilter(e.target.value); setTablePage(1); }}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              >
-                <option value="ALL">Semua Status</option>
-                <option value="READY">Siap untuk Draft</option>
-                <option value="NEED">Perlu Produksi</option>
-                <option value="REVIEW">Ditunda / Perlu Pemeriksaan</option>
-                <option value="INCOMING">Ada Incoming</option>
-              </select>
-            </div>
+            <div><h2 className="font-bold text-slate-900">Daftar rekomendasi</h2><p className="text-xs text-slate-500">{complete && !error ? format(flatRows.length)+" SKU sesuai filter" : "Menunggu hasil lengkap"} · Satu baris per SKU · kebutuhan sebelum MOQ.</p></div>
+            <div className="flex min-w-0 flex-wrap gap-2"><input type="search" aria-label="Cari produk atau SKU" value={search} onChange={e=>{setSearch(e.target.value);setTablePage(1);}} placeholder="Cari produk, SKU, vendor" className="min-w-0 max-w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"/><select aria-label="Filter rekomendasi" value={filter} onChange={e=>{setFilter(e.target.value);setTablePage(1);}} className="max-w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"><option value="ALL">Semua</option><option value="NEED">Perlu ditinjau</option><option value="REVIEW">Perlu pemeriksaan</option><option value="INCOMING">Ada pesanan masuk</option><option value="NO_NEED">Belum perlu tambahan</option></select></div>
           </div>
-
-          <div
-            key={`${activePage}-${tablePageSize}-${search}-${filter}`}
-            className="max-h-[60vh] max-w-full overflow-auto"
-          >
-            <table className="w-full min-w-[1320px] border-collapse text-left text-sm">
-              <thead className="bg-slate-50 text-slate-600">
-                <tr>
-                  {[
-                    "SKU / Produk", "Vendor", "Stok Normal",
-                    "Incoming Final", "Posisi Stok", "Target",
-                    "Kebutuhan Bersih", "MOQ Vendor", "Status"
-                  ].map((label) => (
-                    <th key={label} className="sticky top-0 z-10 whitespace-nowrap border-b border-slate-200 bg-slate-50 px-3 py-3">
-                      {label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {pageRows.map((r, index) => (
-                  <tr key={`${r.variant_id || r.sku_master}-${index}`} className="border-b border-slate-100 align-top">
-                    <td className="px-3 py-3">
-                      <p className="font-semibold text-slate-900">
-                        {r.sku_master || "Tanpa SKU"}
-                      </p>
-                      <p className="mt-1 max-w-[230px] text-xs text-slate-500">
-                        {r.product_name || "—"}
-                      </p>
-                    </td>
-                    <td className="px-3 py-3">{r.vendor_name || "Belum Verified"}</td>
-                    <td className="px-3 py-3">{format(r.v4_stock_normal_units)}</td>
-                    <td className="px-3 py-3 font-semibold">{format(r.v4_incoming_po_final_units)}</td>
-                    <td className="px-3 py-3">
-                      {r.v4_stock_normal_units == null ||
-                       r.v4_incoming_po_final_units == null
-                        ? "—"
-                        : format(
-                            numberValue(r.v4_stock_normal_units) +
-                            numberValue(r.v4_incoming_po_final_units)
-                          )}
-                    </td>
-                    <td className="px-3 py-3">{format(r.target_stock_position_units)}</td>
-                    <td className="px-3 py-3 font-bold">
-                      {format(r.v4_net_need_before_moq)}
-                    </td>
-                    <td className="px-3 py-3">
-                      {format(r.vendor_moq_quantity)}
-                      <p className="text-xs text-slate-500">{r.vendor_moq_type || ""}</p>
-                    </td>
-                    <td className="px-3 py-3">
-                      <span className={
-                        r.v4_status === "SIMULATION_ONLY" &&
-                        r.production_policy === "ACTIVE_SIMULATION_ONLY"
-                          ? "font-medium text-emerald-700"
-                          : "font-medium text-amber-700"
-                      }>
-                        {r.v4_status === "SIMULATION_ONLY" &&
-                        r.production_policy === "ACTIVE_SIMULATION_ONLY"
-                          ? "Siap untuk Draft"
-                          : r.v4_status || "Perlu Review"}
-                      </span>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {r.production_policy || ""}
-                      </p>
-                    </td>
-                  </tr>
-                ))}
-                {visible.length === 0 && (
-                  <tr>
-                    <td colSpan={9} className="px-4 py-8 text-center text-slate-500">
-                      {rows.length === 0
-                        ? "Jalankan simulasi untuk membaca data."
-                        : "Tidak ada SKU sesuai filter."}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          <div id="planning-pagination" className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 p-4 text-sm">
+          <details className="border-b border-slate-200 bg-white px-4 py-3"><summary className="inline-flex cursor-pointer select-none items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-sm font-semibold text-teal-800">Panduan perhitungan PO <span aria-hidden="true">▾</span></summary><div className="mt-4 space-y-4 text-sm leading-relaxed text-slate-700"><p className="text-slate-600">Panduan untuk staf: baca permintaan, cek stok, lalu siapkan Draft Review. Angka rekomendasi bukan PO final. Semua qty dalam pcs; waktu dalam hari.</p><div className="grid gap-3 lg:grid-cols-2"><section className="rounded-xl border border-slate-200 p-4"><h3 className="font-semibold text-teal-800">1. Sales &amp; tren</h3><p>Sales 7D/30D/90D adalah total penjualan berdasarkan snapshot iSeller engine. ADS 90D = Sales 90D ÷ 90. Trend 30/90 membandingkan ADS 30D dengan ADS 90D; Trend 7/30 membandingkan ADS 7D dengan ADS 30D. Persentase = (ADS pendek ÷ ADS panjang − 1) × 100%. Jika baseline nol, hasil tidak dapat dihitung.</p><p className="mt-2 text-xs text-slate-500">Periode tampilan tidak mengubah forecast. Trend engine: naik jika ADS 7D &gt; 130% ADS 30D, turun jika &lt; 70%, selain itu stabil; jika Sales 30D nol, tanpa sales baru.</p></section><section className="rounded-xl border border-slate-200 p-4"><h3 className="font-semibold text-teal-800">2. Forecast ADS</h3><p className="my-2 rounded-lg bg-slate-50 p-2 font-medium">30% × ADS 7D + 50% × ADS 30D + 20% × ADS 90D</p><p>Ini formula engine yang digunakan untuk menghitung target. ADS 90D adalah baseline historis, bukan pengganti Forecast ADS. Perhatikan promo, barang baru, dan periode stok kosong yang dapat membuat penjualan historis kurang representatif.</p></section><section className="rounded-xl border border-slate-200 p-4"><h3 className="font-semibold text-teal-800">3. SCD &amp; waktu produksi</h3><p className="my-2 rounded-lg bg-slate-50 p-2 font-medium">SCD = Stock normal tercatat ÷ Forecast ADS</p><p>LT vendor adalah lead time terverifikasi. LT efektif menggunakan LT vendor jika valid, atau lead time cadangan. SCD tidak memasukkan Incoming. Risk Qty = maks(0, pembulatan ke atas [Forecast ADS × LT vendor − Stock]); indikator risiko sebelum Incoming, bukan jumlah PO atau lost sales. Prioritas mengurutkan SKU layak berdasarkan Risk Qty terbesar; cek ETA jika ada pesanan masuk. Jika SCD lebih kecil dari LT vendor, ada potensi kekurangan; jika ada Incoming, cek ETA. Jika data tidak valid atau forecast nol, SCD tidak dihitung.</p></section><section className="rounded-xl border border-slate-200 p-4"><h3 className="font-semibold text-teal-800">4. Target Stock &amp; Net Need</h3><p className="my-2 rounded-lg bg-slate-50 p-2 font-medium">Target = pembulatan ke atas [Forecast ADS × (LT efektif + siklus review + safety days)]</p><p className="my-2 rounded-lg bg-slate-50 p-2 font-medium">Net Need = maks(0, pembulatan ke atas [Target − Stock − Incoming Final])</p><p>Safety days dari engine berdasarkan ABC dan tren. Parameter simulasi saat ini: cadangan {leadTime} hari, review {reviewDays} hari. Incoming merupakan sisa PO Final, bukan draft; ETA tetap harus diperiksa.</p></section><section className="rounded-xl border border-slate-200 p-4"><h3 className="font-semibold text-teal-800">5. MOQ &amp; PO final</h3><p>MOQ per produk berlaku untuk total model; MOQ per warna berlaku untuk seluruh ukuran warna tersebut. Jangan menjumlahkan MOQ per SKU. By Request memerlukan konfirmasi vendor. Periksa lifecycle, vendor, jumlah dan kesiapan melalui Draft Review serta persetujuan resmi. Tidak ada pembulatan MOQ atau PO otomatis di halaman ini.</p></section><section className="rounded-xl border border-slate-200 p-4 lg:col-span-2"><h3 className="font-semibold text-teal-800">6. ABC &amp; Safety Days</h3><p className="mt-1">ABC mengelompokkan SKU berdasarkan kontribusi kumulatif unit terjual 30 hari, bukan omzet atau laba. A mencakup sekitar 80% pertama, B sekitar 15% berikutnya, C sisanya. Batas dapat terlewati oleh satu SKU. Safety Days adalah tambahan hari cadangan pada target stok, bukan lead time.</p><div className="mt-3 overflow-x-auto rounded-lg border border-slate-200"><table className="w-full text-left text-sm"><thead className="bg-slate-50 text-slate-700"><tr><th className="px-3 py-2">Kategori</th><th className="px-3 py-2 text-right">Tren naik</th><th className="px-3 py-2 text-right">Tren lain</th><th className="px-3 py-2">Tindakan</th></tr></thead><tbody>{[{label:"A · Produk utama",up:14,other:10,action:"Jaga ketersediaan"},{label:"B · Reguler",up:10,other:7,action:"Review kebutuhan rutin"},{label:"C · Selektif",up:7,other:3,action:"Hindari stok berlebih"}].map(row=><tr key={row.label} className="border-t border-slate-100"><td className="px-3 py-2 font-medium">{row.label}</td><td className="px-3 py-2 text-right tabular-nums">{row.up} hari</td><td className="px-3 py-2 text-right tabular-nums">{row.other} hari</td><td className="px-3 py-2">{row.action}</td></tr>)}</tbody></table></div><p className="mt-2 text-xs text-slate-600">Mulai dengan A dan Risk Qty, kemudian review B dan C. ABC A tidak berarti wajib PO. Periksa Net Need, Incoming, ETA, MOQ, lifecycle, dan kesiapan saldo. Produk C dengan permintaan meningkat juga perlu ditinjau. Filter ABC tidak mengubah formula engine.</p></section><section className="rounded-xl border border-teal-200 bg-teal-50/50 p-4"><h3 className="font-semibold text-teal-800">Contoh simulasi (bukan data aktual)</h3><p>Sales 7D = 70, 30D = 210, 90D = 450. ADS = 10, 7, 5; Forecast ADS = 7,5 pcs/hari. Stock 100, Incoming 0, LT 30, review 7, safety 14 (contoh ABC A, tren naik).</p><p className="mt-2 font-medium">SCD = 100 ÷ 7,5 = 13,3 hari.<br/>Target = ceil(7,5 × 51) = 383 pcs.<br/>Net Need = 383 − 100 − 0 = 283 pcs.</p><p className="mt-2">Tinjau risiko gap sekitar 16,7 hari, validasi MOQ, lalu ajukan melalui Draft Review.</p></section></div><p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900">PREPARATION: saldo belum resmi. Pastikan data penjualan terbaru, saldo, mapping SKU dan ETA PO valid. Tanggal snapshot sales tidak tersedia pada baris V4; cek Sales Analytics. Panduan ini tidak mengizinkan transaksi atau PO otomatis.</p></div></details>
+          {complete&&!error&&<div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white p-3 shadow-sm"><div className="min-w-0"><p className="text-sm font-bold text-slate-900">{format(workspaceChoices.length)} SKU dipilih · {format(workspaceTotal)} pcs</p><p className="text-xs text-slate-500">Kebutuhan awal sebelum MOQ · {moqGroups.length} cakupan indikatif · belum draft</p></div><div className="flex flex-wrap items-center gap-2"><button type="button" aria-pressed={workspaceOnly} onClick={()=>{if(!workspaceOnly){setQuickScope("all");setSearch("");setFilter("ALL");setTableVendor("");setTableZero(false);setDecisionRiskFilter("");setDecisionLifeFilter("");}setWorkspaceOnly(x=>!x);setTablePage(1);}} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">{workspaceOnly?"Tampilkan semua sesuai filter":"Lihat pilihan"}</button><button type="button" disabled={!workspaceChoices.length} aria-expanded={showMoq&&workspaceChoices.length>0} onClick={()=>setShowMoq(v=>!v)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">{showMoq?"Tutup ringkasan":"Ringkasan & MOQ"}</button><button type="button" disabled={!workspaceChoices.length} onClick={()=>{setShowMoq(false);setWorkspacePicked([]);setWorkspaceOnly(false);setTablePage(1);setWorkspaceNotice("");}} className="rounded-lg px-3 py-2 text-sm text-slate-600 disabled:opacity-40">Kosongkan</button><button type="button" disabled={!workspaceCanTransfer||!workspaceChoices.length} onClick={workspaceTransfer} className="rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40">Lanjut ke Draft Produksi →</button></div>{!workspaceCanTransfer&&<p className="basis-full text-xs text-amber-800">Untuk meneruskan pilihan, gunakan parameter standar 30/7 hari dan perbarui rekomendasi.</p>}{workspaceNotice&&<p role="alert" className="basis-full text-sm text-red-700">{workspaceNotice}</p>}</div>}
+          {complete&&!error&&showMoq&&workspaceChoices.length>0&&<section className="border-b border-slate-200 bg-slate-50 px-4 py-3"><h3 className="text-sm font-semibold text-slate-900">Ringkasan pilihan · indikasi MOQ</h3><p className="mb-2 text-xs text-slate-600">Subtotal SKU terpilih berdasarkan kode produk, nama vendor dan warna jika berlaku. Bukan validasi MOQ resmi; konfirmasi vendor/parameter di Draft Produksi. Tidak menambah qty otomatis.</p><div className="max-h-[32vh] overflow-auto rounded-lg border border-slate-200 bg-white"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-slate-100"><tr>{["Produk / Vendor","Cakupan","SKU","Net Need","MOQ","Indikasi"].map(v=><th key={v} className="px-3 py-2">{v}</th>)}</tr></thead><tbody>{moqGroups.map((g,i)=><tr key={i} className="border-t border-slate-100"><td className="px-3 py-2"><strong>{g.label}</strong><span className="block text-slate-500">{g.vendor}</span></td><td className="px-3 py-2">{g.scope}</td><td className="px-3 py-2 tabular-nums">{g.count}</td><td className="px-3 py-2 tabular-nums font-semibold">{format(g.qty)}</td><td className="px-3 py-2 tabular-nums">{g.min===null?"—":format(g.min)}</td><td className="px-3 py-2 text-slate-700">{g.note||(g.min===null?"Perlu konfirmasi":g.qty>=g.min?"Subtotal mencapai minimum":"Kurang "+format(g.min-g.qty)+" pcs")}</td></tr>)}</tbody></table></div></section>}
+          {complete && !error ? <div data-planning-flat="true">
+  <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 px-4 py-2 text-xs"><span className="mr-1 font-medium text-slate-500">Fokus:</span>{[{key:"priority",label:"Prioritas",status:"NEED"},{key:"abcA",label:"A · Produk utama",status:"NEED"},{key:"abcB",label:"B · Reguler",status:"NEED"},{key:"abcC",label:"C · Selektif",status:"NEED"},{key:"incoming",label:"Cek Incoming",status:"ALL"},{key:"review",label:"Periksa data",status:"REVIEW"},{key:"selected",label:"Pilihan saya",status:"ALL"}].map(task=><button type="button" key={task.key} onClick={()=>{resetTable();setFilter(task.status);if(task.key==="abcA")setQuickScope("abcA");if(task.key==="abcB")setQuickScope("abcB");if(task.key==="abcC")setQuickScope("abcC");if(task.key==="incoming")setQuickScope("incoming");if(task.key==="selected")setWorkspaceOnly(true);}} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-700 hover:border-teal-400 hover:bg-teal-50">{task.label}</button>)}{quickScope!=="all"&&<button type="button" onClick={()=>{setQuickScope("all");setTablePage(1);}} className="rounded-md bg-teal-50 px-2 py-1 text-teal-800">{quickScope==="abcA"?"A · Produk utama":quickScope==="abcB"?"B · Reguler":quickScope==="abcC"?"C · Selektif":"Incoming > 0"} ×</button>}<a href="/sales-analytics/" className="ml-auto text-xs text-teal-800 underline underline-offset-2">Cek kesegaran Sales</a></div>
+  <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50/70 px-4 py-2.5 text-xs">
+    <select aria-label="Filter vendor" value={tableVendor} onChange={e=>{setTableVendor(e.target.value);setTablePage(1);}} className="max-w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"><option value="">Semua vendor</option>{tableVendors.map(v=><option key={v} value={v}>{v}</option>)}</select>
+    <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"><input type="checkbox" checked={tableZero} onChange={e=>{setTableZero(e.target.checked);setTablePage(1);}} className="h-4 w-4 accent-teal-700"/> Saldo tercatat nol</label>
+    <label className="flex items-center gap-1 text-slate-600">Sales <select aria-label="Periode Sales" value={salesPeriod} onChange={e=>{const p=e.target.value as typeof salesPeriod;setSalesPeriod(p);if(p!=="all"&&["s7","s30","s90"].includes(tableSort)){setTableSort(p);}setTablePage(1);}} className="rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm"><option value="all">Semua</option><option value="s7">7D</option><option value="s30">30D</option><option value="s90">90D</option></select></label><select aria-label="Urutkan tabel" value={tableSort} onChange={e=>{const k=e.target.value as TableSortKey;syncSortColumn(k);setTableSort(k);setTableDesc(["need","target","incoming","s7","s30","s90","ads","forecast","trend90","trend7","safety","riskqty"].includes(k));setTablePage(1);}} className="max-w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"><option value="priority">Prioritas (Risk Qty)</option><option value="riskqty">Risk Qty</option><option value="product">Nama produk</option><option value="sku">SKU</option><option value="vendor">Vendor</option><option value="need">Kebutuhan</option><option value="stock">Stok</option><option value="incoming">PO masuk</option><option value="target">Target</option><option value="s7">Sales 7D</option><option value="s30">Sales 30D</option><option value="s90">Sales 90D</option><option value="ads">ADS 90D</option><option value="scd">SCD</option><option value="vendorlt">LT vendor</option><option value="lead">LT efektif</option><option value="forecast">Forecast ADS</option><option value="trend90">Trend 30/90</option><option value="trend7">Trend 7/30</option><option value="safety">Safety days</option><option value="lifecycle">Lifecycle</option><option value="abc">ABC</option><option value="risk">Indikasi risiko</option><option value="moq">MOQ</option><option value="status">Status</option></select>
+    <select aria-label="Filter indikasi SCD" value={decisionRiskFilter} onChange={e=>{setDecisionRiskFilter(e.target.value);setTablePage(1);}} className="rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm"><option value="">Semua indikasi</option>{["Risiko kekurangan","Cek ETA PO","Cukup selama LT","Periksa data","Belum dinilai"].map(v=><option key={v}>{v}</option>)}</select><select aria-label="Filter lifecycle" value={decisionLifeFilter} onChange={e=>{setDecisionLifeFilter(e.target.value);setTablePage(1);}} className="rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm"><option value="">Semua lifecycle</option>{decisionLifecycles.map(v=><option key={v}>{v}</option>)}</select><button type="button" onClick={resetTable} className="rounded-lg px-3 py-2 font-medium text-teal-800 hover:bg-teal-50">Reset filter</button>
+    <label className="ml-auto flex items-center gap-2 text-slate-600">Kolom <select aria-label="Mode kolom" value={decisionView} onChange={e=>{const view=e.target.value==="focus"?"focus":"full";setDecisionView(view);if(view==="focus"&&["abc","lead","safety","trend7","vendor","target","lifecycle"].includes(tableSort)){setTableSort("priority");setTableDesc(false);}setTablePage(1);}} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"><option value="full">Lengkap</option><option value="focus">Fokus keputusan</option></select></label><span className="text-slate-500">{format(flatRows.length)} SKU</span>
+  </div>
+  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2 text-xs text-slate-600">
+    <label className="flex cursor-pointer items-center gap-2"><input aria-label="Pilih semua SKU layak pada halaman ini" type="checkbox" checked={pageEligible.length>0&&pagePicked===pageEligible.length} ref={el=>{if(el)el.indeterminate=pagePicked>0&&pagePicked<pageEligible.length;}} disabled={!workspaceCanTransfer||!pageEligible.length} onChange={e=>workspaceToggle(pageEligible,e.target.checked)} className="h-4 w-4 accent-teal-700"/> Pilih {pageEligible.length} SKU layak di halaman ini</label>
+    <span>{pagePicked} dipilih di halaman ini · pilihan antarhalaman tetap tersimpan</span>
+  </div>
+  <div className="flex flex-wrap items-center justify-end gap-2 border-b border-slate-200 px-3 py-1.5 text-xs text-slate-600"><span className="mr-auto">Geser tabel mendatar untuk melihat semua kolom.</span><button type="button" aria-pressed={r10Freeze} onClick={()=>setR10Freeze(v=>!v)} className={"rounded-md border px-2 py-1.5 font-medium "+(r10Freeze?"border-teal-700 bg-teal-50 text-teal-800":"border-slate-200 bg-white text-slate-600")}>{r10Freeze?"Lepas kunci produk":"Kunci produk"}</button><button type="button" onClick={()=>document.getElementById("r10-plan-table")?.scrollTo({left:0})} className="rounded-md border border-slate-200 bg-white px-2 py-1.5 font-medium text-teal-800">Ke awal tabel</button></div>
+<div id="r10-plan-table" key={activePage+":"+tablePageSize+":"+search+":"+filter+":"+tableVendor+":"+tableZero+":"+tableSort+":"+tableDesc+":"+workspaceOnly} tabIndex={0} aria-label="Tabel rekomendasi, dapat digeser" className="max-h-[65vh] max-w-full overflow-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-700">
+    <table className="table-fixed border-separate border-spacing-0 text-left text-[12px] leading-tight" style={{width:r7Width,minWidth:r7Width}}><colgroup>{r7Columns.map(c=><col key={c.label} style={{width:Number(c.width.match(/\d+/)?.[0]??80)}}/>)}</colgroup>
+ <thead className="text-xs text-slate-700"><tr>{r7Groups.map((g,i)=><th key={g.label+String(i)} colSpan={g.count} scope="colgroup" style={{height:24}} className={"sticky top-0 border-b border-slate-200 px-2 text-center text-[10px] font-semibold tracking-wide whitespace-nowrap "+(i===0?(r10Freeze?"left-0 z-50 bg-slate-100 shadow-[1px_0_0_#cbd5e1]":"z-20 bg-slate-100"):g.label==="STOCK"?"z-20 bg-amber-50":g.label==="PRODUCTION"?"z-20 bg-teal-50":"z-20 bg-slate-100")}>{g.label}</th>)}</tr><tr>{r7Columns.map((col,i)=><th key={col.label} title={col.hint} scope="col" aria-sort={col.key===tableSort?(tableDesc?"descending":"ascending"):col.key?"none":undefined} className={"sticky top-[24px] border-b border-slate-200 px-2 py-2 font-semibold "+col.width+(["s7","s30","s90","trend90","trend7","abc","ads","forecast"].includes(col.key||"")?" bg-slate-100":["stock","incoming","scd"].includes(col.key||"")?" bg-amber-50":["vendorlt","lead","safety","target","riskqty","need","moq","risk"].includes(col.key||"")?" bg-teal-50":" bg-slate-100")+(r10Freeze&&i===0?" left-0 z-40":r10Freeze&&i===1?" left-[36px] z-40 shadow-[1px_0_0_#cbd5e1]":" z-10")+(["s7","s30","s90","ads","forecast","stock","incoming","scd","vendorlt","lead","target","need","moq","trend90","trend7","safety","riskqty"].includes(col.key||"")?" text-right":"")}>{col.key?<button type="button" onClick={()=>sortTable(col.key!)} className="inline-flex items-center gap-1 whitespace-nowrap hover:text-teal-800">{col.label}<span aria-hidden="true" className="text-[10px] text-slate-500">{tableSort===col.key?(tableDesc?"↓":"↑"):"↕"}</span></button>:<span className="sr-only">Pilihan</span>}</th>)}</tr></thead>
+ <tbody>{pageRows.map((r,i)=>{
+  const d=decisionFields(r),status=planningStatus(r),stock=planningQty(r.v4_stock_normal_units),picked=workspacePicked.includes(r.variant_id||""),eligible=status==="NEED",risk=decisionRisk(r);
+  const num=(v:unknown)=>{const n=decisionNum(v);return n===null?"—":format(n)};
+  const fixed=picked?"bg-teal-50":i%2?"bg-slate-50":"bg-white";const cell="border-b border-slate-100 px-2 py-1 align-middle tabular-nums";const numeric=cell+" text-right text-slate-700";const pct=(v:number|null)=>v===null?"—":(v>0?"+":"")+new Intl.NumberFormat("id-ID",{maximumFractionDigits:1}).format(v)+"%";const trend90=decisionTrendRatio(r,30,90),trend7=decisionTrendRatio(r,7,30),scd=decisionSCD(r),gap=decisionGap(r);
+  return <tr key={r.variant_id||String(startIndex+i)} className={fixed} data-planning-row="true">
+    <td className={cell+" w-[36px] "+(r10Freeze?"sticky left-0 z-[2] ":"")+fixed}>{eligible?<input type="checkbox" aria-label={"Pilih "+r.sku_master} checked={picked} disabled={!workspaceCanTransfer} onChange={e=>workspaceToggle([r],e.target.checked)} className="mt-1 h-4 w-4 accent-teal-700"/>:<span className="text-slate-400">—</span>}</td>
+    <td className={cell+" w-[205px] "+(r10Freeze?"sticky left-[36px] z-[2] shadow-[1px_0_0_#cbd5e1] ":"")+fixed}><p className="break-words font-semibold text-slate-900">{r.product_name||"Produk belum teridentifikasi"}</p><p className="break-all text-xs text-slate-600">{r.sku_master||"SKU belum tersedia"}{decisionView==="focus"&&<span className="text-slate-500"> · {r.vendor_name||"Vendor —"}</span>}</p></td>
+    {decisionView==="full"&&<td className={cell+" break-words text-xs text-slate-600"}>{r.vendor_name||"Belum tersedia"}</td>}
+    {(salesPeriod==="all"||salesPeriod==="s7")&&<td className={numeric}>{num(d.sold_7)}</td>}{(salesPeriod==="all"||salesPeriod==="s30")&&<td className={numeric}>{num(d.sold_30)}</td>}{(salesPeriod==="all"||salesPeriod==="s90")&&<td className={numeric}>{num(d.sold_90)}</td>}
+    <td className={numeric+(trend90!==null&&trend90>0?" text-teal-800":trend90!==null&&trend90<0?" text-amber-800":"")}>{pct(trend90)}</td>{decisionView==="full"&&<td className={numeric}>{pct(trend7)}<span className="block text-[11px] text-slate-500">{decisionTrend(r)}</span></td>}{decisionView==="full"&&<td className={cell}>{tableText(d.abc_class)||"—"}</td>}
+    <td className={numeric}>{num(decisionADS(r))}</td><td className={numeric+" font-medium"}>{num(decisionForecast(r))}</td>
+    <td className={numeric+(stock===0?" font-medium text-amber-800":"")}>{num(r.v4_stock_normal_units)}</td><td className={numeric}>{num(r.v4_incoming_po_final_units)}</td>
+    <td className={numeric+" font-medium "+(risk==="Risiko kekurangan"||risk==="Cek ETA PO"?"text-amber-800":"text-slate-700")}>{scd===null?"—":new Intl.NumberFormat("id-ID",{maximumFractionDigits:1}).format(scd)}</td>
+    <td className={numeric}>{num(d.vendor_lead_time_days)}</td>{decisionView==="full"&&<td className={numeric}>{num(r.effective_lead_time_days)}<span className="block text-[10px] text-slate-500">{d.lead_time_source==="VERIFIED_VENDOR"?"Vendor":d.lead_time_source==="DEFAULT_ASSUMPTION"?"Cadangan":"—"}</span></td>}
+    {decisionView==="full"&&<td className={numeric}>{num(d.safety_days)}</td>}{decisionView==="full"&&<td className={numeric}>{num(r.target_stock_position_units)}</td>}<td className={numeric+" text-amber-800 font-medium"}>{num(decisionRiskQty(r))}</td><td className={numeric+" font-semibold "+(status==="REVIEW"?"text-amber-800":"text-teal-800")}>{status==="REVIEW"?<>Periksa<span className="block text-xs font-normal">{num(r.v4_net_need_before_moq)}</span></>:num(r.v4_net_need_before_moq)}</td>
+    <td className={numeric}>{num(r.vendor_moq_quantity)}<span className="block break-words text-[11px] text-slate-500">{tableMoq(r)}</span></td>{decisionView==="full"&&<td className={cell+" text-xs"}>{tableText(d.vendor_lifecycle_status)||"—"}</td>}
+    <td className={cell+" text-xs font-medium "+(risk==="Risiko kekurangan"||risk==="Cek ETA PO"||risk==="Periksa data"?"text-amber-800":"text-slate-600")}>{risk}{gap!==null&&gap>0&&risk!=="Periksa data"&&risk!=="Belum dinilai"&&<span className="block text-[11px] font-normal">Gap {new Intl.NumberFormat("id-ID",{maximumFractionDigits:1}).format(gap)} hari</span>}</td>
+    <td className={cell}><p className={"font-medium "+(status==="REVIEW"?"text-amber-800":status==="NEED"?"text-teal-800":"text-slate-600")}>{tableLabel(r)}</p><p className="text-xs text-slate-600">{decisionReason(r)}</p><p className="break-words text-[10px] text-slate-500">{decisionView==="focus"&&tableText(d.vendor_lifecycle_status)&&<>{tableText(d.vendor_lifecycle_status)} · </>}{r.v4_status==="SIMULATION_ONLY"?"Simulasi":r.v4_status||"Status belum tersedia"} · {r.production_policy==="ACTIVE_SIMULATION_ONLY"?"Aktif (simulasi)":r.production_policy||"Kebijakan belum tersedia"}</p></td>
+  </tr>;
+ })}{pageRows.length===0&&<tr><td colSpan={r7Columns.length} className="p-8 text-center text-sm text-slate-500">Tidak ada SKU sesuai filter.</td></tr>}</tbody></table>
+  </div>
+  <div className="border-t border-slate-200 px-4 py-2 text-xs text-slate-500">Qty dalam pcs; SCD/LT dalam hari. ADS 90D = Sales 90D / 90. SCD = Stock / Forecast ADS. Risk Qty = maks(0, ceil(Forecast ADS × LT vendor − Stock)), tanpa Incoming; cek ETA jika ada. Periode Sales hanya mengatur tampilan; formula engine tetap. Tanggal snapshot sales belum tersedia pada baris V4; periksa Sales Analytics. — = tidak tersedia/tidak dapat dihitung. Net Need sebelum MOQ. Saldo PREPARATION belum resmi.</div>
+</div>:<p className="p-8 text-center text-sm text-slate-500">{busy?"Memuat hasil lengkap...":"Belum ada hasil yang dapat digunakan."}</p>}
+          {complete && !error && <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 p-4"><p className="text-sm text-slate-600">Jika fase PREPARATION, saldo belum resmi. Lanjutkan melalui review; pilihan tidak otomatis menjadi PO.</p></div>}
+          {complete && !error && (<div id="planning-pagination" className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 p-4 text-sm">
             <p className="text-slate-600">
-              Menampilkan {visible.length ? startIndex + 1 : 0}
+              Menampilkan {flatRows.length ? startIndex + 1 : 0}
               {" - "}
-              {Math.min(startIndex + tablePageSize, visible.length)}
-              {" dari "}{format(visible.length)} SKU
+              {Math.min(startIndex + tablePageSize, flatRows.length)}
+              {" dari "}{format(flatRows.length)} SKU
             </p>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -497,7 +482,7 @@ export default function SmartPlanningV4Page() {
                 Berikutnya
               </button>
             </div>
-          </div>
+          </div>)}
         </div>
 
         <p className="text-xs text-slate-500">

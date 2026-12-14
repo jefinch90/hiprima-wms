@@ -746,6 +746,16 @@ export default function ProductionOperationsPage() {
   const selectedPriceLine = draftQuoteVendorOptions.find((line) => line.vendor_id === quoteVendor);
   const selectedHasPendingQuote = quotes.some((quote) => quote.vendor_id === quoteVendor && quote.variant_id === quoteVariant);
   const priceBefore = selectedPriceLine?.vendor_unit_price ?? selectedPriceLine?.hpp_master ?? null;
+  const [r9ExceptionOnly,setR9ExceptionOnly]=useState(false);
+  const r9Summary=(function summaryData(lineGroups: PreviewLine[][],enabled: boolean,autoVendors: AutoVendor[],automaticChoice: (rows: PreviewLine[],autoVendors: AutoVendor[])=>PreviewLine|undefined,statusByLine: Record<string,string>){
+ const byVendor=new Map<string,{name:string;count:number;qty:number;issues:number}>(), issues=new Map<string,number>();let qty=0,ready=0,unassigned=0;
+ for(const rows of lineGroups){const first=rows[0];if(!first)continue;const count=Number(first.proposed_qty);if(!Number.isFinite(count)||count<=0)continue;qty+=count;
+ const choice=rows.find(row=>row.selected)??(!enabled?automaticChoice(rows,autoVendors):undefined);
+ const key=choice?.vendor_id||'__unassigned__';const v=byVendor.get(key)||{name:choice?.vendor_id?(choice.vendor_name||'Vendor belum bernama'):'Vendor belum dipilih',count:0,qty:0,issues:0};v.count++;v.qty+=count;if(!choice?.vendor_id)unassigned++;
+ const reason=statusByLine[first.line_id]||'Perlu pemeriksaan';if(reason==='Siap diajukan')ready++;else{v.issues++;issues.set(reason,(issues.get(reason)||0)+1)}byVendor.set(key,v);
+ }
+ return {qty,ready,unassigned,vendors:[...byVendor.entries()].map(([id,v])=>({id,...v})).sort((a,b)=>b.qty-a.qty||a.name.localeCompare(b.name)),issues:[...issues.entries()].sort((a,b)=>b[1]-a[1])};
+})(lineGroups,!!status?.enabled,autoVendors,automaticChoice,readiness.statusByLine);
   if (loading) {
     return <main data-wms-module="production" className="p-6 text-sm text-slate-600">Memuat Production Planning…</main>;
   }
@@ -756,7 +766,7 @@ export default function ProductionOperationsPage() {
         <div>
           <p className="text-sm font-semibold text-indigo-700">HI.PRIMA WMS · V4.3C</p>
           <h1 data-wms-page-title="" className="mt-1 text-2xl font-bold text-slate-900">
-            Review &amp; Persetujuan
+            Persetujuan Produksi · V6.8 R10
           </h1>
           <p className="mt-2 max-w-3xl text-sm text-slate-600">
             Periksa kesiapan Draft, ajukan persetujuan operasional, lalu buat PO.
@@ -769,6 +779,7 @@ export default function ProductionOperationsPage() {
           Purchase Order
         </a>
       </header>
+      <nav aria-label="Tahapan produksi" className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs text-slate-500"><a href="/production-planning/v4/" className="hover:underline">1. Rekomendasi</a><span aria-hidden="true">›</span><a href="/production-planning/v4/review/" className="hover:underline">2. Draft</a><span aria-hidden="true">›</span><strong aria-current="step" className="text-teal-800">3. Persetujuan</strong><span aria-hidden="true">›</span><a href="/production-planning/orders/" className="hover:underline">4. PO</a><span aria-hidden="true">›</span><a href="/production-planning/orders/#r10-tracking" className="hover:underline">5. Tracking</a></nav>
 
       {error && (
         <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
@@ -1125,7 +1136,9 @@ export default function ProductionOperationsPage() {
             </button>
           )}
         </div>
+        {!selectedBatch && !previewBusy && !error && <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600"><p>{batches.length===0?"Belum ada draft tersimpan. Siapkan dan simpan draft melalui halaman Draft Produksi.":"Pilih salah satu draft tersimpan untuk memeriksa vendor, qty dan kesiapan."}</p><a href="/production-planning/v4/review/" className="mt-2 inline-block font-semibold text-teal-800 underline">Buka Draft Produksi →</a></div>}
 
+        {selectedBatch && !previewBusy && !error && lineGroups.length > 0 && <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3"><div className="grid grid-cols-2 gap-2 lg:grid-cols-4">{[{label:"Baris SKU usulan",value:lineGroups.length},{label:"Total qty usulan",value:r9Summary.qty.toLocaleString("id-ID")+" pcs"},{label:"Siap (indikatif)",value:r9Summary.ready},{label:"Perlu pemeriksaan",value:lineGroups.length-r9Summary.ready}].map(m=><div key={m.label} className="rounded-lg border border-slate-200 bg-white p-3"><p className="text-xs text-slate-500">{m.label}</p><p className="mt-1 text-xl font-semibold tabular-nums text-slate-900">{m.value}</p></div>)}</div><p className="text-xs text-slate-600">Ringkasan dari draft tersimpan dan pemeriksaan existing; bukan persetujuan server. Vendor otomatis adalah pratinjau saat workflow nonaktif. Satu baris usulan dihitung sekali, bukan per kandidat vendor.</p><div className="grid gap-3 xl:grid-cols-2"><section className="min-w-0 rounded-lg border border-slate-200 bg-white p-3"><h3 className="text-sm font-semibold">Ringkasan vendor</h3><div className="mt-2 max-h-52 overflow-auto"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-slate-100"><tr><th className="px-2 py-2">Vendor</th><th className="px-2 py-2 text-right">SKU</th><th className="px-2 py-2 text-right">Qty</th><th className="px-2 py-2 text-right">Periksa</th></tr></thead><tbody>{r9Summary.vendors.map(v=><tr key={v.id} className="border-t border-slate-100"><td className="px-2 py-2">{v.name}</td><td className="px-2 py-2 text-right tabular-nums">{v.count}</td><td className="px-2 py-2 text-right tabular-nums">{v.qty.toLocaleString("id-ID")}</td><td className="px-2 py-2 text-right tabular-nums">{v.issues}</td></tr>)}</tbody></table></div></section><section className="min-w-0 rounded-lg border border-slate-200 bg-white p-3"><h3 className="text-sm font-semibold">Yang perlu diperiksa</h3><div className="mt-2 max-h-52 overflow-auto text-xs">{r9Summary.issues.length===0?<p className="text-slate-600">Tidak ada hambatan per baris pada pemeriksaan awal.</p>:r9Summary.issues.map(([reason,count])=><div key={reason} className="flex justify-between gap-3 border-b border-slate-100 py-2"><span>{reason}</span><strong className="tabular-nums">{count}</strong></div>)}</div><p className="mt-2 text-xs text-slate-500">Kesegaran sales dan pemeriksaan server tetap wajib sesuai alur existing.</p></section></div><label className="inline-flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" checked={r9ExceptionOnly} onChange={e=>setR9ExceptionOnly(e.target.checked)} /> Hanya baris yang perlu pemeriksaan</label>{r9ExceptionOnly&&r9Summary.ready===lineGroups.length&&<p className="text-xs text-slate-500">Tidak ada baris yang perlu pemeriksaan. Nonaktifkan filter untuk melihat semua.</p>}</div>}
         {lineGroups.length > 0 && (
           <div className="max-w-full overflow-x-auto rounded-lg border">
             <table className="w-full min-w-[980px] text-left text-sm">
@@ -1141,7 +1154,7 @@ export default function ProductionOperationsPage() {
                 </tr>
               </thead>
               <tbody>
-                {lineGroups.map((candidateRows) => {
+                {lineGroups.filter(rows=>!r9ExceptionOnly || readiness.statusByLine[rows[0].line_id]!=="Siap diajukan").map((candidateRows) => {
                   const first = candidateRows[0];
                   const candidates = candidateRows.filter(eligibleVendor).sort((a, b) =>
                     Number(a.vendor_unit_price) - Number(b.vendor_unit_price) ||

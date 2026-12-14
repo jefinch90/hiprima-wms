@@ -77,7 +77,10 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   "Warehouse Intelligence": PackageSearch,
   "Perencanaan Produksi": Factory,
   "Rencana Produksi": Factory,
+  "Draft Produksi": ClipboardCheck,
+  "Persetujuan": ClipboardCheck,
   "Review & Persetujuan": ClipboardCheck,
+  "PO & Tracking": ShoppingCart,
   "Pesanan Pembelian": ShoppingCart,
   "Review Simulasi (bukan persetujuan operasional)": ChartNoAxesCombined,
   "Kelola Vendor": Warehouse,
@@ -309,25 +312,26 @@ export default function Sidebar() {
         {
           label: "Rencana Produksi",
           href: "/production-planning/v4/",
+          exact: true,
           visible: true,
           simulation: true,
         },
         {
-          label: "Review & Persetujuan",
+          label: "Draft Produksi",
+          href: "/production-planning/v4/review/",
+          visible: true,
+          simulation: true,
+          
+        },
+        {
+          label: "Persetujuan",
           href: "/production-planning/v4/operations/",
           visible: true,
         },
         {
-          label: "Pesanan Pembelian",
+          label: "PO & Tracking",
           href: "/production-planning/orders/",
           visible: true,
-        },
-        {
-          label: "Review Simulasi (bukan persetujuan operasional)",
-          href: "/production-planning/v4/review/",
-          visible: true,
-          simulation: true,
-          advancedOnly: true,
         },
         {
           label: "Kelola Vendor",
@@ -541,10 +545,9 @@ export default function Sidebar() {
                           );
                         })}
                         {canManageProductionPlanning && (
-                          <details className="pt-1">
-                            <summary className="flex min-h-11 cursor-pointer items-center rounded-lg px-3 py-2.5 text-sm font-semibold text-white/70 hover:bg-white/10 hover:text-white">
-                              Pengaturan lanjutan
-                            </summary>
+                          <details className="pt-1 group/hp-advanced">
+                            <summary className="flex min-h-11 cursor-pointer items-center rounded-lg px-3 py-2.5 text-sm font-semibold text-white/70 hover:bg-white/10 hover:text-white w-full list-none justify-between gap-2 [&::-webkit-details-marker]:hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-wms-mint">
+                              <span className="min-w-0 flex-1 text-left">Pengaturan lanjutan</span><ChevronDown aria-hidden="true" size={16} className="shrink-0 transition-transform group-open/hp-advanced:rotate-180" /></summary>
                             <div className="mt-1 space-y-1">
                               {item.children
                                 .filter((child) => child.advancedOnly && child.visible)
