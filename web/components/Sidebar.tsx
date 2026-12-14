@@ -21,8 +21,8 @@ import {
   MapPin,
   Package,
   PackageSearch,
-  PanelLeftClose,
-  PanelLeftOpen,
+  Menu,
+  X,
   Pin,
   PinOff,
   ShoppingCart,
@@ -113,6 +113,7 @@ export default function Sidebar() {
   const [desktopPinned, setDesktopPinned] = useState(false);
   const mobilePanelRef = useRef<HTMLElement>(null);
   const mobileCloseRef = useRef<HTMLButtonElement>(null);
+  const mobileTriggerRef = useRef<HTMLButtonElement>(null);
   const [productionPlanningToggle, setProductionPlanningToggle] =
     useState<{ pathname: string; open: boolean } | null>(null);
   const productionPlanningOpen =
@@ -129,7 +130,7 @@ export default function Sidebar() {
         "--wms-sidebar-track-width",
         breakpoint.matches
           ? desktopExpanded ? "256px" : "72px"
-          : "52px",
+          : "0px",
       );
     };
     updateTrackWidth();
@@ -206,11 +207,9 @@ export default function Sidebar() {
   }, [router, supabase]);
 
   useEffect(() => {
-    if (!mobileOpen) {
-      document.body.style.overflow = "";
-      return;
-    }
+    if (!mobileOpen) return;
 
+    const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const previousFocus =
       document.activeElement instanceof HTMLElement
@@ -234,7 +233,10 @@ export default function Sidebar() {
 
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
+      if (!mobilePanelRef.current.contains(document.activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
       } else if (!event.shiftKey && document.activeElement === last) {
@@ -247,8 +249,12 @@ export default function Sidebar() {
 
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = "";
-      previousFocus?.focus();
+      document.body.style.overflow = previousOverflow;
+      if (window.matchMedia("(max-width: 1023px)").matches) {
+        mobileTriggerRef.current?.focus();
+      } else if (previousFocus?.isConnected) {
+        previousFocus.focus();
+      }
     };
   }, [mobileOpen]);
 
@@ -420,17 +426,12 @@ export default function Sidebar() {
             <button
               ref={mobileCloseRef}
               type="button"
-              aria-label={mobileOpen ? "Ciutkan navigasi" : "Perluas navigasi"}
-              aria-expanded={mobileOpen}
-              title={mobileOpen ? "Ciutkan navigasi" : "Perluas navigasi"}
-              onClick={() => setMobileOpen((open) => !open)}
+              aria-label="Tutup navigasi"
+              title="Tutup navigasi"
+              onClick={() => setMobileOpen(false)}
               className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-white/80 transition hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-wms-mint lg:hidden"
             >
-              {mobileOpen ? (
-                <PanelLeftClose aria-hidden="true" size={20} />
-              ) : (
-                <PanelLeftOpen aria-hidden="true" size={20} />
-              )}
+              <X aria-hidden="true" size={20} />
             </button>
             <button
               type="button"
@@ -668,27 +669,56 @@ export default function Sidebar() {
   }
 
   const panelExpanded = mobileOpen || desktopExpanded;
-  const panelPosition = mobileOpen
-    ? "absolute left-0 top-0 z-50"
-    : "relative";
-  const panelWidth = mobileOpen
-    ? "w-[min(82vw,300px)]"
-    : desktopExpanded
-      ? "w-64"
-      : "w-[52px] lg:w-[72px]";
+  const desktopWidth = desktopExpanded ? "lg:w-64" : "lg:w-[72px]";
+  const mobileProfileName = profile?.full_name?.trim() || "WMS User";
 
   return (
     <>
+      {/* The existing page shells put Sidebar directly beside their main content.
+          Only on narrow screens, stack the toolbar above the original content. */}
+      <style>{`@media (max-width: 1023.98px) {
+        :root { --wms-sidebar-track-width: 0px; }
+        :has(> [data-hp-mobile-toolbar]) {
+          flex-direction: column !important;
+          grid-template-columns: minmax(0, 1fr) !important;
+          align-items: stretch;
+        }
+        :has(> [data-hp-mobile-toolbar]) > main {
+          width: 100%; max-width: 100%; min-width: 0;
+        }
+      }`}</style>
+      <div data-hp-mobile-toolbar="true" className="flex w-full min-w-0 shrink-0 items-center gap-3 bg-wms-ocean px-3 py-2 text-white shadow-sm lg:hidden">
+        <button
+          ref={mobileTriggerRef}
+          type="button"
+          aria-label="Buka navigasi"
+          aria-expanded={mobileOpen}
+          aria-controls="wms-shared-navigation"
+          onClick={() => setMobileOpen(true)}
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/10 !text-white hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-wms-mint"
+        >
+          <Menu aria-hidden="true" size={23} />
+        </button>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-bold !text-white">Hi.PRIMA WMS</div>
+          <div className="truncate text-[11px] !text-white/70">PT Prima Berkah Mulia</div>
+        </div>
+        <span aria-label={`Profil ${mobileProfileName}`} title={mobileProfileName} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10 text-sm font-bold !text-white">
+          {mobileProfileName === "WMS User" ? <UserRound aria-hidden="true" size={19} /> : mobileProfileName.charAt(0).toUpperCase()}
+        </span>
+      </div>
       {mobileOpen && (
         <button
           type="button"
           aria-label="Tutup navigasi"
           onClick={() => setMobileOpen(false)}
-          className="fixed inset-0 z-40 bg-black/40 lg:hidden"
+          tabIndex={-1}
+          className="fixed inset-0 z-[109] bg-black/50 lg:hidden"
         />
       )}
       <aside
         ref={mobilePanelRef}
+        id="wms-shared-navigation"
         data-hp-sidebar="shared"
         onMouseEnter={() => {
           if (window.matchMedia("(min-width: 1024px) and (hover: hover) and (pointer: fine)").matches) {
@@ -719,16 +749,12 @@ export default function Sidebar() {
         aria-label="Navigasi utama"
         data-expanded={panelExpanded}
         data-pinned={desktopPinned}
-        className={`sticky top-0 z-50 flex h-screen h-dvh max-h-dvh min-h-dvh shrink-0 self-start flex-col border-r border-white/10 bg-wms-ocean shadow-sm transition-[width] duration-200 ease-out ${
-          mobileOpen
-            ? "w-[52px]"
-            : desktopExpanded
-              ? "w-[52px] lg:w-64"
-              : "w-[52px] lg:w-[72px]"
+        className={`h-screen h-dvh max-h-dvh min-h-dvh shrink-0 self-start flex-col border-r border-white/10 bg-wms-ocean shadow-sm transition-[width] duration-200 ease-out lg:sticky lg:top-0 lg:z-50 lg:flex ${desktopWidth} ${
+          mobileOpen ? "fixed inset-y-0 left-0 z-[110] flex w-[min(82vw,300px)]" : "hidden"
         }`}
       >
         <div
-          className={`flex h-screen h-dvh max-h-dvh min-h-0 flex-col bg-wms-ocean shadow-xl transition-[width] duration-200 ease-out ${panelPosition} ${panelWidth}`}
+          className="relative flex h-screen h-dvh max-h-dvh min-h-0 w-full flex-col bg-wms-ocean shadow-xl"
         >
           {renderMenuContent(panelExpanded)}
         </div>
