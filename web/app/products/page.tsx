@@ -136,11 +136,11 @@ type VariantMaster = {
 
   barcode: string | null;
 
-  hpp: number | string | null;
+  hpp?: number | string | null;
 
-  selling_price: number | string | null;
+  selling_price?: number | string | null;
 
-  cost_price: number | string | null;
+  cost_price?: number | string | null;
 
   is_active: boolean;
 
@@ -511,9 +511,9 @@ function lifecycleLabel(value: string | null | undefined) {
 
 async function compressImage(file: File) {
 
-  if (!file.type.startsWith("image/")) {
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 15 * 1024 * 1024 || file.size === 0) {
 
-    throw new Error("File harus berupa gambar.");
+    throw new Error("Gunakan JPG, PNG atau WebP, maksimal 15 MB.");
 
   }
 
@@ -699,6 +699,8 @@ export default function ProductsPage() {
   const [productImageFile, setProductImageFile] = useState<File | null>(null);
 
   const [productImagePreview, setProductImagePreview] = useState("");
+  const photoInput = useRef<HTMLInputElement>(null);
+  const [photoError, setPhotoError] = useState("");
 
   const [savingProduct, setSavingProduct] = useState(false);
 
@@ -729,6 +731,18 @@ export default function ProductsPage() {
 
 
   const canManageMaster = role === "owner" || role === "admin";
+  const canEditProduct = canManageMaster || role === "warehouse_manager";
+  const [removePhoto, setRemovePhoto] = useState(false);
+  const newProductId = useRef("");
+  const uploadedPhoto = useRef<{productId:string;file:File;path:string}|null>(null);
+  const productSaveLock = useRef(false);
+  const variantSaveLock = useRef(false);
+  const [deleting, setDeleting] = useState(false);
+  const deleteLock = useRef(false);
+  const [deleteEditor, setDeleteEditor] = useState(false);
+  const [deleteCode, setDeleteCode] = useState("");
+  const [deleteReason, setDeleteReason] = useState("");
+  useEffect(() => () => { if (productImagePreview.startsWith("blob:")) URL.revokeObjectURL(productImagePreview); }, [productImagePreview]);
 
 
 
@@ -756,7 +770,7 @@ export default function ProductsPage() {
 
       const [{ data: profileData }, { data: categoryData }] = await Promise.all([
 
-        supabase.from("profiles").select("role").eq("id", user.id).maybeSingle(),
+        supabase.from("profiles").select("role,is_active").eq("id", user.id).maybeSingle(),
 
         supabase.from("categories").select("id, name").order("name"),
 
@@ -764,7 +778,8 @@ export default function ProductsPage() {
 
 
 
-      setRole(profileData?.role ?? "viewer");
+      if (!profileData?.is_active) { router.replace("/login"); return; }
+      setRole(profileData.role ?? "viewer");
 
       setCategories((categoryData ?? []) as CategoryRow[]);
 
@@ -780,7 +795,7 @@ export default function ProductsPage() {
 
   const loadProducts = useCallback(async () => {
 
-    if (!urlReady) return;
+    if (!urlReady || !role) return;
 
     const offset = (currentPage - 1) * pageSize;
 
@@ -916,23 +931,17 @@ export default function ProductsPage() {
 
     const [stockResult, profitabilityResult, variantMetaResult] = await Promise.all([
 
-      supabase.rpc("get_product_variants", { p_product_id: selectedProductId }),
+      supabase.rpc(canManageMaster ? "get_product_variants" : "wms_mp674_stock", { p_product_id: selectedProductId }),
 
-      supabase.rpc("get_product_profitability", { p_product_id: selectedProductId }),
+      canManageMaster ? supabase.rpc("get_product_profitability", { p_product_id: selectedProductId }) : Promise.resolve({data: [], error: null}),
 
-      supabase
-
-        .from("product_variants")
-
-        .select(
-
-          "id, sku, color, size, barcode, hpp, selling_price, cost_price, is_active, is_non_sale, lifecycle_status, development_date, launch_date, planned_discontinue_date, discontinue_date, discontinue_reason, first_stock_in_date, first_sale_date, last_stock_in_date, last_sale_date"
-
-        )
-
-        .eq("product_id", selectedProductId)
-
-        .order("sku"),
+      canManageMaster
+        ? supabase.from("product_variants")
+            .select("id, sku, color, size, barcode, is_active, is_non_sale, lifecycle_status, development_date, launch_date, planned_discontinue_date, discontinue_date, discontinue_reason, first_stock_in_date, first_sale_date, last_stock_in_date, last_sale_date, hpp, selling_price, cost_price")
+            .eq("product_id", selectedProductId).order("sku")
+        : supabase.from("product_variants")
+            .select("id, sku, color, size, barcode, is_active, is_non_sale, lifecycle_status, development_date, launch_date, planned_discontinue_date, discontinue_date, discontinue_reason, first_stock_in_date, first_sale_date, last_stock_in_date, last_sale_date")
+            .eq("product_id", selectedProductId).order("sku"),
 
     ]);
 
@@ -1056,7 +1065,7 @@ export default function ProductsPage() {
 
     const variantIds = metaRows.map((row) => row.id);
 
-    if (variantIds.length === 0) {
+    if (!canManageMaster || variantIds.length === 0) {
       setPriceHistory([]);
       setPriceHistoryError("");
     } else {
@@ -1157,7 +1166,7 @@ export default function ProductsPage() {
     }
 
     setLoading(false);
-  }, [currentPage, search, selectedProductId, supabase, urlReady]);
+  }, [currentPage, search, selectedProductId, supabase, urlReady, role, canManageMaster]);
 
 
 
@@ -1397,6 +1406,11 @@ export default function ProductsPage() {
 
 
   function openNewProduct() {
+    if (!canEditProduct) return;
+    newProductId.current = crypto.randomUUID();
+    uploadedPhoto.current = null;
+    setRemovePhoto(false);
+    setPhotoError("");
 
     setEditingProduct(null);
 
@@ -1418,7 +1432,10 @@ export default function ProductsPage() {
 
   function openEditProduct() {
 
-    if (!productMaster) return;
+    if (!productMaster || !canEditProduct) return;
+    uploadedPhoto.current = null;
+    setRemovePhoto(false);
+    setPhotoError("");
 
     setEditingProduct(productMaster);
 
@@ -1453,200 +1470,73 @@ export default function ProductsPage() {
 
 
   function handleProductImageChange(file: File | null) {
-
+    if (!file) return;
+    setErrorMessage("");
+    setPhotoError("");
+    if (file && (!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size > 15*1024*1024 || file.size === 0)) {
+      setPhotoError("Foto ditolak. Pilih JPG, PNG atau WebP maksimal 15 MB. HEIC/HEIF perlu dikonversi dahulu. Foto sebelumnya tidak berubah.");
+      return;
+    }
+    uploadedPhoto.current = null;
+    setRemovePhoto(false);
+    setPhotoError("");
     setProductImageFile(file);
-
-    if (file) setProductImagePreview(URL.createObjectURL(file));
-
-    else setProductImagePreview(editingProduct?.image_path ? productImageUrl : "");
-
+    setProductImagePreview(file ? URL.createObjectURL(file) : editingProduct?.image_path ? productImageUrl : "");
   }
-
-
 
   async function uploadProductImage(productId: string, file: File) {
-
+    const prior = uploadedPhoto.current;
+    if (prior?.productId === productId && prior.file === file) return prior.path;
     const blob = await compressImage(file);
-
-    const path = `${productId}/${crypto.randomUUID()}.jpg`;
-
-    const { error } = await supabase.storage.from("product-images").upload(path, blob, {
-
-      contentType: "image/jpeg",
-
-      upsert: false,
-
-    });
-
-    if (error) throw new Error(`Upload foto gagal: ${error.message}`);
-
+    if (blob.size > 5*1024*1024) throw new Error("Foto hasil kompresi terlalu besar (maksimal 5 MB).");
+    const {data: {user}, error: authError} = await supabase.auth.getUser();
+    if (authError || !user) throw new Error("Login diperlukan untuk upload foto.");
+    const path = `${user.id}/${productId}/${crypto.randomUUID()}.jpg`;
+    const {error} = await supabase.storage.from("product-images").upload(path, blob, {contentType:"image/jpeg",upsert:false});
+    if (error) throw new Error(`Upload foto gagal: ${error.message}. Produk belum disimpan.`);
+    uploadedPhoto.current = {productId,file,path};
     return path;
-
   }
-
-
 
   async function saveProduct(event: FormEvent<HTMLFormElement>) {
-
     event.preventDefault();
-
-    if (!canManageMaster) return;
-
-
-
-    const code = productForm.product_code.trim();
-
-    const name = productForm.name.trim();
-
-    const brand = productForm.brand.trim() || "Hi.PRIMA";
-
-    const lifecycleStatus = productForm.lifecycle_status || "draft";
-
-    const isActive = lifecycleStatus === "discontinued" ? false : productForm.is_active;
-
-
-
-    if (!code || !name) {
-
-      setErrorMessage("Kode produk dan nama produk wajib diisi.");
-
-      return;
-
-    }
-
-
-
-    setSavingProduct(true);
-
-    setErrorMessage("");
-
-    setSuccessMessage("");
-
-
-
+    if (!canEditProduct || productSaveLock.current || photoError) return;
+    const code=productForm.product_code.trim(), name=productForm.name.trim();
+    if (!code || !name) {setErrorMessage("Kode produk dan nama produk wajib diisi.");return;}
+    productSaveLock.current=true;setSavingProduct(true);setErrorMessage("");setSuccessMessage("");
     try {
-
-      let productId = editingProduct?.id ?? "";
-
-      const oldImagePath = editingProduct?.image_path ?? null;
-
-
-
-      if (editingProduct) {
-
-        const { error } = await supabase
-
-          .from("products")
-
-          .update({
-
-            product_code: code,
-
-            name,
-
-            brand,
-
-            category_id: productForm.category_id || null,
-
-            lifecycle_status: lifecycleStatus,
-
-            is_active: isActive,
-
-          })
-
-          .eq("id", editingProduct.id);
-
-        if (error) throw new Error(error.message);
-
-      } else {
-
-        const { data, error } = await supabase
-
-          .from("products")
-
-          .insert({
-
-            product_code: code,
-
-            name,
-
-            brand,
-
-            category_id: productForm.category_id || null,
-
-            lifecycle_status: lifecycleStatus,
-
-            is_active: isActive,
-
-          })
-
-          .select("id")
-
-          .single();
-
-        if (error || !data) throw new Error(error?.message ?? "Produk gagal dibuat.");
-
-        productId = data.id;
-
-      }
-
-
-
-      if (productImageFile) {
-
-        const newPath = await uploadProductImage(productId, productImageFile);
-
-        const { error: imageUpdateError } = await supabase
-
-          .from("products")
-
-          .update({ image_path: newPath })
-
-          .eq("id", productId);
-
-        if (imageUpdateError) throw new Error(imageUpdateError.message);
-
-
-
-        if (oldImagePath) {
-
-          await supabase.storage.from("product-images").remove([oldImagePath]);
-
-        }
-
-      }
-
-
-
-      setShowProductEditor(false);
-
-      setProductImageFile(null);
-
-      setSuccessMessage(editingProduct ? "Produk berhasil diperbarui." : "Produk berhasil dibuat.");
-
-      setSelectedProductId(productId);
-
-      updateUrl(currentPage, search, productId);
-
-      await loadProducts();
-
-    } catch (error) {
-
-      setErrorMessage(error instanceof Error ? error.message : "Gagal menyimpan produk.");
-
-    } finally {
-
-      setSavingProduct(false);
-
-    }
-
+      const productId=editingProduct?.id || newProductId.current;
+      if (!productId) throw new Error("ID produk belum siap. Buka form kembali.");
+      const photoPath=productImageFile ? await uploadProductImage(productId,productImageFile) : null;
+      const lifecycle=productForm.lifecycle_status || "draft";
+      const {data,error}=await supabase.rpc("wms_mp674_save_product",{
+        p_id:productId,p_create:!editingProduct,p_code:code,p_name:name,p_brand:productForm.brand.trim()||"Hi.PRIMA",p_category:productForm.category_id||null,
+        p_lifecycle:lifecycle,p_active:lifecycle!=="discontinued" && productForm.is_active,
+        p_photo_action:photoPath?"replace":removePhoto&&editingProduct?"remove":"keep",p_photo_path:photoPath
+      });
+      if(error || data!==productId) throw new Error(error?.message ?? "Status simpan belum dapat dikonfirmasi. Periksa daftar produk sebelum membuat ulang.");
+      setShowProductEditor(false);setProductImageFile(null);setProductImagePreview("");uploadedPhoto.current=null;
+      setSuccessMessage(editingProduct?"Produk berhasil diperbarui.":"Produk berhasil dibuat.");
+      setSelectedProductId(productId);updateUrl(currentPage,search,productId);await loadProducts();
+    } catch(error) {setErrorMessage(error instanceof Error?error.message:"Gagal menyimpan produk.");}
+    finally {productSaveLock.current=false;setSavingProduct(false);}
   }
 
-
+  async function deleteEmptyProduct(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if(!canManageMaster||!productMaster||deleteLock.current||deleteCode!==productMaster.product_code||deleteReason.trim().length<3) return;
+    deleteLock.current=true;setDeleting(true);setErrorMessage("");setSuccessMessage("");
+    try {
+      const {data,error}=await supabase.rpc("wms_mp674_delete_empty_product",{p_id:productMaster.id,p_confirm_code:deleteCode,p_reason:deleteReason.trim()});
+      if(error||data!==productMaster.id) throw new Error(error?.message??"Penghapusan belum dapat dikonfirmasi. Muat ulang daftar.");
+      setDeleteEditor(false);setProductMaster(null);setSelectedProduct(null);setVariants([]);setSelectedProductId("");updateUrl(currentPage,search,"");setSuccessMessage("Produk kosong berhasil dihapus. Audit disimpan.");
+    } catch(error) {setErrorMessage(error instanceof Error?error.message:"Hapus diblokir.");}
+    finally {deleteLock.current=false;setDeleting(false);}
+  }
 
   function openNewVariant() {
 
-    if (!selectedProductId) return;
+    if (!selectedProductId || !canEditProduct) return;
 
     setEditingVariant(null);
 
@@ -1663,6 +1553,7 @@ export default function ProductsPage() {
 
 
   function openEditVariant(variant: DetailVariant) {
+    if (!canManageMaster) return;
 
     setEditingVariant(variant);
 
@@ -1697,138 +1588,20 @@ export default function ProductsPage() {
 
 
   async function saveVariant(event: FormEvent<HTMLFormElement>) {
-
     event.preventDefault();
-
-    if (!canManageMaster || !selectedProductId) return;
-
-
-
-    const sku = variantForm.sku.trim();
-
-    const color = variantForm.color.trim();
-
-    const size = variantForm.size.trim();
-
-    const hpp = Number(variantForm.hpp || 0);
-
-    const sellingPrice = Number(variantForm.selling_price || 0);
-
-    const lifecycleStatus = variantForm.lifecycle_status || "draft";
-
-    const isActive = lifecycleStatus === "discontinued" ? false : variantForm.is_active;
-
-
-
-    if (!sku || !color || !size) {
-
-      setErrorMessage("SKU, warna, dan size wajib diisi.");
-
-      return;
-
-    }
-
-
-
-    if (hpp < 0 || sellingPrice < 0) {
-
-      setErrorMessage("HPP dan harga jual tidak boleh negatif.");
-
-      return;
-
-    }
-
-
-
-    setSavingVariant(true);
-
-    setErrorMessage("");
-
-    setSuccessMessage("");
-
-
-
+    if (!canEditProduct || !selectedProductId || variantSaveLock.current || (editingVariant && !canManageMaster)) return;
+    const sku=variantForm.sku.trim(), color=variantForm.color.trim(), size=variantForm.size.trim();
+    const hpp=canManageMaster?Number(variantForm.hpp||0):0, price=canManageMaster?Number(variantForm.selling_price||0):0;
+    const lifecycle=variantForm.lifecycle_status||"draft";
+    if(!sku||!color||!size||!Number.isFinite(hpp)||!Number.isFinite(price)||hpp<0||price<0){setErrorMessage("SKU, warna, size dan harga harus valid.");return;}
+    variantSaveLock.current=true;setSavingVariant(true);setErrorMessage("");setSuccessMessage("");
     try {
-
-      // Barcode internal WMS dibuat otomatis dari SKU untuk variant baru.
-
-      // Barcode existing tetap dipertahankan agar history dan referensi scan tidak berubah.
-
-      const barcode = editingVariant?.barcode?.trim() || sku;
-
-
-
-      const payload = {
-
-        sku,
-
-        color,
-
-        size,
-
-        barcode,
-
-        hpp,
-
-        selling_price: sellingPrice,
-
-        cost_price: hpp,
-
-        lifecycle_status: lifecycleStatus,
-
-        is_active: isActive,
-
-      };
-
-
-
-      if (editingVariant) {
-
-        const { error } = await supabase
-
-          .from("product_variants")
-
-          .update(payload)
-
-          .eq("id", editingVariant.variant_id);
-
-        if (error) throw new Error(error.message);
-
-        setSuccessMessage("Variant berhasil diperbarui.");
-
-      } else {
-
-        const { error } = await supabase
-
-          .from("product_variants")
-
-          .insert({ product_id: selectedProductId, ...payload });
-
-        if (error) throw new Error(error.message);
-
-        setSuccessMessage("Variant berhasil ditambahkan.");
-
-      }
-
-
-
-      setShowVariantEditor(false);
-
-      await loadProducts();
-
-    } catch (error) {
-
-      setErrorMessage(error instanceof Error ? error.message : "Gagal menyimpan variant.");
-
-    } finally {
-
-      setSavingVariant(false);
-
-    }
-
+      const {data,error}=await supabase.rpc("wms_mp674_save_variant",{p_product_id:selectedProductId,p_variant_id:editingVariant?.variant_id??null,p_sku:sku,p_color:color,p_size:size,p_hpp:hpp,p_price:price,p_lifecycle:lifecycle,p_active:lifecycle!=="discontinued"&&variantForm.is_active});
+      if(error||typeof data!=="string") throw new Error(error?.message??"Status simpan SKU belum dapat dikonfirmasi.");
+      setShowVariantEditor(false);setSuccessMessage(editingVariant?"Variant berhasil diperbarui.":"Variant berhasil ditambahkan.");await loadProducts();
+    }catch(error){setErrorMessage(error instanceof Error?error.message:"Gagal menyimpan variant.");}
+    finally{variantSaveLock.current=false;setSavingVariant(false);}
   }
-
-
 
   return (
 
@@ -1840,7 +1613,7 @@ export default function ProductsPage() {
 
 
 
-        <main data-wms-module="products" data-hp-v6="products" data-hp-v4-main="" data-hp-polish="products" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-6 md:p-10">
+        <main data-wms-module="products" data-hp-v6="products" data-hp-v4-main="" data-hp-polish="products" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-3 md:p-6">
 
           <div className="mx-auto w-full min-w-0 max-w-[1600px]">
 
@@ -1852,13 +1625,13 @@ export default function ProductsPage() {
 
                 <h1 data-wms-page-title="" data-hp-v6-title="" data-hp-v4-title="" className="mt-1 text-3xl font-bold">Master Produk</h1>
 
-                <p className="mt-2 text-sm text-slate-500">Master produk, SKU, lifecycle, harga, dan stok Hi.PRIMA.</p>
+                <p className="mt-2 text-sm text-slate-500">Master produk, SKU, lifecycle, dan stok Hi.PRIMA.</p>{role==="warehouse_manager"&&<p className="mt-1 text-xs text-slate-500">Manager dapat membuat produk dan SKU; harga dan penghapusan dikelola Owner/Admin.</p>}
 
               </div>
 
 
 
-              {canManageMaster && (
+              {canEditProduct && (
 
                 <button
 
@@ -1976,7 +1749,7 @@ export default function ProductsPage() {
 
                   <div className="flex shrink-0 flex-wrap gap-2">
 
-                    {canManageMaster && (
+                    {canEditProduct && (
 
                       <>
 
@@ -1988,6 +1761,7 @@ export default function ProductsPage() {
 
                     )}
 
+                    {canManageMaster && <button type="button" disabled={variants.length!==0 || detailTotalQty!==0 || Boolean(productMaster.first_stock_in_date||productMaster.first_sale_date||productMaster.last_stock_in_date||productMaster.last_sale_date)} onClick={()=>{setDeleteCode("");setDeleteReason("");setErrorMessage("");setDeleteEditor(true);}} className="rounded-xl border border-red-300 px-4 py-2 text-sm font-semibold text-red-700 disabled:opacity-40" title="Hanya produk tanpa SKU dan tanpa referensi">Hapus Produk</button>}
                     <button type="button" onClick={handleCloseDetail} className="rounded-xl border border-slate-300 px-4 py-2 text-sm hover:bg-slate-50">Close</button>
 
                   </div>
@@ -2024,6 +1798,7 @@ export default function ProductsPage() {
 
 
 
+                {canManageMaster && (
                 <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
 
                   <div className="rounded-xl border border-slate-200 p-4"><div className="text-sm text-slate-500">Nilai HPP Normal</div><div className="mt-2 text-lg font-bold">{formatRupiah(detailNormalValueHpp)}</div></div>
@@ -2035,8 +1810,7 @@ export default function ProductsPage() {
                   <div className="rounded-xl border border-slate-200 p-4"><div className="text-sm text-slate-500">Total Nilai HPP</div><div className="mt-2 text-lg font-bold">{formatRupiah(detailTotalValueHpp)}</div></div>
 
                 </div>
-
-
+                )}
 
                 <div className="mb-6 rounded-2xl border border-slate-200 p-5">
 
@@ -2066,6 +1840,7 @@ export default function ProductsPage() {
 
 
 
+                {canManageMaster && (
                 <div className="mb-6 rounded-2xl border border-slate-200 p-5">
                   {(() => {
                     const actualChanges = historyWithPrevious.filter(
@@ -2214,10 +1989,11 @@ export default function ProductsPage() {
                     );
                   })()}
                 </div>
+                )}
 
                 <div className="w-full max-w-full overflow-x-auto">
 
-                  <table data-hp-v6-table="" className="w-full min-w-[1400px] text-left text-sm">
+                  <table data-hp-v6-table="" className={`w-full ${canManageMaster?"min-w-[1400px]":"min-w-[1000px]"} text-left text-sm`}>
 
                     <thead className="bg-slate-50 text-slate-500">
 
@@ -2229,11 +2005,11 @@ export default function ProductsPage() {
 
                         <th className="px-4 py-3">Lifecycle</th>
 
-                        <th className="px-4 py-3 text-right">HPP</th>
+                        {canManageMaster && <th className="px-4 py-3 text-right">HPP</th>}
 
-                        <th className="px-4 py-3 text-right">Harga Jual</th>
+                        {canManageMaster && <th className="px-4 py-3 text-right">Harga Jual</th>}
 
-                        <th className="px-4 py-3 text-right">Margin</th>
+                        {canManageMaster && <th className="px-4 py-3 text-right">Margin</th>}
 
                         <th className="px-4 py-3 text-right">Normal</th>
 
@@ -2265,11 +2041,11 @@ export default function ProductsPage() {
 
                           <td className="px-4 py-3"><div className="font-medium">{lifecycleLabel(variant.lifecycle_status)}</div><div className="mt-1 text-xs text-slate-400">{variant.is_active ? "Active" : "Inactive"}</div></td>
 
-                          <td className="whitespace-nowrap px-4 py-3 text-right">{formatRupiah(variant.hpp)}</td>
+                          {canManageMaster && <td className="whitespace-nowrap px-4 py-3 text-right">{formatRupiah(variant.hpp)}</td>}
 
-                          <td className="whitespace-nowrap px-4 py-3 text-right">{formatRupiah(variant.selling_price)}</td>
+                          {canManageMaster && <td className="whitespace-nowrap px-4 py-3 text-right">{formatRupiah(variant.selling_price)}</td>}
 
-                          <td className="whitespace-nowrap px-4 py-3 text-right font-semibold">{formatPercent(variant.margin_pct)}</td>
+                          {canManageMaster && <td className="whitespace-nowrap px-4 py-3 text-right font-semibold">{formatPercent(variant.margin_pct)}</td>}
 
                           <td className="px-4 py-3 text-right">{formatNumber(variant.normal_qty)}</td>
 
@@ -2289,7 +2065,7 @@ export default function ProductsPage() {
 
                       ))}
 
-                      {variants.length === 0 && <tr><td colSpan={13} className="px-4 py-10 text-center text-slate-400">Tidak ada variant.</td></tr>}
+                      {variants.length === 0 && <tr><td colSpan={canManageMaster?13:10} className="px-4 py-10 text-center text-slate-400">Tidak ada variant.</td></tr>}
 
                     </tbody>
 
@@ -2373,15 +2149,15 @@ export default function ProductsPage() {
 
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" onMouseDown={() => !savingProduct && setShowProductEditor(false)}>
 
-          <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" onMouseDown={(event) => event.stopPropagation()}>
+          <div className="max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl sm:p-6" onMouseDown={(event) => event.stopPropagation()}>
 
-            <div className="mb-6 flex items-start justify-between gap-4"><div><h2 className="text-xl font-bold">{editingProduct ? "Edit Produk" : "Tambah Produk"}</h2><p className="mt-1 text-sm text-slate-500">Master produk induk. Variant/SKU dikelola setelah produk dibuat.</p></div><button type="button" onClick={() => setShowProductEditor(false)} className="text-slate-400 hover:text-slate-700">✕</button></div>
+            <div className="mb-4 flex items-start justify-between gap-4"><div><h2 className="text-xl font-bold">{editingProduct ? "Edit Produk" : "Tambah Produk"}</h2><p className="mt-1 text-sm text-slate-500">Master produk induk. Variant/SKU dikelola setelah produk dibuat.</p></div><button type="button" disabled={savingProduct} onClick={() => setShowProductEditor(false)} className="text-slate-400 hover:text-slate-700">✕</button></div>
 
-            <form onSubmit={saveProduct} className="space-y-5">
+            <form onSubmit={saveProduct} className="space-y-4">
 
               <div className="grid gap-4 md:grid-cols-2">
 
-                <label className="block"><span className="mb-2 block text-sm font-medium">Kode Produk *</span><input required value={productForm.product_code} onChange={(event) => setProductForm((current) => ({ ...current, product_code: event.target.value }))} className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm" /></label>
+                <label className="block"><span className="mb-2 block text-sm font-medium">Kode Produk *</span><input required disabled={Boolean(editingProduct)&&!canManageMaster || savingProduct} value={productForm.product_code} onChange={(event) => setProductForm((current) => ({ ...current, product_code: event.target.value }))} className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm" /></label>
 
                 <label className="block"><span className="mb-2 block text-sm font-medium">Brand</span><select value={productForm.brand} onChange={(event) => setProductForm((current) => ({ ...current, brand: event.target.value }))} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm"><option value="Hi.PRIMA">Hi.PRIMA</option><option value="PRIMAHIJAB">PRIMAHIJAB</option></select></label>
 
@@ -2393,15 +2169,27 @@ export default function ProductsPage() {
 
                 <label className="block"><span className="mb-2 block text-sm font-medium">Kategori</span><select value={productForm.category_id} onChange={(event) => setProductForm((current) => ({ ...current, category_id: event.target.value }))} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm"><option value="">Tanpa kategori</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
 
-                <label className="block"><span className="mb-2 block text-sm font-medium">Lifecycle Produk</span><select value={productForm.lifecycle_status} onChange={(event) => setProductForm((current) => { const lifecycle = event.target.value; return { ...current, lifecycle_status: lifecycle, is_active: lifecycle === "discontinued" ? false : current.is_active }; })} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm">{lifecycleOptionsForValue(productForm.lifecycle_status).map((option) => <option key={option} value={option}>{VARIANT_LIFECYCLE_OPTIONS.includes(option) ? lifecycleLabel(option) : `Legacy: ${lifecycleLabel(option)}`}</option>)}</select><span className="mt-1 block text-xs text-slate-500">Draft = belum siap • Active = digunakan • Discontinued = dihentikan.</span></label>
+                <label className="block"><span className="mb-2 block text-sm font-medium">Lifecycle Produk</span><select disabled={Boolean(editingProduct)&&!canManageMaster || savingProduct} value={productForm.lifecycle_status} onChange={(event) => setProductForm((current) => { const lifecycle = event.target.value; return { ...current, lifecycle_status: lifecycle, is_active: lifecycle === "discontinued" ? false : current.is_active }; })} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm">{lifecycleOptionsForValue(productForm.lifecycle_status).filter(option=>canManageMaster||Boolean(editingProduct)||option!=="discontinued").map((option) => <option key={option} value={option}>{VARIANT_LIFECYCLE_OPTIONS.includes(option) ? lifecycleLabel(option) : `Legacy: ${lifecycleLabel(option)}`}</option>)}</select><span className="mt-1 block text-xs text-slate-500">{canManageMaster ? "Draft = belum siap • Active = digunakan • Discontinued = dihentikan." : "Manager: Draft atau Active. Discontinued dan perubahan lifecycle produk existing hanya Owner/Admin."}</span></label>
 
               </div>
 
-              <label className="flex items-center gap-3 rounded-xl border border-slate-200 p-4"><input type="checkbox" checked={productForm.is_active} onChange={(event) => setProductForm((current) => ({ ...current, is_active: event.target.checked }))} /><span><span className="block text-sm font-medium">Produk aktif</span><span className="block text-xs text-slate-500">Nonaktifkan tanpa menghapus history.</span></span></label>
+              <label className="flex items-center gap-3 rounded-xl border border-slate-200 p-4"><input type="checkbox" disabled={!canManageMaster||savingProduct} checked={productForm.is_active} onChange={(event) => setProductForm((current) => ({ ...current, is_active: event.target.checked }))} /><span><span className="block text-sm font-medium">Produk aktif</span><span className="block text-xs text-slate-500">{canManageMaster ? "Nonaktifkan tanpa menghapus history." : "Status aktif dikunci untuk Manager."}</span></span></label>
 
-              <div><span className="mb-2 block text-sm font-medium">Foto Produk</span><div className="grid gap-4 md:grid-cols-[160px_1fr]"><div className="h-40 w-40 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">{productImagePreview ? <img src={productImagePreview} alt="Preview" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-xs text-slate-400">No photo</div>}</div><div className="flex flex-col justify-center gap-3"><input type="file" accept="image/*" onChange={(event) => handleProductImageChange(event.target.files?.[0] ?? null)} className="block w-full text-sm" /><p className="text-xs text-slate-500">Foto otomatis diperkecil maksimal ±1600 px dan dikompres sebelum disimpan ke Storage.</p></div></div></div>
+              <div className="space-y-2"><span className="block text-sm font-medium">Foto Produk</span>
+                <div className="grid items-start gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-[120px_minmax(0,1fr)]">
+                  <div className="h-28 w-28 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">{productImagePreview ? <img src={productImagePreview} alt="Preview foto produk" className="h-full w-full object-cover" onError={()=>{if(productImagePreview.startsWith("blob:")){setPhotoError("Foto tidak dapat dibuka oleh browser. Pilih file JPG, PNG atau WebP lain.");setProductImageFile(null);setProductImagePreview(editingProduct?.image_path&&!removePhoto?productImageUrl:"");uploadedPhoto.current=null;}}} /> : <div className="flex h-full items-center justify-center text-xs text-slate-400">Belum ada foto</div>}</div>
+                  <div className="min-w-0 space-y-2">
+                    <input ref={photoInput} type="file" tabIndex={-1} aria-label="Pilih foto produk" disabled={savingProduct} accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" onChange={event=>{const file=event.currentTarget.files?.[0]??null;event.currentTarget.value="";handleProductImageChange(file);}} className="sr-only" />
+                    <div className="flex flex-wrap items-center gap-2"><button type="button" disabled={savingProduct} onClick={()=>photoInput.current?.click()} className="rounded-xl border border-teal-600 bg-teal-50 px-4 py-2.5 text-sm font-semibold text-teal-800 disabled:opacity-50">{productImagePreview?"Ganti Foto":"Pilih Foto Produk"}</button>
+                    {(productImagePreview||editingProduct?.image_path||photoError)&&<button type="button" disabled={savingProduct} onClick={()=>{setProductImageFile(null);setProductImagePreview("");uploadedPhoto.current=null;setRemovePhoto(true);setPhotoError("");}} className="rounded-xl border border-red-200 px-3 py-2.5 text-sm font-medium text-red-700">{photoError&&!productImagePreview&&!editingProduct?.image_path?"Batalkan foto":"Hapus foto"}</button>}</div>
+                    {productImageFile ? <p role="status" className="break-all text-xs font-medium text-emerald-700">Foto dipilih: {productImageFile.name} • {Math.max(1,Math.round(productImageFile.size/1024))} KB. Belum diunggah.</p> : <p className="text-xs text-slate-500">{removePhoto?"Foto akan dilepas saat produk disimpan.":productImagePreview?"Foto tersimpan.":"Belum ada file dipilih."}</p>}
+                    <p className="text-xs text-slate-500">JPG, PNG, WebP maks. 15 MB. Preview lokal; upload ke Storage hanya saat Simpan Produk.</p>
+                    {photoError&&<p role="alert" className="rounded-lg bg-red-50 p-2 text-xs text-red-800">{photoError}</p>}
+                  </div>
+                </div>
+              </div>
 
-              <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end"><button type="button" disabled={savingProduct} onClick={() => setShowProductEditor(false)} className="rounded-xl border border-slate-300 px-5 py-3 text-sm font-medium">Batal</button><button type="submit" disabled={savingProduct} className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{savingProduct ? "Menyimpan..." : "Simpan Produk"}</button></div>
+              <div className="sticky bottom-0 z-10 space-y-2 border-t border-slate-200 bg-white py-3">{errorMessage&&<div role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{errorMessage}</div>}<div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" disabled={savingProduct} onClick={() => setShowProductEditor(false)} className="rounded-xl border border-slate-300 px-5 py-3 text-sm font-medium">Batal</button><button type="submit" disabled={savingProduct||Boolean(photoError)} className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{savingProduct ? "Menyimpan..." : "Simpan Produk"}</button></div></div>
 
             </form>
 
@@ -2419,9 +2207,10 @@ export default function ProductsPage() {
 
           <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" onMouseDown={(event) => event.stopPropagation()}>
 
-            <div className="mb-6 flex items-start justify-between gap-4"><div><h2 className="text-xl font-bold">{editingVariant ? "Edit Variant / SKU" : "Tambah Variant / SKU"}</h2><p className="mt-1 text-sm text-slate-500">SKU existing tidak diganti saat edit untuk menjaga referensi history.</p></div><button type="button" onClick={() => setShowVariantEditor(false)} className="text-slate-400 hover:text-slate-700">✕</button></div>
+            <div className="mb-6 flex items-start justify-between gap-4"><div><h2 className="text-xl font-bold">{editingVariant ? "Edit Variant / SKU" : "Tambah Variant / SKU"}</h2><p className="mt-1 text-sm text-slate-500">SKU existing tidak diganti saat edit untuk menjaga referensi history.</p></div><button type="button" disabled={savingVariant} onClick={() => setShowVariantEditor(false)} className="text-slate-400 hover:text-slate-700">✕</button></div>
 
             <form onSubmit={saveVariant} className="space-y-5">
+              {errorMessage&&<div role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{errorMessage}</div>}
 
               <div className="grid gap-4 md:grid-cols-2">
 
@@ -2433,13 +2222,13 @@ export default function ProductsPage() {
 
                 <label className="block"><span className="mb-2 block text-sm font-medium">Size *</span><input required value={variantForm.size} onChange={(event) => setVariantForm((current) => ({ ...current, size: event.target.value }))} className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm" /></label>
 
-                <label className="block"><span className="mb-2 block text-sm font-medium">HPP</span><input type="number" min="0" value={variantForm.hpp} onChange={(event) => setVariantForm((current) => ({ ...current, hpp: event.target.value }))} className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm" /></label>
+                {canManageMaster && <label className="block"><span className="mb-2 block text-sm font-medium">HPP</span><input type="number" min="0" value={variantForm.hpp} onChange={(event) => setVariantForm((current) => ({ ...current, hpp: event.target.value }))} className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm" /></label>}
 
-                <label className="block"><span className="mb-2 block text-sm font-medium">Harga Jual</span><input type="number" min="0" value={variantForm.selling_price} onChange={(event) => setVariantForm((current) => ({ ...current, selling_price: event.target.value }))} className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm" /></label>
+                {canManageMaster && <label className="block"><span className="mb-2 block text-sm font-medium">Harga Jual</span><input type="number" min="0" value={variantForm.selling_price} onChange={(event) => setVariantForm((current) => ({ ...current, selling_price: event.target.value }))} className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm" /></label>}
 
               </div>
 
-              <div className="grid gap-4 md:grid-cols-2"><label className="block"><span className="mb-2 block text-sm font-medium">Lifecycle Variant</span><select value={variantForm.lifecycle_status} onChange={(event) => setVariantForm((current) => { const lifecycle = event.target.value; return { ...current, lifecycle_status: lifecycle, is_active: lifecycle === "discontinued" ? false : current.is_active }; })} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm">{lifecycleOptionsForValue(variantForm.lifecycle_status).map((option) => <option key={option} value={option}>{VARIANT_LIFECYCLE_OPTIONS.includes(option) ? lifecycleLabel(option) : `Legacy: ${lifecycleLabel(option)}`}</option>)}</select><span className="mt-1 block text-xs text-slate-500">Draft = belum siap • Active = digunakan • Discontinued = dihentikan.</span></label><label className="flex items-center gap-3 rounded-xl border border-slate-200 p-4"><input type="checkbox" checked={variantForm.is_active} onChange={(event) => setVariantForm((current) => ({ ...current, is_active: event.target.checked }))} /><span><span className="block text-sm font-medium">Variant aktif</span><span className="block text-xs text-slate-500">ON = boleh dipakai transaksi baru. OFF = tidak dipakai transaksi baru; history tetap ada.</span></span></label></div>
+              <div className="grid gap-4 md:grid-cols-2"><label className="block"><span className="mb-2 block text-sm font-medium">Lifecycle Variant</span><select value={variantForm.lifecycle_status} onChange={(event) => setVariantForm((current) => { const lifecycle = event.target.value; return { ...current, lifecycle_status: lifecycle, is_active: lifecycle === "discontinued" ? false : current.is_active }; })} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm">{lifecycleOptionsForValue(variantForm.lifecycle_status).filter(option=>canManageMaster||option!=="discontinued").map((option) => <option key={option} value={option}>{VARIANT_LIFECYCLE_OPTIONS.includes(option) ? lifecycleLabel(option) : `Legacy: ${lifecycleLabel(option)}`}</option>)}</select><span className="mt-1 block text-xs text-slate-500">Draft = belum siap • Active = digunakan • Discontinued = dihentikan.</span></label><label className="flex items-center gap-3 rounded-xl border border-slate-200 p-4"><input type="checkbox" disabled={!canManageMaster||savingVariant} checked={variantForm.is_active} onChange={(event) => setVariantForm((current) => ({ ...current, is_active: event.target.checked }))} /><span><span className="block text-sm font-medium">Variant aktif</span><span className="block text-xs text-slate-500">ON = boleh dipakai transaksi baru. OFF = tidak dipakai transaksi baru; history tetap ada.</span></span></label></div>
 
               {editingVariant && canManageMaster && <SmartLocationSettings key={editingVariant.variant_id} initialSku={editingVariant.sku} initialVariantId={editingVariant.variant_id} />}
 
@@ -2455,6 +2244,18 @@ export default function ProductsPage() {
 
 
 
+      {deleteEditor && canManageMaster && productMaster && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 p-3">
+          <form onSubmit={deleteEmptyProduct} role="dialog" aria-modal="true" aria-label="Hapus produk kosong" className="w-full max-w-lg max-h-[90dvh] overflow-auto rounded-2xl bg-white p-5 space-y-4">
+            <h2 className="text-xl font-bold text-red-800">Hapus Produk Permanen</h2>
+            <p className="text-sm">{productMaster.name} · {productMaster.product_code}. Hanya produk tanpa SKU dan tanpa referensi yang dapat dihapus. Foto lama dan audit tidak dihapus.</p>
+            {errorMessage&&<div role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{errorMessage}</div>}
+            <label className="block text-sm">Ketik kode produk persis<input required autoComplete="off" disabled={deleting} value={deleteCode} onChange={e=>setDeleteCode(e.target.value)} className="mt-1 w-full rounded-xl border p-3" /></label>
+            <label className="block text-sm">Alasan hapus<textarea required minLength={3} maxLength={300} disabled={deleting} value={deleteReason} onChange={e=>setDeleteReason(e.target.value)} className="mt-1 w-full rounded-xl border p-3" /></label>
+            <div className="flex flex-wrap justify-end gap-2"><button type="button" disabled={deleting} onClick={()=>setDeleteEditor(false)} className="rounded-xl border px-4 py-2">Batal</button><button type="submit" disabled={deleting||deleteCode!==productMaster.product_code||deleteReason.trim().length<3} className="rounded-xl bg-red-700 px-4 py-2 font-semibold text-white disabled:opacity-40">{deleting?"Memeriksa...":"Hapus permanen"}</button></div>
+          </form>
+        </div>
+      )}
       {showImageZoom && productImageUrl && (
 
         <div
