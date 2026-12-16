@@ -51,29 +51,29 @@ type ValuationSummary = {
   reject_qty: number | string;
   total_qty: number | string;
 
-  normal_inventory_value_hpp: number | string;
-  defect_inventory_value_hpp: number | string;
-  reject_inventory_value_hpp: number | string;
-  total_inventory_value_hpp: number | string;
+  normal_inventory_value_hpp: number | string | null;
+  defect_inventory_value_hpp: number | string | null;
+  reject_inventory_value_hpp: number | string | null;
+  total_inventory_value_hpp: number | string | null;
 
-  potential_sales_value: number | string;
-  potential_gross_profit: number | string;
+  potential_sales_value: number | string | null;
+  potential_gross_profit: number | string | null;
   margin_pct: number | string | null;
 };
 
 
 type InventoryDisplayRow = InventoryRow & {
   is_non_sale: boolean;
-  hpp: number;
-  selling_price: number;
+  hpp: number | null;
+  selling_price: number | null;
 
-  normal_inventory_value_hpp: number;
-  defect_inventory_value_hpp: number;
-  reject_inventory_value_hpp: number;
-  total_inventory_value_hpp: number;
+  normal_inventory_value_hpp: number | null;
+  defect_inventory_value_hpp: number | null;
+  reject_inventory_value_hpp: number | null;
+  total_inventory_value_hpp: number | null;
 
-  potential_sales_value: number;
-  potential_gross_profit: number;
+  potential_sales_value: number | null;
+  potential_gross_profit: number | null;
 
   margin_pct: number | null;
 };
@@ -130,7 +130,7 @@ export default function InventoryPage() {
   const search =
     searchState?.url === locationSearch ? searchState.value : initialSearch;
   const setSearch = (value: string) => {
-    setLoading(true);
+    if (value !== search) setLoading(true);
     setSearchState({ url: locationSearch, value });
   };
 
@@ -141,7 +141,7 @@ export default function InventoryPage() {
       ? currentPageState.value
       : initialPage;
   const setCurrentPage = (value: number) => {
-    setLoading(true);
+    if (value !== currentPage) setLoading(true);
     setCurrentPageState({ url: locationSearch, value });
   };
 
@@ -171,6 +171,18 @@ export default function InventoryPage() {
   }>>([]);
   const [warehouseError, setWarehouseError] = useState("");
   const requestSequence = useRef(0);
+  const resultsRef = useRef<HTMLElement>(null);
+  const [focusRequest, setFocusRequest] = useState(0);
+  const handledFocus = useRef(0);
+  useEffect(() => {
+    if (loading || focusRequest === handledFocus.current) return;
+    const frame = requestAnimationFrame(() => {
+      handledFocus.current = focusRequest;
+      resultsRef.current?.focus({ preventScroll: true });
+      resultsRef.current?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [loading, focusRequest]);
 
   useEffect(() => {
     let active = true;
@@ -409,7 +421,7 @@ export default function InventoryPage() {
           } =
             await supabase
               .from(
-                "product_variants"
+                "wms_v675_variant_read"
               )
               .select(
                 "id, hpp, selling_price, is_non_sale"
@@ -494,6 +506,7 @@ export default function InventoryPage() {
                 );
 
 
+              const financialAvailable = price?.hpp != null && price?.selling_price != null;
               const hpp =
                 Number(
                   price?.hpp ??
@@ -583,31 +596,30 @@ export default function InventoryPage() {
                 ...row,
                 is_non_sale: price?.is_non_sale === true,
 
-                hpp,
-
+                hpp: financialAvailable ? hpp : null,
                 selling_price:
-                  sellingPrice,
+                  financialAvailable ? sellingPrice : null,
 
                 normal_inventory_value_hpp:
-                  normalValue,
+                  financialAvailable ? normalValue : null,
 
                 defect_inventory_value_hpp:
-                  defectValue,
+                  financialAvailable ? defectValue : null,
 
                 reject_inventory_value_hpp:
-                  rejectValue,
+                  financialAvailable ? rejectValue : null,
 
                 total_inventory_value_hpp:
-                  totalValue,
+                  financialAvailable ? totalValue : null,
 
                 potential_sales_value:
-                  potentialSales,
+                  financialAvailable ? potentialSales : null,
 
                 potential_gross_profit:
-                  potentialGrossProfit,
+                  financialAvailable ? potentialGrossProfit : null,
 
                 margin_pct:
-                  margin,
+                  financialAvailable ? margin : null,
 
               };
 
@@ -673,7 +685,7 @@ export default function InventoryPage() {
       | null
       | undefined
   ) =>
-    `Rp ${Number(
+    value == null ? "—" : `Rp ${Number(
       value ?? 0
     ).toLocaleString(
       "id-ID"
@@ -719,45 +731,27 @@ export default function InventoryPage() {
   // ============================================================
 
   const totalInventoryValue =
-    Number(
-      summary?.total_inventory_value_hpp ??
-        0
-    );
+    summary?.total_inventory_value_hpp ?? null;
 
 
   const normalInventoryValue =
-    Number(
-      summary?.normal_inventory_value_hpp ??
-        0
-    );
+    summary?.normal_inventory_value_hpp ?? null;
 
 
   const defectInventoryValue =
-    Number(
-      summary?.defect_inventory_value_hpp ??
-        0
-    );
+    summary?.defect_inventory_value_hpp ?? null;
 
 
   const rejectInventoryValue =
-    Number(
-      summary?.reject_inventory_value_hpp ??
-        0
-    );
+    summary?.reject_inventory_value_hpp ?? null;
 
 
   const potentialSales =
-    Number(
-      summary?.potential_sales_value ??
-        0
-    );
+    summary?.potential_sales_value ?? null;
 
 
   const potentialGrossProfit =
-    Number(
-      summary?.potential_gross_profit ??
-        0
-    );
+    summary?.potential_gross_profit ?? null;
 
 
   const margin =
@@ -851,7 +845,8 @@ export default function InventoryPage() {
     router.push(
       query
         ? `/inventory?${query}`
-        : "/inventory"
+        : "/inventory",
+      { scroll: false }
     );
 
   };
@@ -867,6 +862,7 @@ export default function InventoryPage() {
   ) {
 
     event.preventDefault();
+    setFocusRequest(n => n + 1);
 
 
     const nextSearch =
@@ -934,6 +930,7 @@ export default function InventoryPage() {
     }
 
 
+    setFocusRequest(n => n + 1);
     setCurrentPage(
       page
     );
@@ -1460,7 +1457,7 @@ export default function InventoryPage() {
             {/* INVENTORY LIST */}
             {/* ================================================= */}
 
-            <section className="w-full max-w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <section ref={resultsRef} tabIndex={-1} aria-label="Inventory List" className="scroll-mt-4 w-full max-w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
 
 
               <div className="flex flex-col gap-2 border-b border-slate-200 p-6 sm:flex-row sm:items-center sm:justify-between">
@@ -1868,7 +1865,7 @@ export default function InventoryPage() {
                             }
                             className="px-5 py-12 text-center text-slate-500"
                           >
-                            Tidak ada inventory ditemukan.
+                            {errorMessage ? "Gagal memuat inventory. Periksa pesan error di atas." : "Tidak ada inventory ditemukan."}
                           </td>
 
                         </tr>
