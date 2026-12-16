@@ -10,7 +10,9 @@ type Close={expected:number;float:number;net:Record<string,number>;counted:numbe
 type Ticket=Partial<Close>&{action:string;request:string;operator:string;time:string;style:Style;lines:Detail[];total:number;method:string;paid:number;change:number;kind?:string;delta:number;sale?:string;replacement?:Detail};
 type Case={id:string;sale_id:string;kind:string;reason:string;mine:boolean;status:string;parts:Detail[];delta:number;method:string;replacement?:Detail};
 type Task={op:string;p:Record<string,unknown>&{request:string}};
-type Props={tab:string;setTab:(name:string)=>void;desk:Desk;busy:boolean;pending:boolean;storage:string;refresh:()=>Promise<void>;run:(job:()=>Promise<unknown>)=>Promise<void>;rpc:(op:string,p:object)=>Promise<unknown>;block:(b:boolean)=>void};
+type Sample={subtotal:number;saving:number;scope:string;total:number;method:string;tender:number|null;
+ lines:Pick<Detail,"product"|"sku"|"color"|"size"|"qty"|"price">[]};
+type Props={sample?:Sample;tab:string;setTab:(name:string)=>void;desk:Desk;busy:boolean;pending:boolean;storage:string;refresh:()=>Promise<void>;run:(job:()=>Promise<unknown>)=>Promise<void>;rpc:(op:string,p:object)=>Promise<unknown>;block:(b:boolean)=>void};
 const rp=(v:number)=>"Rp"+v.toLocaleString("id-ID");
 const when=(time:string)=>new Date(time).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"});
 const flow=(n:number)=>n<0?"Pengembalian "+rp(-n):n>0?"Tambahan "+rp(n):"Tanpa selisih";
@@ -90,7 +92,20 @@ function Mark({bits}:{bits?:string}){
  }}/>;
 }
 
-function Paper({ticket,style}:{ticket?:Ticket;style:Style}){
+function Paper({ticket,style,sample}:{ticket?:Ticket;style:Style;sample?:Sample}){
+ if(!ticket&&sample)return <div className="thermal58">
+   {style.logo&&<Mark bits={style.bits}/>}<b>{style.header}</b>
+   <b>SIMULASI / BUKAN BUKTI BAYAR</b><hr/>
+   {sample.lines.map((line,i)=><section key={i}><b>{line.product}</b>{[line.color,line.size,line.sku].filter(Boolean).join(" / ")}
+    <div>{line.qty} × {rp(line.price)} <b>{rp(line.price*line.qty)}</b></div></section>)}
+   <hr/><div>Subtotal <span>{rp(sample.subtotal)}</span></div>
+   <div>Diskon simulasi <span>−{rp(sample.saving)}</span></div>{sample.scope}
+   <div className="grand">TOTAL <span>{rp(sample.total)}</span></div>
+   <div>Metode <span>{sample.method}</span></div>
+   {sample.tender!==null&&<><div>Uang simulasi <span>{rp(sample.tender)}</span></div>
+   <div>{sample.tender<sample.total?"Kurang bayar":"Kembalian"} <b>{rp(Math.abs(sample.tender-sample.total))}</b></div></>}
+   <hr/><b>{style.footer}</b><b>CONTOH CETAK · 58 mm</b>
+ </div>;
  const t=ticket??{request:"DEMO-0001",operator:"Kasir Demo",time:"2026-12-16T07:30:00Z",lines:[{product:"Shenna Skirt",color:"Khaki",size:"One Size",sku:"R19-KHAKI",qty:1,price:295000}],method:"Tunai",paid:300000,total:295000,change:5000};
  return <div className="thermal58">
  {style.logo&&<Mark key={style.bits?"custom":"word"} bits={style.bits}/>}<b>{style.header}</b>
@@ -106,7 +121,7 @@ function Paper({ticket,style}:{ticket?:Ticket;style:Style}){
  {t.method!=="Tunai"&&<small>Dicatat staf · bukan bukti settlement</small>}<hr/><b>{style.footer}</b>
  {!ticket&&<b>CONTOH CETAK · 58 mm</b>}</div>;
 }
-export function Operations({tab,setTab,desk,busy,pending,storage,refresh,run,rpc,block}:Props){
+export function Operations({sample,tab,setTab,desk,busy,pending,storage,refresh,run,rpc,block}:Props){
  const [encoding,setEncoding]=useState(false),[logoError,setLogoError]=useState("");
  const [style,setStyle]=useState(desk.style),[note,setNote]=useState("");
  const [cash,setCash]=useState(""),[summary,setSummary]=useState<Close>(),[checked,setChecked]=useState(false);
@@ -152,7 +167,7 @@ export function Operations({tab,setTab,desk,busy,pending,storage,refresh,run,rpc
    }));
  }
  const preview=tab==="Struk"||!!ticket;
- const paper=preview?<Paper ticket={ticket} style={ticket?.style??style}/>:null;
+ const paper=preview?<Paper sample={tab==="Struk"?sample:undefined} ticket={ticket} style={ticket?.style??style}/>:null;
  const validCash=/^\d{1,12}$/.test(cash);
  return <>
  {tab==="Lainnya"&&<section className="desk tools"><h2>Lainnya</h2>
@@ -199,7 +214,8 @@ export function Operations({tab,setTab,desk,busy,pending,storage,refresh,run,rpc
  {validCash&&<p>{summary?"Selisih "+rp(Number(cash)-summary.expected):rp(Number(cash))}</p>}
  <button disabled={locked||!desk.sales||!validCash||!!desk.shift&&(!checked||!summary)} onClick={()=>send(desk.shift?"close":"open",{cash:Number(cash),summary,confirmed:checked})}>{desk.shift?"Tutup shift":"Buka shift"}</button></>}
  {tab==="Riwayat"&&<>
- <form onSubmit={e=>{e.preventDefault();reset();void run(()=>load(tab,id.trim()));}}><input placeholder="ID struk lengkap atau kosong untuk 50 terbaru" value={id} onChange={e=>setId(e.target.value)}/><button disabled={busy}>Cari</button></form>
+ <p id="historyHelp">Kosongkan untuk melihat 50 transaksi terbaru.</p>
+ <form className="historySearch" onSubmit={e=>{e.preventDefault();reset();void run(()=>load(tab,id.trim()));}}><input aria-label="ID struk" aria-describedby="historyHelp" placeholder="ID struk lengkap" value={id} onChange={e=>setId(e.target.value)}/><button disabled={busy}>Cari</button></form>
  {!history.length&&<p>Belum ada hasil.</p>}
  {history.map(t=>t.action==="close"?<p key={t.request}>{when(t.time)} · Tutup shift · Kas {rp(t.counted!)} · Selisih {rp(t.difference!)} · {Object.entries(t.net!).map(([k,v])=>k+" "+rp(v)).join(" / ")}</p>:
  <button key={t.request} className="light" disabled={busy} onClick={()=>{reset();setTicket(t);if(desk.reversals)void run(async()=>setRacks(await rpc("racks",{}) as Rack[]));}}>{when(t.time)} · {t.kind??"Struk"} · {t.method} · {rp(t.total??t.delta)} · {t.request.slice(0,8)}</button>)}

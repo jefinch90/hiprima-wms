@@ -90,3 +90,20 @@
 }
 
 .thermal58 canvas{display:block;width:38mm;height:auto;max-width:100%;margin:0 auto 1mm;image-rendering:pixelated}
+.hp-pos .trialStart{width:100%;display:flex;align-items:center;justify-content:space-between}
+.hp-pos .trial{min-width:0;background:#f4f8f5;padding:10px;border:1px solid var(--edge);border-radius:12px}
+.hp-pos .trial select{display:block;width:100%;max-width:100%;border:1px solid var(--edge);background:white;border-radius:8px;padding:9px}
+.hp-pos .trial .row button{flex:none;min-width:46px}
+.hp-pos .trial input,.hp-pos .trial select{font-size:16px}
+.hp-pos .breakdown{margin-block:10px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.hp-pos .breakdown>div,.hp-pos .amountDue{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px 10px}
+.hp-pos .breakdown>div+div{color:#236551;margin-top:4px}
+.hp-pos .amountDue{font-weight:700;background:#e5f1e9;border-radius:12px;padding:12px;margin:8px 0 12px}
+.hp-pos .amountDue small{display:block}
+.hp-pos .amountDue strong{margin-left:auto;font-size:clamp(23px,2.2vw,32px);line-height:1.25;overflow-wrap:anywhere}
+.hp-pos .quickCash{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:4px 0 10px}
+.hp-pos .quickCash button{margin:0;padding:8px 4px;min-height:44px;overflow-wrap:anywhere}
+.hp-pos .quickCash button:first-child{background:#236551;color:white}
+.hp-pos .historySearch{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.hp-pos .historySearch button{white-space:nowrap;min-width:76px;min-height:44px}
+.hp-pos .historySearch input{font-size:16px;min-height:44px}
