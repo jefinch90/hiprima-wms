@@ -6,9 +6,9 @@ import "./pos.css";
 
 type Row={variant:string;location:string;sku:string;barcode:string|null;product:string;color:string;size:string;source:string;rack:string;qty:number;price:number};
 type Line=Row&{count:number};
-type Access={store:string;sales:boolean;crm:boolean;loyalty:boolean;earn_step:number|null;redeem_value:number|null};
+type Access={staff_payments?:boolean;store:string;sales:boolean;crm:boolean;loyalty:boolean;earn_step:number|null;redeem_value:number|null};
 type Customer={id:string;name:string;balance:number|null};
-type Order={redeem:number;earn_step:number|null;redeem_value:number|null;request:string;store:string;lines:{variant:string;location:string;qty:number;price:number}[];total:number;method:string;paid:number;confirmed:boolean;evidence:string|null;customer:string|null};
+type Order={payment_source?:"staff";redeem:number;earn_step:number|null;redeem_value:number|null;request:string;store:string;lines:{variant:string;location:string;qty:number;price:number}[];total:number;method:string;paid:number;confirmed:boolean;evidence:string|null;customer:string|null};
 const money=(n:number)=>"Rp"+n.toLocaleString("id-ID");
 const key=(r:Row)=>r.variant+":"+r.location;
 function source(r:Row){
@@ -17,7 +17,16 @@ function source(r:Row){
  return [name?.toLowerCase()!==code.toLowerCase()?name:null,"Rak "+code].filter(Boolean).join(" · ");
 }
 const details=(r:Row)=>[r.color,r.size,r.sku].filter(Boolean).join(" · ");
-const methods=["Tunai","QRIS","Kartu"];
+const methods=["Tunai","QRIS","Debit","Kredit"];
+const validRef=(v:string)=>/^[A-Z0-9]{8,32}$/.test(v)&&/[A-Z]/.test(v)&&/\d/.test(v)&&!/\d{7}/.test(v);
+const digits=(s:string)=>s.replace(/\D/g,"");
+const rupiah=(v:string)=>v?money(Number(v)):"";
+function caretAfter(value:string,n:number){
+ if(!value)return 0;
+ let i=2;
+ while(i<value.length&&n>0){if(value[i]!==".")n--;i++;}
+ return i;
+}
 
 export default function Store(){
  const db=useMemo(()=>createClient(),[]);
@@ -37,6 +46,27 @@ export default function Store(){
  const invalidPoints=!Number.isSafeInteger(redeem)||redeem<0||redeem>limit;
  const discount=invalidPoints?0:redeem*(access?.redeem_value??0);
  const total=gross-discount,paid=method==="Tunai"?Number(cash):total;
+ const [cashError,setCashError]=useState("");
+ const staffEnabled=!!access?.sales&&!!access.staff_payments;
+ const paymentReady=confirmed&&!!cart.length&&!invalidPoints&&(method==="Tunai"
+   ?!!cash&&!cashError&&Number.isSafeInteger(paid)&&paid>=total
+   :staffEnabled&&total>0&&validRef(proof));
+ function invalidCash(){
+   setCash("");setConfirmed(false);setCashError("Gunakan rupiah bulat tanpa tanda atau desimal, maksimal "+money(Number.MAX_SAFE_INTEGER)+".");
+ }
+ function editCash(el:HTMLInputElement,insert:string,remove=""){
+   const display=rupiah(cash);
+   let a=digits(display.slice(0,el.selectionStart??display.length)).length;
+   let b=digits(display.slice(0,el.selectionEnd??display.length)).length;
+   if(a===b&&remove==="Backspace")a=Math.max(0,a-1);
+   if(a===b&&remove==="Delete")b++;
+   const raw=cash.slice(0,a)+insert+cash.slice(b);
+   if(!/^\d*$/.test(raw)||!Number.isSafeInteger(Number(raw)))return invalidCash();
+   const next=raw.replace(/^0+(?=\d)/,"");
+   setCash(next);setCashError("");setConfirmed(false);
+   const pos=caretAfter(rupiah(next),a+insert.length-(raw.length-next.length));
+   requestAnimationFrame(()=>{if(document.activeElement===el)el.setSelectionRange(pos,pos);});
+ }
  const frozen=busy||!!pending;
  const scan=useRef<HTMLInputElement>(null),refocus=useRef(false);
  const [photos,setPhotos]=useState<Record<string,string>>({});
@@ -127,16 +157,16 @@ export default function Store(){
    });
  }
  function checkout(){
-   if(!access?.sales||!navigator.locks||(!pending&&invalidPoints))return;
+   if(!access?.sales||!navigator.locks||(!pending&&!paymentReady))return;
    void run(()=>navigator.locks.request(storage,async()=>{
      const prior=localStorage.getItem(storage);
      if(prior!==(pending?JSON.stringify(pending):null))throw Error("Request berubah. Muat ulang.");
      const order=pending??{redeem,earn_step:access.earn_step,redeem_value:access.redeem_value,store:access.store,request:crypto.randomUUID(),total,paid,method,confirmed,
-       customer:customer?.id??null,evidence:method==="Tunai"?null:proof.trim(),
+       ...(method==="Tunai"?{}:{payment_source:"staff" as const}),customer:customer?.id??null,evidence:method==="Tunai"?null:proof.trim(),
        lines:cart.map(x=>({variant:x.variant,location:x.location,price:x.price,qty:x.count}))};
      localStorage.setItem(storage,JSON.stringify(order));setPending(order);
      const r=await rpc("checkout",order);
-     if(r?.request!==order.request||r.total!==order.total||r.spent!==(order.redeem??0)||r.change!==order.paid-order.total||
+     if(r?.request!==order.request||(order.payment_source==="staff"&&(r.payment_source!=="staff"||r.method!==order.method))||r.total!==order.total||r.spent!==(order.redeem??0)||r.change!==order.paid-order.total||
        r.lines?.length!==order.lines.length||!r.lines.every((x:{movement:string})=>x.movement))throw Error("Bukti belum terverifikasi.");
      localStorage.removeItem(storage);setPending(null);setCart([]);setCash("");setProof("");setConfirmed(false);clearRewards();setCustomer(null);setItems([]);setSearched(false);
      setReceipt("Transaksi "+r.request+" · "+money(r.total)+" · Kembali "+money(r.change)+(r.balance!=null?" · Poin +"+r.earned+" / −"+r.spent+" · Saldo "+r.balance:""));
@@ -199,10 +229,51 @@ export default function Store(){
  <><label>Tukar poin · Maks. {limit}<input type="number" min={0} max={limit} disabled={frozen||!access.sales} value={redemption} onChange={e=>{setRedemption(e.target.value);setConfirmed(false);setProof("");}}/></label>
  {invalidPoints?<p role="alert">Jumlah poin tidak valid.</p>:<p>Potongan {money(discount)} · Estimasi +{Math.floor(total/(access.earn_step||Infinity))} poin setelah transaksi berhasil.</p>}</>}
  </section>
- <section><h2>Pembayaran</h2><div className="row">{methods.map(x=><button key={x} disabled={frozen} aria-pressed={method===x} onClick={()=>{setMethod(x);setConfirmed(false);setProof("");}}>{x}</button>)}</div>
- {method==="Tunai"?<><input aria-label="Tunai diterima" type="number" min="0" placeholder="Nominal tunai" value={cash} disabled={frozen} onChange={e=>{setCash(e.target.value);setConfirmed(false);}}/><p>{paid<total?"Kurang ":"Kembali "}{money(Math.abs(paid-total))}</p>
- {access.sales&&<label><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> Tunai sudah diterima</label>}</>:<><p>Menunggu bukti terverifikasi. Belum ada integrasi penyedia pembayaran.</p>{access.sales&&<input placeholder="Referensi bukti" value={proof} onChange={e=>setProof(e.target.value)}/>}</>}
- <button className="pay" onClick={checkout} disabled={!access.sales||busy||(!pending&&(invalidPoints||!cart.length||(method==="Tunai"?(!confirmed||paid<total||!Number.isSafeInteger(paid)):!proof.trim())))}>{!access.sales?"Penjualan belum aktif":pending?"Coba ulang request yang sama":"Selesaikan transaksi"}</button>
+ <section><h2>Pembayaran</h2><div className="row methods">{methods.map(x=><button key={x} disabled={frozen} aria-pressed={method===x} onClick={()=>{setMethod(x);setCash("");setCashError("");setConfirmed(false);setProof("");}}>{x}</button>)}</div>
+ {method==="Tunai"?<>
+ <input className="cash" aria-label="Tunai diterima" type="text" inputMode="numeric" autoComplete="off" placeholder="Nominal tunai" value={rupiah(cash)} disabled={frozen}
+   onPaste={e=>{
+     e.preventDefault();
+     const v=e.clipboardData.getData("text").trim();
+     if(!/^(?:Rp\s*)?(?:\d+|[1-9]\d{0,2}(?:\.\d{3})+)$/i.test(v))return invalidCash();
+     editCash(e.currentTarget,digits(v));
+   }}
+   onDrop={e=>e.preventDefault()}
+   onKeyDown={e=>{
+     if(e.key==="Backspace"||e.key==="Delete"){e.preventDefault();editCash(e.currentTarget,"",e.key);}
+   }}
+   onChange={e=>{
+     const el=e.currentTarget,ev=e.nativeEvent as InputEvent;
+     const value=el.value,old=rupiah(cash);
+     if((ev.inputType==="insertFromPaste"||ev.inputType==="insertFromDrop"))return invalidCash();
+     if(ev.data&&!/^\d+$/.test(ev.data))return invalidCash();
+     const end=el.selectionStart??value.length;
+     const n=digits(value.slice(0,end)).length;
+     const raw=digits(value);
+     if(!/^(?:Rp)?[\d.]*$/.test(value)||!Number.isSafeInteger(Number(raw))||
+       (value.includes(".")&&!old.includes("."))||value.split(".").length>old.split(".").length)return invalidCash();
+     if(raw===cash&&value.length<old.length&&ev.inputType?.startsWith("delete")){
+       const pos=caretAfter(old,n);el.setSelectionRange(pos,pos);
+       return editCash(el,"",ev.inputType.endsWith("Backward")?"Backspace":"Delete");
+     }
+     const next=raw.replace(/^0+(?=\d)/,"");
+     setCash(next);setCashError("");setConfirmed(false);
+     const pos=caretAfter(rupiah(next),n-(raw.length-next.length));
+     requestAnimationFrame(()=>{if(document.activeElement===el)el.setSelectionRange(pos,pos);});
+   }}/>
+ {cashError?<p role="alert">{cashError}</p>:!cash?<p>Masukkan nominal tunai.</p>:!!cart.length&&
+   <div className="change" data-short={paid<total} role="status"><span>{paid<total?"Kurang bayar":paid===total?"Bayar pas":"Kembalian"}</span><strong>{money(Math.abs(paid-total))}</strong></div>}
+ {access.sales&&<label><input type="checkbox" disabled={frozen||!cash||paid<total||!cart.length} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> Tunai sudah diterima</label>}
+ </>:<>
+ <p>Periksa status berhasil dan nominal <b>{money(total)}</b> di {method==="QRIS"?"aplikasi merchant":"terminal EDC"}. POS hanya mencatat konfirmasi staf.</p>
+ <label>Referensi transaksi
+ <input disabled={frozen||!staffEnabled||!cart.length} value={proof} autoComplete="off" placeholder="ID transaksi merchant / EDC" onChange={e=>{setProof(e.target.value);setConfirmed(false);}}/></label>
+ <p>Jangan masukkan nomor kartu, CVV, PIN, OTP atau data pribadi.</p>
+ {proof&&!validRef(proof)&&<p role="alert">Referensi belum didukung. Gunakan ID asli 8–32 huruf kapital dan angka, maksimal 6 angka berurutan.</p>}
+ <label><input type="checkbox" disabled={frozen||!staffEnabled||!validRef(proof)||!cart.length||total<=0} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> Saya sudah memeriksa bukti {method} berhasil sebesar {money(total)}.</label>
+ {!staffEnabled&&<p>Konfirmasi staf belum aktif.</p>}
+ </>}
+ <button className="pay" onClick={checkout} disabled={!access.sales||busy||(!pending&&!paymentReady)}>{!access.sales?"Penjualan belum aktif":pending?"Coba ulang request yang sama":"Selesaikan transaksi"}</button>
  </section></div></div></main></div>;
 }
 
