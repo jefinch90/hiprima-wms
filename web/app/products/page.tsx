@@ -22,6 +22,8 @@ import {
 
 import { useRouter } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
+import PriceStrategyV675 from "./PriceStrategyV675";
+import PriceApprovalV675 from "./PriceApprovalV675";
 import SmartLocationSettings from "../locations/SmartLocationSettings";
 
 import { createClient } from "@/utils/supabase/client";
@@ -713,6 +715,8 @@ export default function ProductsPage() {
   const [variantForm, setVariantForm] = useState<VariantForm>(EMPTY_VARIANT_FORM);
 
   const [savingVariant, setSavingVariant] = useState(false);
+  const [priceProposalReason,setPriceProposalReason]=useState("");
+  const [priceProposalRevision,setPriceProposalRevision]=useState(0);
 
 
 
@@ -731,7 +735,8 @@ export default function ProductsPage() {
 
 
   const canManageMaster = role === "owner" || role === "admin";
-  const canEditProduct = canManageMaster || role === "warehouse_manager";
+  const canReadFinancial = canManageMaster || role === "operational_manager" || role === "sales_coordinator";
+  const canEditProduct = canManageMaster || role === "warehouse_manager" || role === "operational_manager";
   const [removePhoto, setRemovePhoto] = useState(false);
   const newProductId = useRef("");
   const uploadedPhoto = useRef<{productId:string;file:File;path:string}|null>(null);
@@ -931,12 +936,12 @@ export default function ProductsPage() {
 
     const [stockResult, profitabilityResult, variantMetaResult] = await Promise.all([
 
-      supabase.rpc(canManageMaster ? "get_product_variants" : "wms_mp674_stock", { p_product_id: selectedProductId }),
+      supabase.rpc(canReadFinancial ? "get_product_variants" : "wms_mp674_stock", { p_product_id: selectedProductId }),
 
-      canManageMaster ? supabase.rpc("get_product_profitability", { p_product_id: selectedProductId }) : Promise.resolve({data: [], error: null}),
+      canReadFinancial ? supabase.rpc("get_product_profitability", { p_product_id: selectedProductId }) : Promise.resolve({data: [], error: null}),
 
-      canManageMaster
-        ? supabase.from("product_variants")
+      canReadFinancial
+        ? supabase.from("wms_v675_variant_read")
             .select("id, sku, color, size, barcode, is_active, is_non_sale, lifecycle_status, development_date, launch_date, planned_discontinue_date, discontinue_date, discontinue_reason, first_stock_in_date, first_sale_date, last_stock_in_date, last_sale_date, hpp, selling_price, cost_price")
             .eq("product_id", selectedProductId).order("sku")
         : supabase.from("product_variants")
@@ -1065,7 +1070,7 @@ export default function ProductsPage() {
 
     const variantIds = metaRows.map((row) => row.id);
 
-    if (!canManageMaster || variantIds.length === 0) {
+    if (!canReadFinancial || variantIds.length === 0) {
       setPriceHistory([]);
       setPriceHistoryError("");
     } else {
@@ -1166,7 +1171,7 @@ export default function ProductsPage() {
     }
 
     setLoading(false);
-  }, [currentPage, search, selectedProductId, supabase, urlReady, role, canManageMaster]);
+  }, [currentPage, search, selectedProductId, supabase, urlReady, role, canManageMaster, canReadFinancial]);
 
 
 
@@ -1541,6 +1546,7 @@ export default function ProductsPage() {
     setEditingVariant(null);
 
     setVariantForm(EMPTY_VARIANT_FORM);
+    setPriceProposalReason("");
 
     setErrorMessage("");
 
@@ -1596,9 +1602,10 @@ export default function ProductsPage() {
     if(!sku||!color||!size||!Number.isFinite(hpp)||!Number.isFinite(price)||hpp<0||price<0){setErrorMessage("SKU, warna, size dan harga harus valid.");return;}
     variantSaveLock.current=true;setSavingVariant(true);setErrorMessage("");setSuccessMessage("");
     try {
-      const {data,error}=await supabase.rpc("wms_mp674_save_variant",{p_product_id:selectedProductId,p_variant_id:editingVariant?.variant_id??null,p_sku:sku,p_color:color,p_size:size,p_hpp:hpp,p_price:price,p_lifecycle:lifecycle,p_active:lifecycle!=="discontinued"&&variantForm.is_active});
+      const proposed=role==="warehouse_manager"&&!editingVariant&&(variantForm.hpp.trim()!==""||variantForm.selling_price.trim()!=="");
+      const {data,error}=proposed?await supabase.rpc("wms_v675_create_variant_proposal",{p_product_id:selectedProductId,p_sku:sku,p_color:color,p_size:size,p_lifecycle:lifecycle,p_active:lifecycle!=="discontinued"&&variantForm.is_active,p_hpp:variantForm.hpp.trim()===""?null:Number(variantForm.hpp),p_price:variantForm.selling_price.trim()===""?null:Number(variantForm.selling_price),p_reason:priceProposalReason}):await supabase.rpc("wms_mp674_save_variant",{p_product_id:selectedProductId,p_variant_id:editingVariant?.variant_id??null,p_sku:sku,p_color:color,p_size:size,p_hpp:hpp,p_price:price,p_lifecycle:lifecycle,p_active:lifecycle!=="discontinued"&&variantForm.is_active});
       if(error||typeof data!=="string") throw new Error(error?.message??"Status simpan SKU belum dapat dikonfirmasi.");
-      setShowVariantEditor(false);setSuccessMessage(editingVariant?"Variant berhasil diperbarui.":"Variant berhasil ditambahkan.");await loadProducts();
+      setShowVariantEditor(false);if(proposed)setPriceProposalRevision(x=>x+1);setSuccessMessage(proposed?"SKU dibuat; HPP/harga menunggu persetujuan.":editingVariant?"Variant berhasil diperbarui.":"Variant berhasil ditambahkan.");await loadProducts();
     }catch(error){setErrorMessage(error instanceof Error?error.message:"Gagal menyimpan variant.");}
     finally{variantSaveLock.current=false;setSavingVariant(false);}
   }
@@ -1625,7 +1632,7 @@ export default function ProductsPage() {
 
                 <h1 data-wms-page-title="" data-hp-v6-title="" data-hp-v4-title="" className="mt-1 text-3xl font-bold">Master Produk</h1>
 
-                <p className="mt-2 text-sm text-slate-500">Master produk, SKU, lifecycle, dan stok Hi.PRIMA.</p>{role==="warehouse_manager"&&<p className="mt-1 text-xs text-slate-500">Manager dapat membuat produk dan SKU; harga dan penghapusan dikelola Owner/Admin.</p>}
+                <p className="mt-2 text-sm text-slate-500">Master produk, SKU, lifecycle, dan stok Hi.PRIMA.</p>{(role==="warehouse_manager"||role==="operational_manager")&&<p className="mt-1 text-xs text-slate-500">Manager dapat membuat produk dan SKU; Warehouse Manager dapat mengajukan harga/HPP untuk approval Owner/Admin.</p>}
 
               </div>
 
@@ -1650,6 +1657,7 @@ export default function ProductsPage() {
               )}
 
             </header>
+            {(canManageMaster||role==="warehouse_manager")&&<PriceApprovalV675 key={`${role}:${selectedProductId}`} role={role} variants={variants} revision={priceProposalRevision} onApproved={()=>{void loadProducts();}}/>}
 
 
 
@@ -1798,7 +1806,8 @@ export default function ProductsPage() {
 
 
 
-                {canManageMaster && (
+                {canReadFinancial && <PriceStrategyV675 key={selectedProductId} variants={variants.filter(v=>!v.is_non_sale)} />}
+                {canReadFinancial && (
                 <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
 
                   <div className="rounded-xl border border-slate-200 p-4"><div className="text-sm text-slate-500">Nilai HPP Normal</div><div className="mt-2 text-lg font-bold">{formatRupiah(detailNormalValueHpp)}</div></div>
@@ -1840,7 +1849,7 @@ export default function ProductsPage() {
 
 
 
-                {canManageMaster && (
+                {canReadFinancial && (
                 <div className="mb-6 rounded-2xl border border-slate-200 p-5">
                   {(() => {
                     const actualChanges = historyWithPrevious.filter(
@@ -1993,7 +2002,7 @@ export default function ProductsPage() {
 
                 <div className="w-full max-w-full overflow-x-auto">
 
-                  <table data-hp-v6-table="" className={`w-full ${canManageMaster?"min-w-[1400px]":"min-w-[1000px]"} text-left text-sm`}>
+                  <table data-hp-v6-table="" className={`w-full ${canReadFinancial?"min-w-[1400px]":"min-w-[1000px]"} text-left text-sm`}>
 
                     <thead className="bg-slate-50 text-slate-500">
 
@@ -2005,11 +2014,11 @@ export default function ProductsPage() {
 
                         <th className="px-4 py-3">Lifecycle</th>
 
-                        {canManageMaster && <th className="px-4 py-3 text-right">HPP</th>}
+                        {canReadFinancial && <th className="px-4 py-3 text-right">HPP</th>}
 
-                        {canManageMaster && <th className="px-4 py-3 text-right">Harga Jual</th>}
+                        {canReadFinancial && <th className="px-4 py-3 text-right">Harga Jual</th>}
 
-                        {canManageMaster && <th className="px-4 py-3 text-right">Margin</th>}
+                        {canReadFinancial && <th className="px-4 py-3 text-right">Margin</th>}
 
                         <th className="px-4 py-3 text-right">Normal</th>
 
@@ -2041,11 +2050,11 @@ export default function ProductsPage() {
 
                           <td className="px-4 py-3"><div className="font-medium">{lifecycleLabel(variant.lifecycle_status)}</div><div className="mt-1 text-xs text-slate-400">{variant.is_active ? "Active" : "Inactive"}</div></td>
 
-                          {canManageMaster && <td className="whitespace-nowrap px-4 py-3 text-right">{formatRupiah(variant.hpp)}</td>}
+                          {canReadFinancial && <td className="whitespace-nowrap px-4 py-3 text-right">{formatRupiah(variant.hpp)}</td>}
 
-                          {canManageMaster && <td className="whitespace-nowrap px-4 py-3 text-right">{formatRupiah(variant.selling_price)}</td>}
+                          {canReadFinancial && <td className="whitespace-nowrap px-4 py-3 text-right">{formatRupiah(variant.selling_price)}</td>}
 
-                          {canManageMaster && <td className="whitespace-nowrap px-4 py-3 text-right font-semibold">{formatPercent(variant.margin_pct)}</td>}
+                          {canReadFinancial && <td className="whitespace-nowrap px-4 py-3 text-right font-semibold">{formatPercent(variant.margin_pct)}</td>}
 
                           <td className="px-4 py-3 text-right">{formatNumber(variant.normal_qty)}</td>
 
@@ -2065,7 +2074,7 @@ export default function ProductsPage() {
 
                       ))}
 
-                      {variants.length === 0 && <tr><td colSpan={canManageMaster?13:10} className="px-4 py-10 text-center text-slate-400">Tidak ada variant.</td></tr>}
+                      {variants.length === 0 && <tr><td colSpan={canReadFinancial?13:10} className="px-4 py-10 text-center text-slate-400">Tidak ada variant.</td></tr>}
 
                     </tbody>
 
@@ -2222,14 +2231,15 @@ export default function ProductsPage() {
 
                 <label className="block"><span className="mb-2 block text-sm font-medium">Size *</span><input required value={variantForm.size} onChange={(event) => setVariantForm((current) => ({ ...current, size: event.target.value }))} className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm" /></label>
 
-                {canManageMaster && <label className="block"><span className="mb-2 block text-sm font-medium">HPP</span><input type="number" min="0" value={variantForm.hpp} onChange={(event) => setVariantForm((current) => ({ ...current, hpp: event.target.value }))} className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm" /></label>}
+                {(canManageMaster||role==="warehouse_manager") && <label className="block"><span className="mb-2 block text-sm font-medium">{role==="warehouse_manager"?"HPP usulan (approval)":"HPP"}</span><input type="number" min="0" value={variantForm.hpp} onChange={(event) => setVariantForm((current) => ({ ...current, hpp: event.target.value }))} className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm" /></label>}
 
-                {canManageMaster && <label className="block"><span className="mb-2 block text-sm font-medium">Harga Jual</span><input type="number" min="0" value={variantForm.selling_price} onChange={(event) => setVariantForm((current) => ({ ...current, selling_price: event.target.value }))} className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm" /></label>}
+                {(canManageMaster||role==="warehouse_manager") && <label className="block"><span className="mb-2 block text-sm font-medium">{role==="warehouse_manager"?"Harga jual usulan (approval)":"Harga Jual"}</span><input type="number" min="0" value={variantForm.selling_price} onChange={(event) => setVariantForm((current) => ({ ...current, selling_price: event.target.value }))} className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm" /></label>}
 
               </div>
 
               <div className="grid gap-4 md:grid-cols-2"><label className="block"><span className="mb-2 block text-sm font-medium">Lifecycle Variant</span><select value={variantForm.lifecycle_status} onChange={(event) => setVariantForm((current) => { const lifecycle = event.target.value; return { ...current, lifecycle_status: lifecycle, is_active: lifecycle === "discontinued" ? false : current.is_active }; })} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm">{lifecycleOptionsForValue(variantForm.lifecycle_status).filter(option=>canManageMaster||option!=="discontinued").map((option) => <option key={option} value={option}>{VARIANT_LIFECYCLE_OPTIONS.includes(option) ? lifecycleLabel(option) : `Legacy: ${lifecycleLabel(option)}`}</option>)}</select><span className="mt-1 block text-xs text-slate-500">Draft = belum siap • Active = digunakan • Discontinued = dihentikan.</span></label><label className="flex items-center gap-3 rounded-xl border border-slate-200 p-4"><input type="checkbox" disabled={!canManageMaster||savingVariant} checked={variantForm.is_active} onChange={(event) => setVariantForm((current) => ({ ...current, is_active: event.target.checked }))} /><span><span className="block text-sm font-medium">Variant aktif</span><span className="block text-xs text-slate-500">ON = boleh dipakai transaksi baru. OFF = tidak dipakai transaksi baru; history tetap ada.</span></span></label></div>
 
+              {role==="warehouse_manager"&&(variantForm.hpp.trim()||variantForm.selling_price.trim())&&<label className="block text-sm">Alasan pengajuan (nilai resmi tetap 0 sampai disetujui)<textarea required minLength={3} maxLength={500} className="mt-1 w-full rounded border p-2" value={priceProposalReason} onChange={e=>setPriceProposalReason(e.target.value)}/></label>}
               {editingVariant && canManageMaster && <SmartLocationSettings key={editingVariant.variant_id} initialSku={editingVariant.sku} initialVariantId={editingVariant.variant_id} />}
 
               <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end"><button type="button" disabled={savingVariant} onClick={() => setShowVariantEditor(false)} className="rounded-xl border border-slate-300 px-5 py-3 text-sm font-medium">Batal</button><button type="submit" disabled={savingVariant} className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{savingVariant ? "Menyimpan..." : "Simpan Variant"}</button></div>

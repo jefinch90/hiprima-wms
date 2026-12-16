@@ -49,6 +49,8 @@ type PreviewLine = {
   product_code: string;
   decision: string;
   proposed_qty: number;
+  hpp_ready: boolean;
+  vendor_price_ready: boolean;
   hpp_master: number | null;
   cost_price: number | null;
   hpp_history: number | null;
@@ -78,11 +80,11 @@ function automaticChoice(rows: PreviewLine[], autoVendors: AutoVendor[]) {
   return rows.find((row) => autoVendors.some((item) =>
     item.line_id === row.line_id && item.vendor_id === row.vendor_id &&
     item.parameter_id === row.parameter_id && item.quote_id === row.quote_id &&
-    Number(row.vendor_unit_price) > 0 && row.currency === "IDR"
+    row.vendor_price_ready === true && row.currency === "IDR"
   ));
 }
 function eligibleVendor(line: PreviewLine) {
-  return !!line.vendor_id && !!line.parameter_id && Number(line.vendor_unit_price) > 0 &&
+  return !!line.vendor_id && !!line.parameter_id && line.vendor_price_ready === true &&
     line.review_status === "VERIFIED" && line.currency === "IDR" &&
     ["On Produksi", "Seasonal"].includes(String(line.lifecycle_status)) &&
     Number(line.lead_time_days) >= 1 && Number(line.lead_time_days) <= 365 &&
@@ -240,7 +242,7 @@ export default function ProductionOperationsPage() {
     }
     if (
       !profile?.is_active ||
-      !["owner", "admin", "warehouse_manager"].includes(String(profile.role))
+      !["owner", "admin", "warehouse_manager", "operational_manager"].includes(String(profile.role))
     ) {
       throw new Error("Akun aktif tidak memiliki akses Production Planning.");
     }
@@ -463,12 +465,12 @@ export default function ProductionOperationsPage() {
     }
     setAutoVendors(autoResult.data as AutoVendor[]);
     const { data, error: rpcError } = await supabase.rpc(
-      "wms_v43c_preview_operational_batch",
+      "wms_v675_operational_readiness",
       { p_batch_id: batchId }
     );
     if (rpcError) {
       setError(
-        formatError(rpcError, "Gagal memuat pratinjau Draft (RPC wms_v43c_preview_operational_batch)")
+        formatError(rpcError, "Gagal memuat pratinjau Draft (RPC wms_v675_operational_readiness)")
       );
       return;
     }
@@ -499,7 +501,7 @@ export default function ProductionOperationsPage() {
         : Promise.resolve({ data: [], error: null }),
       variantIds.length
         ? supabase
-            .from("wms_vendor_variant_quotes")
+            .from("wms_v675_vendor_variant_quotes_read")
             .select(
               "id,vendor_id,variant_id,unit_price,currency,source_type,evidence_ref,created_by,created_at,bulk_batch_id,scope_batch_id,change_reason,previous_unit_price"
             )
@@ -581,7 +583,7 @@ export default function ProductionOperationsPage() {
     setSelectedApproval(approvalId);
     setApprovalLines([]);
     const { data, error: queryError } = await supabase
-      .from("wms_production_operational_approval_lines")
+      .from("wms_v675_production_operational_approval_lines_read")
       .select(
         "id,sku_snapshot,product_code_snapshot,product_name_snapshot,proposed_qty,vendor_id,master_hpp_snapshot,vendor_unit_price_snapshot,currency_snapshot,lead_time_days_snapshot,lifecycle_status_snapshot,moq_type_snapshot"
       )
@@ -634,10 +636,7 @@ export default function ProductionOperationsPage() {
       const { line, choice } = item;
       let message = "Pilih vendor dan harga terverifikasi";
       if (
-        line.hpp_master == null ||
-        line.hpp_master <= 0 ||
-        line.hpp_master !== line.cost_price ||
-        line.hpp_master !== line.hpp_history
+        line.hpp_ready !== true
       ) {
         message = "Perlu pemeriksaan HPP";
       } else if (!variantDetails[line.variant_id]?.is_active) {
@@ -647,7 +646,7 @@ export default function ProductionOperationsPage() {
           (row) => row.vendor_id && row.parameter_id
         );
         const verifiedMappings = mappedRows.filter((row) => row.review_status === "VERIFIED");
-        const priced = verifiedMappings.filter((row) => Number(row.vendor_unit_price) > 0 && row.currency === "IDR");
+        const priced = verifiedMappings.filter((row) => row.vendor_price_ready === true && row.currency === "IDR");
         const pending = mappedRows.some((row) => quotes.some((quote) => quote.variant_id === row.variant_id && quote.vendor_id === row.vendor_id && (!quote.scope_batch_id || quote.scope_batch_id === selectedBatch)));
         message = mappedRows.length === 0 ? "Belum ada mapping vendor untuk SKU ini"
           : !verifiedMappings.length ? "Mapping vendor belum diverifikasi"
@@ -660,7 +659,7 @@ export default function ProductionOperationsPage() {
         choice.review_status !== "VERIFIED" ||
         !["On Produksi", "Seasonal"].includes(String(choice.lifecycle_status)) ||
         choice.currency !== "IDR" ||
-        !(Number(choice.vendor_unit_price) > 0) ||
+        choice.vendor_price_ready !== true ||
         !(Number(choice.lead_time_days) > 0) ||
         (choice.quote_valid_until != null &&
           (currentTimeMs == null ||
@@ -1180,7 +1179,7 @@ export default function ProductionOperationsPage() {
                         {singleVendor ? (
                           <div>
                             <p className="font-semibold text-slate-900">{chosen?.vendor_name}</p>
-                            <p className="text-xs text-emerald-700">{autoPreview && !saved ? "Otomatis (pratinjau)" : "Vendor terpilih"} · {money(chosen?.vendor_unit_price)} IDR</p>
+                            <p className="text-xs text-emerald-700">{autoPreview && !saved ? "Otomatis (pratinjau)" : "Vendor terpilih"} · {chosen?.vendor_unit_price==null?"Harga terverifikasi":`${money(chosen.vendor_unit_price)} IDR`}</p>
                           </div>
                         ) : (
                         <select
@@ -1213,14 +1212,14 @@ export default function ProductionOperationsPage() {
                               key={`${candidate.vendor_id}-${candidate.parameter_id}-${candidate.quote_id}`}
                               value={`${candidate.vendor_id}|${candidate.parameter_id}|${candidate.quote_id ?? "MASTER"}`}
                             >
-                              {candidate.vendor_name} · {money(candidate.vendor_unit_price)} IDR
+                              {candidate.vendor_name} · {candidate.vendor_unit_price==null?"Harga terverifikasi":`${money(candidate.vendor_unit_price)} IDR`}
                             </option>
                           ))}
                         </select>
                         )}
-                        {!chosen && suggested && <p className="mt-1 text-xs text-slate-600">{candidates.length > 1 ? "Rekomendasi harga terendah (cek MOQ): " : "Kandidat: "}{suggested.vendor_name} · {money(suggested.vendor_unit_price)} IDR</p>}
+                        {!chosen && suggested && <p className="mt-1 text-xs text-slate-600">{candidates.length > 1 && role!=="warehouse_manager" ? "Rekomendasi harga terendah (cek MOQ): " : "Kandidat: "}{suggested.vendor_name} · {suggested.vendor_unit_price==null?"Harga terverifikasi":`${money(suggested.vendor_unit_price)} IDR`}</p>}
                       </td>
-                      <td className="p-3">{money(first.hpp_master)} IDR
+                      <td className="p-3">{first.hpp_master==null?(first.hpp_ready?"Terverifikasi (nilai terbatas)":"Perlu pemeriksaan"):`${money(first.hpp_master)} IDR`}
                         {suggested && <p className="mt-1 text-xs text-slate-600">{suggested.quote_id ? "Harga vendor terverifikasi" : "Harga otomatis dari HPP Master"}</p>}
                       </td>
                       <td className="p-3">

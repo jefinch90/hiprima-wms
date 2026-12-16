@@ -99,7 +99,7 @@ function parsed(line: Line) {
 type Control = { phase?: string; role?: string; warehouses?: Array<{key?: string; warehouse_id?: string; is_active?: boolean; can_operate?: boolean}> };
 type Payload = {receiptKind?:ReceiptKind;confirmNotInOpening?:boolean;p_request_id:string;p_vendor_id:string;p_delivery_note:string;p_received_date:string;p_po_reference:string|null;p_notes:string|null;p_lines:Array<{variant_id:string;total_qty:number;items:Array<{qc:Qc;qty:number;location_id:string}>}>};
 type Pending = {warehouseId:string;payload:Payload};
-const allowedRoles = ["owner","admin","warehouse_manager","warehouse_staff"];
+const allowedRoles = ["owner","admin","warehouse_manager","operational_manager","warehouse_staff"];
 const section = "min-w-0 rounded-2xl border border-slate-200 bg-white p-4 md:p-5 shadow-sm";
 const primary = "rounded-xl bg-teal-700 px-5 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600";
 function message(e:unknown) {return e && typeof e === "object" && "message" in e ? String(e.message) : String(e);}

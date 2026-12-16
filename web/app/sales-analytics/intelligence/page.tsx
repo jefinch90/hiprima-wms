@@ -87,8 +87,8 @@ async function loadSnapshot(
     .eq("id",user.id).maybeSingle();
 
   if(profileError || !profile?.is_active ||
-    !["owner","admin"].includes(String(profile.role)))
-    throw new Error("Hanya Owner/Admin aktif.");
+    !["owner","admin","operational_manager","sales_coordinator"].includes(String(profile.role)))
+    throw new Error("Akses Sales Intelligence ditolak.");
 
   const batches:Batch[]=[];
   let total:number|null=null;

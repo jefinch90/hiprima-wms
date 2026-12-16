@@ -108,7 +108,7 @@ export default function SmartOutbound(){
  const dateNeedsReview=transactionDate!==currentDay;
  useEffect(()=>{if(hydrated&&!pending&&!busy&&!lines.length)setTransactionDate(currentDay);},[currentDay,hydrated,pending,busy,lines.length]);
  useEffect(()=>{if(dateNeedsReview)setReview(null);},[dateNeedsReview]);
- const allowed=["owner","admin","warehouse_manager","warehouse_staff"].includes(control.role??"");
+ const allowed=["owner","admin","warehouse_manager","operational_manager","warehouse_staff"].includes(control.role??"");
  const scope=type==="sale"?route(channel):warehouse;
  const ready=allowed&&hydrated&&online&&backendReady===true&&(type!=="sale"||!!channel)&&!!control.warehouses?.some(w=>w.key===scope&&w.is_active&&w.can_operate);
 

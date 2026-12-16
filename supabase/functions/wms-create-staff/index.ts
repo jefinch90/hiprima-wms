@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const allowedOrigins = new Set(["https://wms.hiprima.id", "http://localhost:3000"]);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const roles = new Set(["warehouse_staff", "warehouse_manager", "viewer"]);
+const roles = new Set(["warehouse_staff", "warehouse_manager", "viewer", "operational_manager", "sales_coordinator"]);
 const redirectTo = "https://wms.hiprima.id/reset-password/";
 
 Deno.serve(async (req: Request) => {
@@ -36,7 +36,7 @@ Deno.serve(async (req: Request) => {
     const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
     const role = typeof input.role === "string" ? input.role : "";
     const ids = input.warehouse_ids;
-    if (name.length < 2 || name.length > 100 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !roles.has(role) || !Array.isArray(ids) || ids.length > 2 || ids.some(x => typeof x !== "string" || !uuid.test(x)) || new Set(ids).size !== ids.length || (role === "viewer" ? ids.length !== 0 : ids.length < 1)) return reply(400, { message: "Nama, email, role atau gudang tidak valid." });
+    if (name.length < 2 || name.length > 100 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !roles.has(role) || !Array.isArray(ids) || ids.length > 2 || ids.some(x => typeof x !== "string" || !uuid.test(x)) || new Set(ids).size !== ids.length || (["viewer", "sales_coordinator"].includes(role) ? ids.length !== 0 : role === "operational_manager" ? ids.length !== 2 : ids.length < 1)) return reply(400, { message: "Nama, email, role atau gudang tidak valid." });
     const list = await caller.rpc("wms_list_warehouses");
     if (list.error || !Array.isArray(list.data)) return reply(503, { message: "Daftar gudang tidak dapat diverifikasi." });
     if (ids.some(id => !list.data.some((w: {warehouse_id:string; warehouse_key:string; is_active:boolean}) => w.warehouse_id === id && w.is_active && ["UTAMA", "STORE"].includes(w.warehouse_key)))) return reply(400, { message: "Gudang tidak aktif atau tidak valid." });

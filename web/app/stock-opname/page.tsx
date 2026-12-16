@@ -182,12 +182,13 @@ export default function StockOpnamePage() {
     role === "owner" ||
     role === "admin" ||
     role === "warehouse_manager" ||
+    role === "operational_manager" ||
     role === "warehouse_staff";
 
   const canCreateFull =
     role === "owner" ||
     role === "admin" ||
-    role === "warehouse_manager";
+    role === "warehouse_manager" || role === "operational_manager";
 
   const totalSessions =
     Number(

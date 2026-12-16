@@ -513,7 +513,7 @@ export default function ProductionOrderPreviewPage() {
 
         if (variantIds.length > 0) {
           const { data: variantRows, error: variantsError } = await db
-            .from("product_variants")
+            .from("wms_v675_variant_read")
             .select("id,product_id,color,hpp,cost_price")
             .in("id", variantIds);
 

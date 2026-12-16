@@ -209,7 +209,7 @@ const EDIT_ROLES = [
 
   "admin",
 
-  "warehouse_manager",
+  "warehouse_manager", "operational_manager",
 
   "warehouse_staff",
 

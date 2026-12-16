@@ -155,7 +155,7 @@ export default function ProductionOrdersPage() {
     const [o,l,e,v] = await Promise.all([
       supabase.from("wms_po_orders").select("id,po_number,vendor_id,order_date,eta_date,status,notes").order("created_at",{ascending:false}).limit(500),
       supabase.from("wms_po_line_overview").select("*").limit(2500),
-      supabase.from("wms_po_excel_initial").select("*").order("source_row").limit(500),
+      supabase.from("wms_v675_po_excel_initial_read").select("*").order("source_row").limit(500),
       supabase.from("wms_vendor_master").select("id,vendor_name").eq("is_active",true).order("vendor_name")
     ]);
     for (const res of [o,l,e,v]) if(res.error) throw res.error;
@@ -172,7 +172,7 @@ export default function ProductionOrdersPage() {
       if(!user) {router.replace("/login");return;}
       const {data:p,error:ep}=await supabase.from("profiles").select("role,is_active").eq("id",user.id).single();
       if(ep) throw ep;
-      if(!p?.is_active || !["owner","admin","warehouse_manager"].includes(String(p.role))) throw new Error("Akun tidak punya akses Production Order.");
+      if(!p?.is_active || !["owner","admin","warehouse_manager","operational_manager"].includes(String(p.role))) throw new Error("Akun tidak punya akses Production Order.");
       if(!alive) return;
       setProfileRole(p.role);
       await reload();
@@ -439,14 +439,14 @@ const poVendorName=(vendorId:string)=>vendors.find(v=>v.id===vendorId)?.vendor_n
     if(new Date(conversion.created_at).getTime()<new Date(approval.decided_at).getTime()){
       throw new Error("Urutan waktu approval dan pembuatan PO tidak valid.");
     }
-    const {data:conversionLines,error:clError}=await supabase.from("wms_production_po_conversion_lines")
+    const {data:conversionLines,error:clError}=await supabase.from("wms_v675_production_po_conversion_lines_read")
       .select("po_line_id,source_review_line_id,quote_id,vendor_unit_price_snapshot,currency_snapshot,ordered_qty_snapshot")
       .eq("conversion_order_id",link.id).limit(10000);
     if(clError)throw new Error("Gagal membaca snapshot harga PO: "+clError.message);
     if(!conversionLines||conversionLines.length!==selectedLines.length){
       throw new Error("Jumlah item PO tidak cocok dengan bukti snapshot; ekspor diblokir.");
     }
-    const {data:approvedLines,error:alError}=await supabase.from("wms_production_operational_approval_lines")
+    const {data:approvedLines,error:alError}=await supabase.from("wms_v675_production_operational_approval_lines_read")
       .select("source_review_line_id,vendor_id,variant_id,quote_id,quote_verified_at_snapshot,master_hpp_snapshot,proposed_qty,vendor_unit_price_snapshot,currency_snapshot")
       .eq("approval_id",approval.id).limit(10000);
     if(alError)throw new Error("Tidak dapat membaca detail approval: "+alError.message);
@@ -456,7 +456,7 @@ const poVendorName=(vendorId:string)=>vendors.find(v=>v.id===vendorId)?.vendor_n
     // HIPRIMA_PO_HPP_DEFAULT_V43J: standar HPP boleh hanya bila tersimpan pada snapshot approval.
     // Harga khusus/perubahan tetap mensyaratkan quote VERIFIED sebelum approval.
     const quoteIds=Array.from(new Set(conversionLines.map(l=>String(l.quote_id||"")).filter(Boolean)));
-    const quoteResult=quoteIds.length ? await supabase.from("wms_vendor_variant_quotes")
+    const quoteResult=quoteIds.length ? await supabase.from("wms_v675_vendor_variant_quotes_read")
       .select("id,vendor_id,variant_id,unit_price,currency,status,verified_by,verified_at,created_by,scope_batch_id")
       .in("id",quoteIds).limit(10000) : null;
     if(quoteResult?.error)throw new Error("Gagal memverifikasi harga khusus vendor: "+quoteResult.error.message);
@@ -681,7 +681,7 @@ const poVendorName=(vendorId:string)=>vendors.find(v=>v.id===vendorId)?.vendor_n
             {[["Data Excel (Review)",initialQty],["Ready di Vendor (Excel)",readyQty],["Incoming PO Final",activeQty],["Sudah Diterima PO Final",receivedQty]].map(([label,value])=><div key={String(label)} className="rounded-xl border bg-white p-4"><p className="text-xs text-slate-500">{label}</p><p className="mt-1 text-xl font-bold">{money(Number(value))} <span className="text-xs font-normal">pcs</span></p></div>)}
           </div>
           <div className="flex flex-wrap gap-2"><button className={tab==="po"?btn:soft} onClick={()=>setTab("po")}>PO & Penerimaan</button><button className={tab==="initial"?btn:soft} onClick={()=>setTab("initial")}>Data Excel Awal ({initial.length} baris)</button></div>
-          {tab==="po"&&["owner","admin","warehouse_manager"].includes(profileRole)&&!loading&&!error&&<R10TrackingPanel orders={orders} lines={lines} busy={busy} onOpen={selectPoAndScroll}/>}
+          {tab==="po"&&["owner","admin","warehouse_manager","operational_manager"].includes(profileRole)&&!loading&&!error&&<R10TrackingPanel orders={orders} lines={lines} busy={busy} onOpen={selectPoAndScroll}/>}
           {tab==="initial" ? <section className="space-y-3 rounded-xl border bg-white p-4">
             <h2 className="text-lg font-bold">Review PO dari Excel</h2><p className="text-sm text-slate-600">Satu kelompok vendor + tanggal belum tentu satu PO resmi. Periksa nomor PO dan pemetaan vendor sebelum mengubahnya menjadi Draft. Tidak ada incoming aktif sampai PO difinalisasi.</p>
             <div className="overflow-x-auto"><table className="min-w-[820px] w-full text-left text-sm"><thead><tr className="border-b bg-slate-100"><th className="p-2">Tanggal</th><th className="p-2">Vendor Sumber</th><th className="p-2">Baris</th><th className="p-2">Qty</th><th className="p-2">Ready</th><th className="p-2">Sudah Dipindah</th><th className="p-2">Tindakan</th></tr></thead><tbody>{groups.map(g=><tr key={g.key} className="border-b"><td className="p-2">{g.date}</td><td className="p-2">{g.vendor}</td><td className="p-2">{g.rows}</td><td className="p-2">{money(g.qty)}</td><td className="p-2">{money(g.ready)}</td><td className="p-2">{g.imported}/{g.rows}</td><td className="p-2"><button disabled={busy||g.imported===g.rows} className={soft} onClick={()=>{setGroupKey(g.key);setPoDate(g.date);setPoNumber("");setVendorId("");}}>Pilih Grup</button></td></tr>)}</tbody></table></div>

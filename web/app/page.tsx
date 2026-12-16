@@ -416,7 +416,7 @@ async function getPrices(
     const chunk = ids.slice(i, i + 100);
 
     const rows = array<Price>(
-      await db.from("product_variants")
+      await db.from("wms_v675_variant_read")
         .select("id,hpp,selling_price,is_non_sale")
         .in("id", chunk)
     );

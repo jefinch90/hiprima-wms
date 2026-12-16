@@ -17,7 +17,9 @@ type AppRole =
   | "admin"
   | "warehouse_manager"
   | "warehouse_staff"
-  | "viewer";
+  | "viewer"
+  | "operational_manager"
+  | "sales_coordinator";
 
 type UserRow = {
   user_id: string;
@@ -192,6 +194,10 @@ export default function UsersPage() {
       case "warehouse_staff":
         return "Warehouse Staff";
 
+      case "operational_manager":
+        return "Operational Manager";
+      case "sales_coordinator":
+        return "Sales Coordinator";
       case "viewer":
         return "Viewer";
 
@@ -311,6 +317,8 @@ export default function UsersPage() {
       "warehouse_manager",
       "warehouse_staff",
       "viewer",
+      "operational_manager",
+      "sales_coordinator",
     ];
 
     if (
@@ -677,6 +685,8 @@ export default function UsersPage() {
                                   Staff
                                 </option>
 
+                                <option value="operational_manager">Operational Manager</option>
+                                <option value="sales_coordinator">Sales Coordinator</option>
                                 <option value="viewer">
                                   Viewer
                                 </option>

@@ -116,7 +116,7 @@ function ScopedPage({
       const allowedRoles = [
         "owner",
         "admin",
-        "warehouse_manager",
+        "warehouse_manager", "operational_manager",
       ];
 
       if (

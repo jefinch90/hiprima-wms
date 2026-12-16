@@ -48,6 +48,7 @@ type AppRole =
   | "owner"
   | "admin"
   | "warehouse_manager"
+  | "operational_manager"
   | "warehouse_staff"
   | "viewer";
 
@@ -106,6 +107,7 @@ function isAppRole(value: string): value is AppRole {
     "owner",
     "admin",
     "warehouse_manager",
+    "operational_manager",
     "warehouse_staff",
     "viewer",
   ].includes(value);
@@ -420,6 +422,7 @@ function ScopedPage({
     userRole === "owner" ||
     userRole === "admin" ||
     userRole === "warehouse_manager" ||
+    userRole === "operational_manager" ||
     userRole === "warehouse_staff";
   const canAdjustment =
     userRole === "owner" ||

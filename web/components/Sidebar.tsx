@@ -64,6 +64,8 @@ const ROLE_LABELS: Record<string, string> = {
   warehouse_manager: "Manajer Gudang",
   warehouse_staff: "Staf Gudang",
   viewer: "Hanya Lihat",
+  operational_manager: "Operational Manager",
+  sales_coordinator: "Sales Coordinator",
 };
 
 const NAV_ICONS: Record<string, LucideIcon> = {
@@ -259,6 +261,7 @@ export default function Sidebar() {
   }, [mobileOpen]);
 
   const role = profile?.role ?? "";
+  const extendedRead = ["operational_manager", "sales_coordinator"].includes(role);
 
   const canAccessProductionPlanning =
     role === "owner" ||
@@ -267,7 +270,20 @@ export default function Sidebar() {
   const canManageProductionPlanning =
     role === "owner" || role === "admin";
 
-  const navItems: NavigationItem[] = [
+  const navItems: NavigationItem[] = extendedRead ? [
+    { label: "Dashboard", href: "/", visible: true },
+    { label: "Produk", href: "/products", visible: true },
+    { label: "Persediaan", href: "/inventory", visible: true },
+    { label: "Pergerakan Stok", href: "/stock-movement", visible: role === "operational_manager" },
+    { label: "Stock Opname", href: "/stock-opname", visible: role === "operational_manager" },
+    { label: "Warehouse Intelligence", href: "/warehouse-intelligence/", visible: true },
+    { label: "Sales Intelligence", href: "/sales-analytics/intelligence/", visible: true },
+    { label: "Supply Planning", href: "/production-planning/supply/", visible: true },
+    { label: "Rencana Produksi", href: "/production-planning/v4/", visible: role === "operational_manager" },
+    { label: "Draft Produksi", href: "/production-planning/v4/review/", visible: role === "operational_manager" },
+    { label: "Persetujuan Produksi", href: "/production-planning/v4/operations/", visible: role === "operational_manager" },
+    { label: "PO & Tracking", href: "/production-planning/orders/", visible: role === "operational_manager" },
+  ] : [
     {
       label: "Dashboard",
       href: "/",

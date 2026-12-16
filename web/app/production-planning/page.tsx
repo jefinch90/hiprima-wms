@@ -155,7 +155,7 @@ export default function ProductionPlanningPage() {
           throw new Error("Akun WMS tidak aktif.");
         }
 
-        if (!["owner", "admin", "warehouse_manager"]
+        if (!["owner", "admin", "warehouse_manager", "operational_manager"]
           .includes(String(profile.role))) {
           throw new Error(
             "Akses Production Planning belum diberikan."
