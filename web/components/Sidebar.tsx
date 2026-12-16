@@ -283,6 +283,7 @@ export default function Sidebar() {
     { label: "Draft Produksi", href: "/production-planning/v4/review/", visible: role === "operational_manager" },
     { label: "Persetujuan Produksi", href: "/production-planning/v4/operations/", visible: role === "operational_manager" },
     { label: "PO & Tracking", href: "/production-planning/orders/", visible: role === "operational_manager" },
+    { label: "Lokasi", href: "/locations", visible: role === "operational_manager" },
   ] : [
     {
       label: "Dashboard",
