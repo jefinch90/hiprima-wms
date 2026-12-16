@@ -12,6 +12,27 @@ type Customer={id:string;name:string;balance:number|null};
 type Order={shift:string|null;payment_source?:"staff";redeem:number;earn_step:number|null;redeem_value:number|null;request:string;store:string;lines:{variant:string;location:string;qty:number;price:number}[];total:number;method:string;paid:number;confirmed:boolean;evidence:string|null;customer:string|null};
 const money=(n:number)=>"Rp"+n.toLocaleString("id-ID");
 const key=(r:Row)=>r.variant+":"+r.location;
+function stockText(qty:number,inCart:number){
+ if(qty===0)return inCart?"Stok rak habis · periksa keranjang":"Stok rak habis";
+ if(inCart>qty)return "Stok kurang · "+qty+" pcs di rak";
+ if(inCart===qty)return inCart+" pcs di keranjang · tidak bisa tambah lagi";
+ return (inCart?inCart+" pcs di keranjang · ":"")+"Bisa tambah "+(qty-inCart)+" pcs";
+}
+function rankMatches(q:string,rows:Row[],extra:Row[]){
+ const term=q.toUpperCase(),family=term+"-";
+ const matches=new Map(rows.map(r=>[key(r),r]));
+ for(const r of extra){
+   if(r.sku?.toUpperCase().startsWith(family)&&!matches.has(key(r)))matches.set(key(r),r);
+ }
+ function rank(r:Row){
+   const sku=r.sku?.toUpperCase()??"";
+   if(r.barcode===q)return 0;
+   if(sku===term)return 1;
+   if(sku.startsWith(family))return 2;
+   return sku.startsWith(term)?3:4;
+ }
+ return [...matches.values()].sort((a,b)=>rank(a)-rank(b));
+}
 function source(r:Row){
  const code=r.rack?.trim(),name=r.source?.trim();
  if(!code)return name||"Rak belum diketahui";
@@ -68,6 +89,12 @@ export default function Store(){
    const pos=caretAfter(rupiah(next),a+insert.length-(raw.length-next.length));
    requestAnimationFrame(()=>{if(document.activeElement===el)el.setSelectionRange(pos,pos);});
  }
+ const [panel,setPanel]=useState("");
+ function showPanel(name:string){
+   setPanel(name);
+   window.scrollTo(0,0);
+   if(!name&&step===0)refocus.current=true;
+ }
  const [step,setStep]=useState(0),[removed,setRemoved]=useState<Line>(),[blocked,setBlocked]=useState(false);
  const frozen=busy||!!pending||blocked;
  const ready=paymentReady&&!!access?.shift&&!cart.some(x=>x.count>x.qty);
@@ -96,10 +123,10 @@ export default function Store(){
  const scan=useRef<HTMLInputElement>(null),refocus=useRef(false);
  const [photos,setPhotos]=useState<Record<string,string>>({});
  useEffect(()=>{
-   if(!frozen&&refocus.current){
+   if(!frozen&&!panel&&refocus.current){
      refocus.current=false;scan.current?.focus();scan.current?.select();
    }
- },[frozen,items]);
+ },[frozen,items,panel]);
  useEffect(()=>{
    if(!access||!items.length)return;
    let live=true;
@@ -205,25 +232,33 @@ export default function Store(){
    }));
  }
  if(!access)return <div className="flex"><Sidebar/><main className="p-6" role="status">{error||"Memeriksa akses STORE…"}</main></div>;
- return <div className="flex min-h-screen"><Sidebar/><main className="hp-pos" data-step={step}>
- <header><div><small>HI.PRIMA / GUDANG OFFLINE STORE</small><h1>Kasir Store</h1></div><strong>{access.sales?"STORE":"Pilot · Penjualan terkunci"}</strong></header>
- {!access.sales&&<p className="banner">Hanya peninjauan. Stok tidak dipesan, pembayaran dan penjualan belum aktif.</p>}
- <Operations key={identity} desk={access} storage={storage} busy={busy} pending={!!pending} refresh={refresh} run={run} rpc={rpc} block={setBlocked}/>
+ return <div className="flex min-h-screen"><Sidebar/><main className="hp-pos" data-step={step} data-tools={!!panel}>
+ <header><div><h1>Kasir Store</h1><small>Gudang Offline Store</small></div>
+ <button className="more" aria-expanded={!!panel} disabled={busy} onClick={()=>showPanel(panel?"":"Lainnya")}>{panel?"← Ke kasir":"Lainnya ⋯"}</button></header>
+ {!access.sales&&<p className="banner pilot"><b>Pilot · Penjualan terkunci</b> · Stok tidak dipesan.</p>}
+ <Operations tab={panel} setTab={showPanel} key={identity} desk={access} storage={storage} busy={busy} pending={!!pending} refresh={refresh} run={run} rpc={rpc} block={setBlocked}/>
  <nav className="steps">{["Produk","Keranjang","Bayar"].map((label,n)=><button key={label} aria-pressed={step===n} onClick={()=>navigate(n)}>{label}</button>)}</nav>
- {access.sales&&!access.shift&&<p className="banner">Buka shift dahulu.</p>}
+ {!panel&&access.sales&&!access.shift&&<p className="banner">Buka shift di Lainnya → Shift.</p>}
  {pending&&<p role="alert"><button disabled={busy} onClick={()=>checkout(true)}>Cek status</button>Permintaan tertunda · {money(pending.total)}. Jangan buat ulang. Periksa bersama admin sebelum mencoba kembali.</p>}
  {error&&<p role="alert">{error}</p>}{receipt&&<p role="status">{receipt}</p>}
  <div className="panels"><section>
- <h2>Cari produk</h2>
+ <h2>Scan atau cari produk</h2>
  <form onSubmit={e=>{e.preventDefault();if(!query.trim()||frozen)return;void run(async()=>{
    refocus.current=true;
    setItems([]);setPhotos({});setSearched(false);
    const q=query.trim();
    if(q.length>80)throw Error("Maksimal 80 karakter. Periksa barcode.");
    const rows:Row[]=await rpc("search",{q});
-   setItems(rows);setSearched(true);
+   // The RPC limits substring matches to 60. Try the narrower family query once
+   // for capped SKU searches. Supplemental rows must never trigger auto-add.
+   let extra:Row[]=[];
+   if(rows.length===60&&/^[a-z0-9][a-z0-9_-]{0,78}$/i.test(q)&&!q.endsWith("-")&&!rows.some(r=>r.barcode===q)){
+     try{extra=await rpc("search",{q:q+"-"});}catch{ /* Keep the original capped result. */ }
+   }
+   const matches=rankMatches(q,rows,extra);
+   setItems(matches);setSearched(true);
    setCart(prev=>prev.map(line=>{
-     const fresh=rows.find(r=>key(r)===key(line));
+     const fresh=matches.find(r=>key(r)===key(line));
      return fresh?{...line,qty:fresh.qty}:line;
    }));
    // Search includes substring matches and caps at 60. Auto-add only a singleton.
@@ -231,14 +266,16 @@ export default function Store(){
    if(rows.length===1&&r.barcode===query&&query===q&&r.variant&&r.location&&r.rack?.trim()&&Number.isSafeInteger(r.qty)&&r.qty>0&&Number.isSafeInteger(r.price)&&r.price>0){
      change(r,1);
    }
- })}}><input ref={scan} autoFocus aria-label="SKU atau barcode" placeholder="Scan barcode, SKU atau nama produk" value={query} disabled={frozen} onChange={e=>{setQuery(e.target.value);setSearched(false);setItems([]);}}/><button disabled={frozen||!query.trim()}>Cari</button></form>
- <p>Stok NORMAL · Barcode tunggal langsung masuk keranjang. Bila ada pilihan, pilih rak fisik.</p>
- {!items.length&&<div className="empty">{searched?"Tidak ada varian siap jual. Cek SKU, stok dan harga.":"Scan lalu tekan Enter untuk melihat varian dan rak."}</div>}
+ })}}><input ref={scan} autoFocus aria-label="SKU atau barcode" placeholder="Barcode, SKU atau nama" enterKeyHint="search" value={query} disabled={frozen} onChange={e=>{setQuery(e.target.value);setSearched(false);setItems([]);}}/><button disabled={frozen||!query.trim()}>Cari</button></form>
+ <p>Stok NORMAL · Pilih rak sesuai sumber fisik.</p>
+ {items.length>=60&&<p role="status">Hasil dibatasi. Ketik SKU lebih lengkap untuk mencari varian lain.</p>}
+ {!items.length&&<div className="empty">{searched?"Tidak ada varian siap jual. Cek SKU, stok dan harga.":"Tekan Enter setelah scan. Barcode unik langsung masuk keranjang."}</div>}
  {items.map(r=>{
-   const left=Math.max(0,r.qty-(cart.find(x=>key(x)===key(r))?.count??0));
+   const inCart=cart.find(x=>key(x)===key(r))?.count??0;
+   const left=Math.max(0,r.qty-inCart);
    return <article key={key(r)} className="match">
      <span className="thumb" aria-hidden="true">◇{photos[r.variant]&&<img key={photos[r.variant]} src={photos[r.variant]} alt="" loading="lazy" onError={e=>{e.currentTarget.hidden=true;}}/>}</span>
-     <div><b>{r.product}</b><p>{details(r)}</p><small>{source(r)} · Sisa {left} pcs</small></div>
+     <div><b>{r.product}</b><p>{details(r)}</p><small><b>{source(r)}</b>{stockText(r.qty,inCart)}</small></div>
      <div><b>{money(r.price)}</b><button disabled={frozen||!left} onClick={()=>{change(r,1);scan.current?.focus();scan.current?.select();}}>+ Keranjang</button></div>
    </article>;
  })}
@@ -246,7 +283,7 @@ export default function Store(){
  {removed&&<div className="banner">{removed.sku} · {source(removed)} × {removed.count} dihapus <button disabled={frozen} onClick={undo}>Urungkan</button></div>}
  <h2>Keranjang <small>{cart.reduce((n,r)=>n+r.count,0)} pcs</small></h2>
  {!cart.length&&<p>Belum ada barang.</p>}
- {cart.map(r=><article key={key(r)}><div><b>{r.product}</b><p>{details(r)}</p><small>{source(r)} · {r.count>r.qty?"Stok kurang":"Sisa "+(r.qty-r.count)+" pcs"}</small><br/>{money(r.price*r.count)}</div><div><div className="row"><button disabled={frozen} onClick={()=>change(r,-1)}>−</button>{r.count}<button disabled={frozen} onClick={()=>change(r,1)}>+</button></div><button className="remove" disabled={frozen} onClick={()=>{setRemoved(r);change(r,-r.count);}}>Hapus</button></div></article>)}
+ {cart.map(r=><article key={key(r)}><div><b>{r.product}</b><p>{details(r)}</p><small><b>{source(r)}</b>{stockText(r.qty,r.count)}</small><br/>{money(r.price*r.count)}</div><div><div className="row"><button disabled={frozen} onClick={()=>change(r,-1)}>−</button>{r.count}<button disabled={frozen||r.count>=r.qty} onClick={()=>change(r,1)}>+</button></div><button className="remove" disabled={frozen} onClick={()=>{setRemoved(r);change(r,-r.count);}}>Hapus</button></div></article>)}
  <div className="sum">Total <b>{money(pending?.total??total)}</b></div>
  </section><section>
  <h2>Pelanggan <small>{customer?.name??"Tamu"}</small></h2>

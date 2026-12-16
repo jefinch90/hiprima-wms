@@ -41,8 +41,16 @@
 .hp-pos .change strong{margin-left:auto;font-size:clamp(24px,2vw,32px);line-height:1.2;font-weight:800;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 @media(max-width:340px){.hp-pos .methods{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .hp-pos .remove{background:#fff2ef;color:#95362a;padding:5px 10px;font-size:13px}
-.hp-pos .tools{display:flex;gap:5px;flex-wrap:wrap;margin-block:8px}
-.hp-pos .tools button{font-size:12px;padding:8px}
+.hp-pos .more{font-size:14px;white-space:nowrap}
+.hp-pos .pilot{padding:7px 10px;font-size:12px}
+.hp-pos[data-tools=true] :is(.panels,.steps,.dock){display:none}
+.hp-pos .desk{margin:12px auto}
+.hp-pos .tools button{display:flex;align-items:center;justify-content:space-between;text-align:left;width:100%;background:#f4f8f5;color:var(--ink);border:1px solid var(--edge);padding:12px}
+.hp-pos .tools button:enabled:hover{background:#e5f1e9}
+.hp-pos .tools small{display:block;font-weight:400;margin-top:2px}
+.hp-pos .tools button>span:last-child{font-size:23px}
+.hp-pos .match small{display:block;line-height:1.45}
+.hp-pos .match button:disabled{background:#e4ebe6;color:#446151;opacity:1}
 .hp-pos .desk{max-width:680px;overflow-wrap:anywhere}
 .hp-pos .desk select{max-width:100%;border:1px solid var(--edge);padding:9px;border-radius:8px;margin:4px}
 .hp-pos .desk fieldset{min-width:0}
@@ -57,7 +65,14 @@
 .thermal58 .grand{font-size:13px;font-weight:800}
 @media(max-width:760px){
  .hp-pos{padding:12px 12px calc(100px + env(safe-area-inset-bottom))}
- .hp-pos h1{font-size:21px}
+ .hp-pos h1{font-size:21px;line-height:1.17}
+ .hp-pos header small{font-size:11px;letter-spacing:.3px}
+ .hp-pos .panels{margin-top:6px}
+ .hp-pos .panels>section{padding:12px}
+ .hp-pos .panels>section h2{margin-bottom:2px}
+ .hp-pos .panels form input{font-size:16px}
+ .hp-pos .steps button{margin:0}
+ .hp-pos article.match{padding:10px 0}
  .hp-pos .steps{display:grid;grid-template-columns:repeat(3,1fr)}
  .hp-pos .steps button{background:transparent;color:var(--ink);border-radius:0;border-bottom:2px solid transparent;padding-inline:3px}
  .hp-pos .steps button[aria-pressed=true]{border-color:#236551}

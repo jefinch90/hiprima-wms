@@ -10,7 +10,7 @@ type Close={expected:number;float:number;net:Record<string,number>;counted:numbe
 type Ticket=Partial<Close>&{action:string;request:string;operator:string;time:string;style:Style;lines:Detail[];total:number;method:string;paid:number;change:number;kind?:string;delta:number;sale?:string;replacement?:Detail};
 type Case={id:string;sale_id:string;kind:string;reason:string;mine:boolean;status:string;parts:Detail[];delta:number;method:string;replacement?:Detail};
 type Task={op:string;p:Record<string,unknown>&{request:string}};
-type Props={desk:Desk;busy:boolean;pending:boolean;storage:string;refresh:()=>Promise<void>;run:(job:()=>Promise<unknown>)=>Promise<void>;rpc:(op:string,p:object)=>Promise<unknown>;block:(b:boolean)=>void};
+type Props={tab:string;setTab:(name:string)=>void;desk:Desk;busy:boolean;pending:boolean;storage:string;refresh:()=>Promise<void>;run:(job:()=>Promise<unknown>)=>Promise<void>;rpc:(op:string,p:object)=>Promise<unknown>;block:(b:boolean)=>void};
 const rp=(v:number)=>"Rp"+v.toLocaleString("id-ID");
 const when=(time:string)=>new Date(time).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"});
 const flow=(n:number)=>n<0?"Pengembalian "+rp(-n):n>0?"Tambahan "+rp(n):"Tanpa selisih";
@@ -106,9 +106,9 @@ function Paper({ticket,style}:{ticket?:Ticket;style:Style}){
  {t.method!=="Tunai"&&<small>Dicatat staf · bukan bukti settlement</small>}<hr/><b>{style.footer}</b>
  {!ticket&&<b>CONTOH CETAK · 58 mm</b>}</div>;
 }
-export function Operations({desk,busy,pending,storage,refresh,run,rpc,block}:Props){
+export function Operations({tab,setTab,desk,busy,pending,storage,refresh,run,rpc,block}:Props){
  const [encoding,setEncoding]=useState(false),[logoError,setLogoError]=useState("");
- const [tab,setTab]=useState(""),[style,setStyle]=useState(desk.style),[note,setNote]=useState("");
+ const [style,setStyle]=useState(desk.style),[note,setNote]=useState("");
  const [cash,setCash]=useState(""),[summary,setSummary]=useState<Close>(),[checked,setChecked]=useState(false);
  const [history,setHistory]=useState<Ticket[]>([]),[ticket,setTicket]=useState<Ticket>(),[id,setId]=useState("");
  const [cases,setCases]=useState<Case[]>([]),[racks,setRacks]=useState<Rack[]>([]),[chosen,setChosen]=useState<Case>();
@@ -131,7 +131,7 @@ export function Operations({desk,busy,pending,storage,refresh,run,rpc,block}:Pro
  }
  function open(name:string){
    reset();setNote("");setTab(name);setCases([]);setHistory([]);setId("");
-   void run(async()=>{await refresh();await load(name);});
+   if(name!=="Lainnya")void run(async()=>{await refresh();await load(name);});
  }
  function send(op:string,fields:object={},mode:"new"|"retry"|"status"="new"){
    if(!navigator.locks){setNote("Perangkat ini belum mendukung kunci transaksi.");return;}
@@ -155,12 +155,20 @@ export function Operations({desk,busy,pending,storage,refresh,run,rpc,block}:Pro
  const paper=preview?<Paper ticket={ticket} style={ticket?.style??style}/>:null;
  const validCash=/^\d{1,12}$/.test(cash);
  return <>
- <div className="tools">{["Shift","Riwayat","Persetujuan","Struk"].map(n=><button key={n} disabled={busy} aria-pressed={tab===n} onClick={()=>open(tab===n?"":n)}>{n}</button>)}</div>
+ {tab==="Lainnya"&&<section className="desk tools"><h2>Lainnya</h2>
+ {[
+   ["Shift",desk.shift?"Shift aktif · Rekonsiliasi":"Modal awal dan tutup shift"],
+   ["Riwayat","Cari transaksi dan cetak ulang"],
+   ["Persetujuan","Periksa pengajuan koreksi"],
+   ["Struk",desk.manager?"Logo, header, footer dan cetak tes":"Pratinjau dan cetak tes"],
+ ].map(([name,hint])=><button key={name} disabled={busy} onClick={()=>open(name)}>
+   <span><b>{name}</b><small>{hint}</small></span><span aria-hidden="true">›</span>
+ </button>)}</section>}
  {note&&<p role="status">{note}</p>}
  {task&&<aside className="banner">Tertunda · {task.op} · {task.p.request}
  <button disabled={busy} onClick={()=>send(task.op,{},"status")}>Cek status</button>
  <button disabled={busy} onClick={()=>send(task.op,{},"retry")}>Ulangi request sama</button></aside>}
- {tab&&<section className="desk"><div className="row"><h2>{tab}</h2><button className="light" onClick={()=>open("")}>Tutup panel</button></div>
+ {tab&&tab!=="Lainnya"&&<section className="desk"><div className="row"><h2>{tab}</h2><button className="light" disabled={busy} onClick={()=>open("Lainnya")}>← Lainnya</button></div>
  {tab==="Struk"&&<>
  {desk.manager&&<fieldset disabled={locked}>
  <label><input type="checkbox" checked={style.logo} onChange={e=>setStyle({...style,logo:e.target.checked})}/> Tampilkan logo</label>
