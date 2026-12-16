@@ -11,6 +11,7 @@ import {
 import { useRouter } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import SmartLocationSettings from "./SmartLocationSettings";
+import RackManagementV676 from "./RackManagementV676";
 import { createClient } from "@/utils/supabase/client";
 
 type LocationRow = {
@@ -191,6 +192,7 @@ export default function LocationsPage() {
               </p>
             </header>
             <SmartLocationSettings />
+            <RackManagementV676 onChanged={()=>{setSelectedLocation(null);setInventory([]);void loadLocations();}} />
             <section className="my-4 rounded-2xl border bg-white p-4">
               <h2 className="mb-2 text-sm font-semibold">Filter lokasi fisik</h2>
               <div className="grid gap-3 sm:grid-cols-2">
