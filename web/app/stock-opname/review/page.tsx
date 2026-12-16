@@ -33,6 +33,29 @@ import { createClient } from "@/utils/supabase/client";
 
 import CycleCountVarianceEditor from "@/components/stock-opname/CycleCountVarianceEditor";
 
+function ReviewInvestigationHistoryV676({ line, finalized, children }: {
+  line: import("react").ComponentProps<typeof CycleCountVarianceEditor>["line"];
+  finalized: boolean;
+  children: import("react").ReactNode;
+}) {
+  const matched = line.recount_qty !== null && line.recount_qty === line.system_qty;
+  const documented = line.recount_qty !== null && Boolean(line.variance_reason_category && line.investigation_notes?.trim());
+  const qty = (value: number | null | undefined) => value == null ? "—" : Number(value).toLocaleString("id-ID");
+  if (!finalized && !matched && !documented) return <>{children}</>;
+  return (
+    <details data-hp-review-history="v676-history-compact" className="group rounded-lg border border-slate-200 bg-white text-xs">
+      <summary className="cursor-pointer select-none px-3 py-1.5 font-medium text-slate-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600">
+        <span>Histori Recount: {qty(line.counted_qty)} → {qty(line.recount_qty)}</span>
+        <span className={matched ? "ml-2 text-emerald-700" : "ml-2 text-slate-600"}>{matched ? "Match ✓" : finalized ? "Finalized · Read-only" : "Alasan tersimpan ✓"}</span>
+        <span className="ml-2 text-teal-700 group-open:hidden">Lihat detail</span>
+        <span className="ml-2 hidden text-teal-700 group-open:inline">Tutup detail</span>
+      </summary>
+      <div className="px-2 pb-2">{children}</div>
+    </details>
+  );
+}
+
+
 
 
 type SessionDetail = {
@@ -2967,9 +2990,9 @@ export default function StockOpnameReviewPage() {
 
                                       <tr><td colSpan={6} className="px-4 pb-4">
 
-                                        <CycleCountVarianceEditor key={`${line.line_id}:${line.counted_qty}:${line.recount_qty}:${line.variance_reason_category}:${line.investigation_notes}`} line={line} sessionId={sessionId}
+                                        <ReviewInvestigationHistoryV676 line={line} finalized={session?.status === "finalized"}><CycleCountVarianceEditor key={`${line.line_id}:${line.counted_qty}:${line.recount_qty}:${line.variance_reason_category}:${line.investigation_notes}`} line={line} sessionId={sessionId}
 
-                                          editable={canRecount} onChanged={() => refreshInvestigation(line.location_id)} />
+                                          editable={(canRecount && session?.status !== "finalized")} onChanged={() => refreshInvestigation(line.location_id)} /></ReviewInvestigationHistoryV676>
 
                                       </td></tr>
 
@@ -3187,9 +3210,9 @@ export default function StockOpnameReviewPage() {
 
                                     <div className="mt-4">
 
-                                      <CycleCountVarianceEditor key={`${line.line_id}:${line.counted_qty}:${line.recount_qty}:${line.variance_reason_category}:${line.investigation_notes}`} line={line} sessionId={sessionId}
+                                      <ReviewInvestigationHistoryV676 line={line} finalized={session?.status === "finalized"}><CycleCountVarianceEditor key={`${line.line_id}:${line.counted_qty}:${line.recount_qty}:${line.variance_reason_category}:${line.investigation_notes}`} line={line} sessionId={sessionId}
 
-                                        editable={canRecount} onChanged={() => refreshInvestigation(line.location_id)} />
+                                        editable={(canRecount && session?.status !== "finalized")} onChanged={() => refreshInvestigation(line.location_id)} /></ReviewInvestigationHistoryV676>
 
                                     </div>
 
