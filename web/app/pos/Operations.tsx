@@ -1,0 +1,229 @@
+"use client";
+import {useState} from "react";
+import {createPortal} from "react-dom";
+
+type Style={logo:boolean;bits?:string;header:string;footer:string};
+export type Desk={store:string;manager:boolean;supervisor:boolean;shift:string|null;style:Style;sales:boolean;reversals:boolean};
+type Rack={location:string;qc:string;rack:string};
+type Detail={movement:string;product:string;sku:string;color?:string;size?:string;qty:number;price:number;location:string;variant:string;rack:string;qc?:string;destination?:string};
+type Close={expected:number;float:number;net:Record<string,number>;counted:number;difference:number};
+type Ticket=Partial<Close>&{action:string;request:string;operator:string;time:string;style:Style;lines:Detail[];total:number;method:string;paid:number;change:number;kind?:string;delta:number;sale?:string;replacement?:Detail};
+type Case={id:string;sale_id:string;kind:string;reason:string;mine:boolean;status:string;parts:Detail[];delta:number;method:string;replacement?:Detail};
+type Task={op:string;p:Record<string,unknown>&{request:string}};
+type Props={desk:Desk;busy:boolean;pending:boolean;storage:string;refresh:()=>Promise<void>;run:(job:()=>Promise<unknown>)=>Promise<void>;rpc:(op:string,p:object)=>Promise<unknown>;block:(b:boolean)=>void};
+const rp=(v:number)=>"Rp"+v.toLocaleString("id-ID");
+const when=(time:string)=>new Date(time).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"});
+const flow=(n:number)=>n<0?"Pengembalian "+rp(-n):n>0?"Tambahan "+rp(n):"Tanpa selisih";
+// Only a fixed 256 × 96 one-bit raster crosses the RPC boundary. No source file or metadata.
+function dimensions(v:DataView,mime:string){
+ const u=(n:number)=>v.getUint8(n),be=(n:number)=>v.getUint16(n),tag=(n:number)=>v.getUint32(n);
+ if(mime==="image/png"&&tag(0)===0x89504e47&&tag(4)===0x0d0a1a0a&&tag(8)===13&&tag(12)===0x49484452){
+   for(let i=8;i+12<=v.byteLength;i+=12+tag(i)){
+     if(tag(i+4)===0x6163544c)throw Error();
+     if(tag(i+4)===0x49454e44&&i+12===v.byteLength)return [tag(16),tag(20)];
+   }
+ }
+ if(mime==="image/jpeg"&&be(0)===0xffd8&&be(v.byteLength-2)===0xffd9){
+   let i=2;
+   while(i+9<v.byteLength&&u(i)===255){
+     const id=u(i+1),size=be(i+2);
+     if(size<2||i+2+size>v.byteLength||id===218)break;
+     if([192,193,194].includes(id))return [be(i+7),be(i+5)];
+     i+=2+size;
+   }
+ }
+ if(mime==="image/webp"&&tag(0)===0x52494646&&v.getUint32(4,true)+8===v.byteLength&&tag(8)===0x57454250){
+   let width=0,height=0;
+   for(let i=12;i+8<=v.byteLength;){
+     const size=v.getUint32(i+4,true),kind=tag(i),start=i+8;
+     if(start+size>v.byteLength||kind===0x414e494d||kind===0x414e4d46)throw Error();
+     if(kind===0x56503858){
+       if(i!==12||size!==10||(u(start)&2))throw Error();
+       width=1+(v.getUint32(start+4,true)&0xffffff);
+       height=1+(v.getUint32(start+6,true)>>>8);
+     }
+     if(kind===0x56503820||kind===0x5650384c){
+       const lossless=kind===0x5650384c;
+       const w=lossless?1+(v.getUint16(start+1,true)&16383):v.getUint16(start+6,true)&16383;
+       const h=lossless?1+((v.getUint32(start+1,true)>>>14)&16383):v.getUint16(start+8,true)&16383;
+       if(width&&(width!==w||height!==h))throw Error();
+       return [w,h];
+     }
+     i=start+size+(size%2);
+   }
+ }
+ throw Error();
+}
+async function encodeLogo(file:File){
+ if(file.size<24||file.size>2000000)throw Error();
+ const [w,h]=dimensions(new DataView(await file.arrayBuffer()),file.type);
+ if(!w||!h||w>2048||h>2048)throw Error();
+ const image=await createImageBitmap(file);
+ try{
+   if(image.width!==w||image.height!==h)throw Error();
+   const canvas=document.createElement("canvas");canvas.width=256;canvas.height=96;
+   const ctx=canvas.getContext("2d");if(!ctx)throw Error();
+   ctx.fillStyle="white";ctx.fillRect(0,0,256,96);
+   const scale=Math.min(256/w,96/h);
+   ctx.drawImage(image,(256-w*scale)/2,(96-h*scale)/2,w*scale,h*scale);
+   const pixels=ctx.getImageData(0,0,256,96).data;
+   let bits="",n=0;
+   for(let i=0;i<pixels.length;i+=4){
+     n=2*n+Number(299*pixels[i]+587*pixels[i+1]+114*pixels[i+2]<160000);
+     if(i%16===12){bits+=n.toString(16);n=0;}
+   }
+   if(/^0+$|^f+$/.test(bits))throw Error();
+   return bits;
+ }finally{image.close();}
+}
+function Mark({bits}:{bits?:string}){
+ const [failed,setFailed]=useState(false);
+ if(!bits||bits.length!==6144||!/^[0-9a-f]+$/.test(bits)||failed)return <strong className="wordmark">HI.PRIMA</strong>;
+ return <canvas width={256} height={96} role="img" aria-label="Logo STORE" ref={node=>{
+   if(!node)return;
+   const ctx=node.getContext("2d");if(!ctx){setFailed(true);return;}
+   ctx.fillStyle="white";ctx.fillRect(0,0,256,96);ctx.fillStyle="black";
+   for(let i=0;i<bits.length;i++){
+     const n=parseInt(bits[i],16);
+     for(let b=0;b<4;b++)if(n&(8>>b))ctx.fillRect((i%64)*4+b,Math.floor(i/64),1,1);
+   }
+ }}/>;
+}
+
+function Paper({ticket,style}:{ticket?:Ticket;style:Style}){
+ const t=ticket??{request:"DEMO-0001",operator:"Kasir Demo",time:"2026-12-16T07:30:00Z",lines:[{product:"Shenna Skirt",color:"Khaki",size:"One Size",sku:"R19-KHAKI",qty:1,price:295000}],method:"Tunai",paid:300000,total:295000,change:5000};
+ return <div className="thermal58">
+ {style.logo&&<Mark key={style.bits?"custom":"word"} bits={style.bits}/>}<b>{style.header}</b>
+ <b>{ticket?"SALINAN · "+(ticket.kind??"PENJUALAN"):"SIMULASI / BUKAN BUKTI BAYAR"}</b>
+ <hr/>Struk <b>{t.request}</b>{ticket?.sale&&<>Asal {ticket.sale}</>}
+ <div>Tanggal <span>{when(t.time)} WIB</span></div><div>Kasir <span>{t.operator}</span></div><hr/>
+ {t.lines.map((l,i)=><section key={i}><b>{l.product}</b>{[l.color,l.size,l.sku].filter(Boolean).join(" / ")}
+ <div>{l.qty} × {rp(l.price)} <b>{rp(l.price*l.qty)}</b></div></section>)}
+ {ticket?.replacement&&<section>Pengganti <b>{ticket.replacement.sku} × {ticket.replacement.qty}</b>{rp(ticket.replacement.price*ticket.replacement.qty)}</section>}
+ <hr/>{ticket?.kind?<b>{flow(ticket.delta)}</b>:<div className="grand">TOTAL <span>{rp(t.total)}</span></div>}
+ <div>Metode <span>{t.method}</span></div>
+ {!ticket?.kind&&<><div>Diterima <span>{rp(t.paid)}</span></div><div className="grand">KEMBALIAN <span>{rp(t.change)}</span></div></>}
+ {t.method!=="Tunai"&&<small>Dicatat staf · bukan bukti settlement</small>}<hr/><b>{style.footer}</b>
+ {!ticket&&<b>CONTOH CETAK · 58 mm</b>}</div>;
+}
+export function Operations({desk,busy,pending,storage,refresh,run,rpc,block}:Props){
+ const [encoding,setEncoding]=useState(false),[logoError,setLogoError]=useState("");
+ const [tab,setTab]=useState(""),[style,setStyle]=useState(desk.style),[note,setNote]=useState("");
+ const [cash,setCash]=useState(""),[summary,setSummary]=useState<Close>(),[checked,setChecked]=useState(false);
+ const [history,setHistory]=useState<Ticket[]>([]),[ticket,setTicket]=useState<Ticket>(),[id,setId]=useState("");
+ const [cases,setCases]=useState<Case[]>([]),[racks,setRacks]=useState<Rack[]>([]),[chosen,setChosen]=useState<Case>();
+ const [kind,setKind]=useState("Retur"),[reason,setReason]=useState("Ukuran"),[index,setIndex]=useState(0),[qty,setQty]=useState("1"),[dest,setDest]=useState("");
+ const [query,setQuery]=useState(""),[options,setOptions]=useState<Detail[]>([]),[swap,setSwap]=useState<Detail>();
+ const [evidence,setEvidence]=useState(""),[physical,setPhysical]=useState(false);
+ const key=storage+":ops";
+ const [task,setTask]=useState<Task|null>(()=>{
+   try{return JSON.parse(localStorage.getItem(key)??"null");}catch{return null;}
+ });
+ const locked=busy||pending||!!task;
+ const line=ticket?.lines?.[index],rack=racks.find(r=>r.location===dest);
+ function reset(){
+   setChosen(undefined);setChecked(false);setPhysical(false);setEvidence("");setSwap(undefined);setIndex(0);setQty("1");setDest("");setTicket(undefined);setSummary(undefined);setCash("");setOptions([]);setQuery("");
+ }
+ async function load(name:string,filter=""){
+   if(name==="Riwayat")setHistory(await rpc("history",{id:filter}) as Ticket[]);
+   if(name==="Persetujuan")setCases(await rpc("queue",{}) as Case[]);
+   if(name==="Shift"&&desk.shift)setSummary(await rpc("summary",{shift:desk.shift}) as Close);
+ }
+ function open(name:string){
+   reset();setNote("");setTab(name);setCases([]);setHistory([]);setId("");
+   void run(async()=>{await refresh();await load(name);});
+ }
+ function send(op:string,fields:object={},mode:"new"|"retry"|"status"="new"){
+   if(!navigator.locks){setNote("Perangkat ini belum mendukung kunci transaksi.");return;}
+   if(pending||busy)return;
+   void run(()=>navigator.locks.request(storage,async()=>{
+     if(localStorage.getItem(storage)||localStorage.getItem(key)!==(task?JSON.stringify(task):null))throw Error("Periksa request di tab lain.");
+     const t=task??{op,p:{store:desk.store,shift:desk.shift,request:crypto.randomUUID(),...fields}};
+     if((mode==="new")!==!task)return;
+     localStorage.setItem(key,JSON.stringify(t));setTask(t);block(true);
+     const result=await (mode==="status"?rpc("status",{request:t.p.request,action:t.op,payload:t.p}):rpc(t.op,t.p).catch(e=>{
+       if(!task&&e?.rollback&&localStorage.getItem(key)===JSON.stringify(t)){
+         localStorage.removeItem(key);setTask(null);block(false);setChecked(false);setPhysical(false);
+       }
+       throw e;
+     })) as {request?:string;action?:string;difference?:number};
+     if(result?.request!==t.p.request||result.action!==t.op)throw Error("Status belum pasti. Jangan buat ulang.");
+     localStorage.removeItem(key);setTask(null);block(false);reset();setTab("");setNote("Tercatat · "+t.p.request+(result.difference!=null?" · Selisih "+rp(result.difference):""));await refresh();
+   }));
+ }
+ const preview=tab==="Struk"||!!ticket;
+ const paper=preview?<Paper ticket={ticket} style={ticket?.style??style}/>:null;
+ const validCash=/^\d{1,12}$/.test(cash);
+ return <>
+ <div className="tools">{["Shift","Riwayat","Persetujuan","Struk"].map(n=><button key={n} disabled={busy} aria-pressed={tab===n} onClick={()=>open(tab===n?"":n)}>{n}</button>)}</div>
+ {note&&<p role="status">{note}</p>}
+ {task&&<aside className="banner">Tertunda · {task.op} · {task.p.request}
+ <button disabled={busy} onClick={()=>send(task.op,{},"status")}>Cek status</button>
+ <button disabled={busy} onClick={()=>send(task.op,{},"retry")}>Ulangi request sama</button></aside>}
+ {tab&&<section className="desk"><div className="row"><h2>{tab}</h2><button className="light" onClick={()=>open("")}>Tutup panel</button></div>
+ {tab==="Struk"&&<>
+ {desk.manager&&<fieldset disabled={locked}>
+ <label><input type="checkbox" checked={style.logo} onChange={e=>setStyle({...style,logo:e.target.checked})}/> Tampilkan logo</label>
+ <label>Logo hitam putih · PNG, JPEG atau WebP, maks. 2 MB dan 2048 × 2048 px
+ <input type="file" accept="image/png,image/jpeg,image/webp" disabled={encoding} onChange={async e=>{
+   const f=e.currentTarget.files?.[0];e.currentTarget.value="";
+   if(!f)return;
+   setEncoding(true);setLogoError("");
+   try{
+     const bits=await encodeLogo(f);setStyle(prev=>({...prev,bits,logo:true}));
+   }catch{setLogoError("Gambar tidak sesuai atau tanpa kontras. Logo sebelumnya tetap dipakai.");}
+   finally{setEncoding(false);}
+ }}/></label>
+ {logoError&&<p role="alert">{logoError}</p>}
+ <button className="light" disabled={encoding} onClick={()=>{setLogoError("");setStyle({...style,logo:true,bits:undefined});}}>Gunakan teks HI.PRIMA</button>
+ <label>Header<input value={style.header} maxLength={48} onChange={e=>setStyle({...style,header:e.target.value})}/></label>
+ <label>Footer<input value={style.footer} maxLength={100} onChange={e=>setStyle({...style,footer:e.target.value})}/></label>
+ <button disabled={encoding||!style.header.trim()} onClick={()=>send("settings",{style})}>Simpan pengaturan STORE</button></fieldset>}
+ <p>Hanya piksel monokrom yang disimpan. Pilih printer 58 mm di dialog perangkat. Matikan header dan footer browser.</p></>}
+ {preview&&<><div className="paperPreview">{paper}</div>{createPortal(<div className="posPrint">{paper}</div>,document.body)}
+ <button disabled={encoding} onClick={()=>window.print()}>{ticket?"Cetak ulang":"Cetak tes · SIMULASI"}</button></>}
+ {tab==="Shift"&&<>
+ <p>{desk.shift?"Shift aktif · "+desk.shift:"Belum buka shift"} · Nominal non-tunai adalah catatan staf, bukan settlement.</p>
+ {summary&&<><p>Modal {rp(summary.float)} · Kas seharusnya {rp(summary.expected)}</p>
+ {Object.entries(summary.net).map(([k,v])=><div key={k} className="row">{k}<b>{rp(v)}</b></div>)}
+ <label><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/> Saya sudah mencocokkan tiap metode dengan kas, merchant dan EDC</label></>}
+ <label>{desk.shift?"Kas terhitung":"Modal awal"}<input inputMode="numeric" value={cash} disabled={!desk.sales||locked} onChange={e=>{setCash(e.target.value);setChecked(false);}}/></label>
+ {validCash&&<p>{summary?"Selisih "+rp(Number(cash)-summary.expected):rp(Number(cash))}</p>}
+ <button disabled={locked||!desk.sales||!validCash||!!desk.shift&&(!checked||!summary)} onClick={()=>send(desk.shift?"close":"open",{cash:Number(cash),summary,confirmed:checked})}>{desk.shift?"Tutup shift":"Buka shift"}</button></>}
+ {tab==="Riwayat"&&<>
+ <form onSubmit={e=>{e.preventDefault();reset();void run(()=>load(tab,id.trim()));}}><input placeholder="ID struk lengkap atau kosong untuk 50 terbaru" value={id} onChange={e=>setId(e.target.value)}/><button disabled={busy}>Cari</button></form>
+ {!history.length&&<p>Belum ada hasil.</p>}
+ {history.map(t=>t.action==="close"?<p key={t.request}>{when(t.time)} · Tutup shift · Kas {rp(t.counted!)} · Selisih {rp(t.difference!)} · {Object.entries(t.net!).map(([k,v])=>k+" "+rp(v)).join(" / ")}</p>:
+ <button key={t.request} className="light" disabled={busy} onClick={()=>{reset();setTicket(t);if(desk.reversals)void run(async()=>setRacks(await rpc("racks",{}) as Rack[]));}}>{when(t.time)} · {t.kind??"Struk"} · {t.method} · {rp(t.total??t.delta)} · {t.request.slice(0,8)}</button>)}
+ {ticket?.action==="checkout"&&<fieldset disabled={locked||!desk.reversals||!desk.shift}>
+ <h3>Ajukan koreksi · perlu supervisor lain</h3>
+ <select aria-label="Jenis koreksi" value={kind} onChange={e=>setKind(e.target.value)}>{["Retur","Tukar","Void"].map(k=><option key={k}>{k}</option>)}</select>
+ <select aria-label="Alasan" value={reason} onChange={e=>setReason(e.target.value)}>{["Ukuran","Kondisi","Salah transaksi","Berubah pikiran"].map(k=><option key={k}>{k}</option>)}</select>
+ {kind==="Void"?<p>Seluruh struk kembali NORMAL ke rak asal. Hanya jika semua barang utuh.</p>:<>
+ <select aria-label="Barang asal" value={index} onChange={e=>{setIndex(+e.target.value);setQty("1");setSwap(undefined);}}>{ticket.lines.map((l,i)=><option value={i} key={i}>{l.sku} · {l.rack} × {l.qty}</option>)}</select>
+ <label>Jumlah<input inputMode="numeric" value={qty} onChange={e=>setQty(e.target.value)}/></label>
+ <select aria-label="QC dan rak" value={dest} onChange={e=>setDest(e.target.value)}><option value="">Pilih QC dan rak fisik</option>{racks.map(r=><option key={r.location} value={r.location}>{r.qc} · Rak {r.rack}</option>)}</select>
+ {kind==="Tukar"&&<><form onSubmit={e=>{e.preventDefault();setSwap(undefined);void run(async()=>setOptions(await rpc("search",{q:query}) as Detail[]));}}><input value={query} onChange={e=>{setQuery(e.target.value);setSwap(undefined);setOptions([]);}} placeholder="SKU pengganti"/><button>Cari</button></form>
+ {options.map(x=><button key={x.variant+x.location} aria-pressed={swap===x} disabled={x.variant===line?.variant||x.qty<Number(qty)} onClick={()=>setSwap(x)}>{x.sku} · {x.rack} · {rp(x.price)}</button>)}
+ {swap&&line&&<p>{flow((swap.price-line.price)*Number(qty))}</p>}</>}
+ </>}
+ <button disabled={kind!=="Void"&&(!line||!rack||!/^\d+$/.test(qty)||+qty<1||+qty>line.qty||kind==="Tukar"&&(!swap||swap.qty<+qty))} onClick={()=>send("request",{sale:ticket.request,kind,reason,parts:[{movement:line?.movement,qty:+qty,location:dest,qc:rack?.qc}],replacement:kind==="Tukar"?swap:null})}>Ajukan {kind}</button>
+ </fieldset>}</>}
+ {tab==="Persetujuan"&&<>
+ {!cases.length&&<p>Tidak ada pengajuan aktif.</p>}
+ {cases.map(c=><article key={c.id}><div><b>{c.kind} · {c.reason} · {c.status}</b>{c.sale_id}
+ {c.parts.map(l=><p key={l.movement}>{l.sku} × {l.qty} → {l.qc} {l.destination}</p>)}
+ {c.replacement&&<p>Pengganti {c.replacement.sku} × {c.replacement.qty} · {c.replacement.rack}</p>}
+ {flow(c.delta)} · {c.method}
+ {desk.supervisor&&!c.mine&&c.status==="Menunggu"&&<><button disabled={locked} onClick={()=>send("approve",{case:c.id})}>Setujui</button><button className="light" disabled={locked} onClick={()=>send("decline",{case:c.id})}>Tolak</button></>}
+ {c.mine&&c.status==="Disetujui"&&<button disabled={locked||!desk.shift} onClick={()=>{setChosen(c);setPhysical(false);setChecked(false);setEvidence("");}}>Periksa pelaksanaan</button>}
+ </div></article>)}
+ {chosen&&<fieldset disabled={locked||!desk.shift||!desk.reversals}><b>{chosen.sale_id} · {flow(chosen.delta)} · {chosen.method}</b>
+ <p>Dana diproses di luar POS. Gunakan metode asal dan periksa bukti. Jangan masukkan data kartu atau data pribadi.</p>
+ {!!chosen.delta&&chosen.method!=="Tunai"&&<input placeholder="Referensi eksternal" value={evidence} onChange={e=>{setEvidence(e.target.value);setChecked(false);}}/>}
+ <label><input type="checkbox" checked={physical} onChange={e=>setPhysical(e.target.checked)}/> Fisik, jumlah, QC dan rak sudah diperiksa</label>
+ <label><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/> Saya memverifikasi selisih dan penyelesaian manual</label>
+ <button disabled={!physical||!checked||!!chosen.delta&&chosen.method!=="Tunai"&&(!/^[A-Z0-9]{8,32}$/.test(evidence)||!/[A-Z]/.test(evidence)||!/[0-9]/.test(evidence)||/[0-9]{7}/.test(evidence))} onClick={()=>send("execute",{case:chosen.id,physical,confirmed:checked,delta:chosen.delta,evidence:evidence||null})}>Catat pelaksanaan</button></fieldset>}</>}
+ </section>}</>;
+}
+

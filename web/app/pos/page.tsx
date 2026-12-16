@@ -2,13 +2,14 @@
 import {useEffect,useMemo,useRef,useState} from "react";
 import Sidebar from "@/components/Sidebar";
 import {createClient} from "@/utils/supabase/client";
+import {Operations,type Desk} from "./Operations";
 import "./pos.css";
 
 type Row={variant:string;location:string;sku:string;barcode:string|null;product:string;color:string;size:string;source:string;rack:string;qty:number;price:number};
 type Line=Row&{count:number};
-type Access={staff_payments?:boolean;store:string;sales:boolean;crm:boolean;loyalty:boolean;earn_step:number|null;redeem_value:number|null};
+type Access=Desk&{staff_payments?:boolean;store:string;sales:boolean;crm:boolean;loyalty:boolean;earn_step:number|null;redeem_value:number|null};
 type Customer={id:string;name:string;balance:number|null};
-type Order={payment_source?:"staff";redeem:number;earn_step:number|null;redeem_value:number|null;request:string;store:string;lines:{variant:string;location:string;qty:number;price:number}[];total:number;method:string;paid:number;confirmed:boolean;evidence:string|null;customer:string|null};
+type Order={shift:string|null;payment_source?:"staff";redeem:number;earn_step:number|null;redeem_value:number|null;request:string;store:string;lines:{variant:string;location:string;qty:number;price:number}[];total:number;method:string;paid:number;confirmed:boolean;evidence:string|null;customer:string|null};
 const money=(n:number)=>"Rp"+n.toLocaleString("id-ID");
 const key=(r:Row)=>r.variant+":"+r.location;
 function source(r:Row){
@@ -67,7 +68,31 @@ export default function Store(){
    const pos=caretAfter(rupiah(next),a+insert.length-(raw.length-next.length));
    requestAnimationFrame(()=>{if(document.activeElement===el)el.setSelectionRange(pos,pos);});
  }
- const frozen=busy||!!pending;
+ const [step,setStep]=useState(0),[removed,setRemoved]=useState<Line>(),[blocked,setBlocked]=useState(false);
+ const frozen=busy||!!pending||blocked;
+ const ready=paymentReady&&!!access?.shift&&!cart.some(x=>x.count>x.qty);
+ function navigate(n:number){
+   setStep(n);
+   requestAnimationFrame(()=>{window.scrollTo(0,0);if(!n)scan.current?.focus();});
+ }
+ async function refresh(){
+   const next=await rpc("access",{});
+   if(next?.store!==access?.store)throw Error("Gudang berubah.");
+   if(next.shift!==access?.shift){setConfirmed(false);setProof("");}
+   setAccess(next);
+ }
+ function undo(){
+   if(!removed||frozen)return;
+   void run(async()=>{
+     const rows:Row[]=await rpc("search",{q:removed.sku});
+     const fresh=rows.find(x=>key(x)===key(removed));
+     const current=cart.find(x=>key(x)===key(removed));
+     if(!fresh||fresh.price!==removed.price||current&&current.price!==fresh.price||
+       (current?.count??0)+removed.count>Math.min(fresh.qty,9999)||!current&&cart.length>=100)
+       throw Error("Tidak bisa urungkan. Periksa stok, rak atau harga.");
+     change(fresh,removed.count);setRemoved(undefined);
+   });
+ }
  const scan=useRef<HTMLInputElement>(null),refocus=useRef(false);
  const [photos,setPhotos]=useState<Record<string,string>>({});
  useEffect(()=>{
@@ -109,7 +134,7 @@ export default function Store(){
        if(prev?.store!==a.data.store||!prev.request||!prev.lines?.length)throw Error();
        setPending(prev);
      }
-     setIdentity(id);setAccess(a.data);
+     setBlocked(!!localStorage.getItem("pos-v1:"+id+":ops"));setIdentity(id);setAccess(a.data);
    })().catch(()=>{if(live)setError("POS terkunci. Periksa login, izin STORE dan koneksi.");});
    const {data}=db.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT"||event==="USER_UPDATED")window.location.reload();});
    return()=>{live=false;data.subscription.unsubscribe();};
@@ -126,6 +151,8 @@ export default function Store(){
  }
  async function rpc(op:string,fields:object){
    const r=await db.rpc("wms_pos_store_v1",{op,p:{store:access?.store,...fields}});
+   if(r.error&&["P0001","P0002","23505","23514"].includes(r.error.code)&&r.error.message!=="Konflik request")
+     throw Object.assign(Error("Ditolak server. Periksa akses, shift, stok dan bukti sebelum melanjutkan."),{rollback:true});
    if(r.error)throw Error(op==="create"?"Profil belum tersimpan. Cari nomor dahulu.":"Tidak dapat memverifikasi respons. Periksa akses dan koneksi.");
    return r.data;
  }
@@ -156,27 +183,35 @@ export default function Store(){
      clearRewards();setCustomer(r);setAdding(false);setConsent(false);setBirthday("");setName("");setPhone("");
    });
  }
- function checkout(){
-   if(!access?.sales||!navigator.locks||(!pending&&!paymentReady))return;
+ function checkout(statusOnly=false){
+   if(!access||blocked||(!statusOnly&&!access.sales)||!navigator.locks||(!pending&&!ready))return;
    void run(()=>navigator.locks.request(storage,async()=>{
      const prior=localStorage.getItem(storage);
-     if(prior!==(pending?JSON.stringify(pending):null))throw Error("Request berubah. Muat ulang.");
-     const order=pending??{redeem,earn_step:access.earn_step,redeem_value:access.redeem_value,store:access.store,request:crypto.randomUUID(),total,paid,method,confirmed,
+     if(localStorage.getItem(storage+":ops")||prior!==(pending?JSON.stringify(pending):null))throw Error("Request berubah. Muat ulang.");
+     const order=pending??{shift:access.shift,redeem,earn_step:access.earn_step,redeem_value:access.redeem_value,store:access.store,request:crypto.randomUUID(),total,paid,method,confirmed,
        ...(method==="Tunai"?{}:{payment_source:"staff" as const}),customer:customer?.id??null,evidence:method==="Tunai"?null:proof.trim(),
        lines:cart.map(x=>({variant:x.variant,location:x.location,price:x.price,qty:x.count}))};
      localStorage.setItem(storage,JSON.stringify(order));setPending(order);
-     const r=await rpc("checkout",order);
+     const r=statusOnly?await rpc("status",{request:order.request,action:"checkout",payload:order}):await rpc("checkout",order).catch(e=>{
+       if(!pending&&e?.rollback&&localStorage.getItem(storage)===JSON.stringify(order)){
+         localStorage.removeItem(storage);setPending(null);setConfirmed(false);setProof("");
+       }
+       throw e;
+     });
      if(r?.request!==order.request||(order.payment_source==="staff"&&(r.payment_source!=="staff"||r.method!==order.method))||r.total!==order.total||r.spent!==(order.redeem??0)||r.change!==order.paid-order.total||
        r.lines?.length!==order.lines.length||!r.lines.every((x:{movement:string})=>x.movement))throw Error("Bukti belum terverifikasi.");
-     localStorage.removeItem(storage);setPending(null);setCart([]);setCash("");setProof("");setConfirmed(false);clearRewards();setCustomer(null);setItems([]);setSearched(false);
+     localStorage.removeItem(storage);setPending(null);setRemoved(undefined);setCart([]);setStep(0);setCash("");setProof("");setConfirmed(false);clearRewards();setCustomer(null);setItems([]);setSearched(false);
      setReceipt("Transaksi "+r.request+" · "+money(r.total)+" · Kembali "+money(r.change)+(r.balance!=null?" · Poin +"+r.earned+" / −"+r.spent+" · Saldo "+r.balance:""));
    }));
  }
  if(!access)return <div className="flex"><Sidebar/><main className="p-6" role="status">{error||"Memeriksa akses STORE…"}</main></div>;
- return <div className="flex min-h-screen"><Sidebar/><main className="hp-pos">
+ return <div className="flex min-h-screen"><Sidebar/><main className="hp-pos" data-step={step}>
  <header><div><small>HI.PRIMA / GUDANG OFFLINE STORE</small><h1>Kasir Store</h1></div><strong>{access.sales?"STORE":"Pilot · Penjualan terkunci"}</strong></header>
  {!access.sales&&<p className="banner">Hanya peninjauan. Stok tidak dipesan, pembayaran dan penjualan belum aktif.</p>}
- {pending&&<p role="alert">Permintaan tertunda · {money(pending.total)}. Jangan buat ulang. Periksa bersama admin sebelum mencoba kembali.</p>}
+ <Operations key={identity} desk={access} storage={storage} busy={busy} pending={!!pending} refresh={refresh} run={run} rpc={rpc} block={setBlocked}/>
+ <nav className="steps">{["Produk","Keranjang","Bayar"].map((label,n)=><button key={label} aria-pressed={step===n} onClick={()=>navigate(n)}>{label}</button>)}</nav>
+ {access.sales&&!access.shift&&<p className="banner">Buka shift dahulu.</p>}
+ {pending&&<p role="alert"><button disabled={busy} onClick={()=>checkout(true)}>Cek status</button>Permintaan tertunda · {money(pending.total)}. Jangan buat ulang. Periksa bersama admin sebelum mencoba kembali.</p>}
  {error&&<p role="alert">{error}</p>}{receipt&&<p role="status">{receipt}</p>}
  <div className="panels"><section>
  <h2>Cari produk</h2>
@@ -208,9 +243,10 @@ export default function Store(){
    </article>;
  })}
  </section><div className="rail"><section>
+ {removed&&<div className="banner">{removed.sku} · {source(removed)} × {removed.count} dihapus <button disabled={frozen} onClick={undo}>Urungkan</button></div>}
  <h2>Keranjang <small>{cart.reduce((n,r)=>n+r.count,0)} pcs</small></h2>
  {!cart.length&&<p>Belum ada barang.</p>}
- {cart.map(r=><article key={key(r)}><div><b>{r.product}</b><p>{details(r)}</p><small>{source(r)} · {r.count>r.qty?"Stok kurang":"Sisa "+(r.qty-r.count)+" pcs"}</small><br/>{money(r.price*r.count)}</div><div className="row"><button disabled={frozen} onClick={()=>change(r,-1)}>−</button>{r.count}<button disabled={frozen} onClick={()=>change(r,1)}>+</button></div></article>)}
+ {cart.map(r=><article key={key(r)}><div><b>{r.product}</b><p>{details(r)}</p><small>{source(r)} · {r.count>r.qty?"Stok kurang":"Sisa "+(r.qty-r.count)+" pcs"}</small><br/>{money(r.price*r.count)}</div><div><div className="row"><button disabled={frozen} onClick={()=>change(r,-1)}>−</button>{r.count}<button disabled={frozen} onClick={()=>change(r,1)}>+</button></div><button className="remove" disabled={frozen} onClick={()=>{setRemoved(r);change(r,-r.count);}}>Hapus</button></div></article>)}
  <div className="sum">Total <b>{money(pending?.total??total)}</b></div>
  </section><section>
  <h2>Pelanggan <small>{customer?.name??"Tamu"}</small></h2>
@@ -273,8 +309,10 @@ export default function Store(){
  <label><input type="checkbox" disabled={frozen||!staffEnabled||!validRef(proof)||!cart.length||total<=0} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> Saya sudah memeriksa bukti {method} berhasil sebesar {money(total)}.</label>
  {!staffEnabled&&<p>Konfirmasi staf belum aktif.</p>}
  </>}
- <button className="pay" onClick={checkout} disabled={!access.sales||busy||(!pending&&!paymentReady)}>{!access.sales?"Penjualan belum aktif":pending?"Coba ulang request yang sama":"Selesaikan transaksi"}</button>
- </section></div></div></main></div>;
+ <button className="pay" onClick={()=>checkout()} disabled={!access.sales||busy||blocked||(!pending&&!ready)}>{!access.sales?"Penjualan belum aktif":pending?"Coba ulang request yang sama":"Selesaikan transaksi"}</button>
+ </section></div></div>
+ <footer className="dock"><div><small>{cart.reduce((n,r)=>n+r.count,0)} pcs · Total</small><b>{money(pending?.total??total)}</b></div>
+ <button onClick={()=>navigate(step===2?0:step+1)}>{["Keranjang","Lanjut bayar","Scan lagi"][step]}</button></footer></main></div>;
 }
 
 

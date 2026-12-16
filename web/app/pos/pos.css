@@ -40,3 +40,38 @@
 .hp-pos .change[data-short=true]{background:#783514}
 .hp-pos .change strong{margin-left:auto;font-size:clamp(24px,2vw,32px);line-height:1.2;font-weight:800;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 @media(max-width:340px){.hp-pos .methods{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.hp-pos .remove{background:#fff2ef;color:#95362a;padding:5px 10px;font-size:13px}
+.hp-pos .tools{display:flex;gap:5px;flex-wrap:wrap;margin-block:8px}
+.hp-pos .tools button{font-size:12px;padding:8px}
+.hp-pos .desk{max-width:680px;overflow-wrap:anywhere}
+.hp-pos .desk select{max-width:100%;border:1px solid var(--edge);padding:9px;border-radius:8px;margin:4px}
+.hp-pos .desk fieldset{min-width:0}
+.hp-pos .steps,.hp-pos .dock,.posPrint{display:none}
+.hp-pos .paperPreview{padding:12px;background:#edf3ee;margin-block:8px}
+.thermal58{width:48mm;padding:2mm;margin:auto;background:#fff;color:black;text-align:center;font:10px/1.35 Arial,sans-serif;overflow-wrap:anywhere;white-space:pre-wrap}
+.thermal58 .wordmark{font-size:21px;font-weight:900}
+.thermal58>b,.thermal58 section>b,.thermal58 .wordmark{display:block}
+.thermal58 hr{border:0;border-top:1px solid black;margin:6px 0}
+.thermal58 div{display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap}
+.thermal58 section,.hp-pos .thermal58 section{border:0;padding:1mm 0;text-align:left;break-inside:avoid}
+.thermal58 .grand{font-size:13px;font-weight:800}
+@media(max-width:760px){
+ .hp-pos{padding:12px 12px calc(100px + env(safe-area-inset-bottom))}
+ .hp-pos h1{font-size:21px}
+ .hp-pos .steps{display:grid;grid-template-columns:repeat(3,1fr)}
+ .hp-pos .steps button{background:transparent;color:var(--ink);border-radius:0;border-bottom:2px solid transparent;padding-inline:3px}
+ .hp-pos .steps button[aria-pressed=true]{border-color:#236551}
+ .hp-pos:not([data-step="0"]) .panels>section,.hp-pos[data-step="0"] .rail,.hp-pos[data-step="1"] .rail>section:last-child,.hp-pos[data-step="2"] .rail>section:not(:last-child){display:none}
+ .hp-pos .rail article{border:1px solid var(--edge);border-radius:14px;margin:8px 0;padding:10px}
+ .hp-pos .dock{position:fixed;bottom:0;left:0;right:0;z-index:15;display:flex;align-items:center;justify-content:space-between;gap:8px;background:white;border-top:1px solid var(--edge);padding:8px 16px calc(8px + env(safe-area-inset-bottom))}
+ .hp-pos .dock b{display:block;font-size:20px;overflow-wrap:anywhere}
+ .hp-pos .dock button{flex-shrink:0}
+}
+@media print{
+ body:has(>.posPrint)>:not(.posPrint){display:none!important}
+ body:has(>.posPrint){display:block!important;margin:0!important;padding:0!important;height:auto!important;overflow:visible!important}
+ .posPrint{display:block!important;width:58mm;page:thermal}
+ @page thermal{margin:0}
+}
+
+.thermal58 canvas{display:block;width:38mm;height:auto;max-width:100%;margin:0 auto 1mm;image-rendering:pixelated}
