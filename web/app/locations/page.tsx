@@ -191,8 +191,8 @@ export default function LocationsPage() {
                 Monitoring rack dan lokasi stok gudang
               </p>
             </header>
-            <SmartLocationSettings />
             <RackManagementV676 onChanged={()=>{setSelectedLocation(null);setInventory([]);void loadLocations();}} />
+            <SmartLocationSettings collapsible />
             <section className="my-4 rounded-2xl border bg-white p-4">
               <h2 className="mb-2 text-sm font-semibold">Filter lokasi fisik</h2>
               <div className="grid gap-3 sm:grid-cols-2">
