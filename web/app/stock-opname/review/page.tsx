@@ -1831,9 +1831,9 @@ export default function StockOpnameReviewPage() {
 
 
 
-        <main data-wms-v661="wms-v661-review-ready" data-wms-module="opname" data-hp-v6="stock-opname" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-4 pb-28 sm:p-6 sm:pb-28 lg:h-dvh lg:overflow-hidden lg:p-6 lg:pb-6">
+        <main data-wms-v661="wms-v661-review-ready" data-wms-module="opname" data-hp-v6="stock-opname" data-hp-v4-main="" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-4 pb-28 sm:p-6 sm:pb-28 lg:min-h-dvh lg:p-4 lg:pb-6">
 
-          <div className="mx-auto flex w-full min-w-0 max-w-[1500px] flex-col lg:h-full">
+          <div className="mx-auto flex w-full min-w-0 max-w-[1500px] flex-col">
 
             <header className="mb-4 shrink-0 rounded-2xl border border-slate-200 bg-white p-4">
 
@@ -2119,7 +2119,7 @@ export default function StockOpnameReviewPage() {
 
 
 
-            <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
+            <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[240px_minmax(0,1fr)]">
 
               <section className="min-h-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
 
@@ -2167,7 +2167,7 @@ export default function StockOpnameReviewPage() {
 
 
 
-                <div className="hidden h-[calc(100%-85px)] overflow-y-auto lg:block">
+                <div className="hidden max-h-[65dvh] overflow-y-auto lg:block">
 
                   {filteredRacks.map(
 
@@ -2393,7 +2393,7 @@ export default function StockOpnameReviewPage() {
 
 
 
-              <section className="min-h-0 min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:flex lg:flex-col">
+              <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
 
                 {!activeRack ? (
 
@@ -2565,7 +2565,9 @@ export default function StockOpnameReviewPage() {
 
                       <>
 
-                        <div className="hidden min-h-0 flex-1 overflow-y-auto overflow-x-hidden md:block">
+                        <input id="hp-cycle-review-expand" type="checkbox" className="peer sr-only hidden md:block" />
+                        <label htmlFor="hp-cycle-review-expand" className="mx-3 my-2 hidden w-fit cursor-pointer select-none rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 peer-focus-visible:ring-2 peer-focus-visible:ring-teal-500 md:inline-flex">Perluas tabel / ringkas tabel</label>
+                        <div data-hp-cycle-review-ui="v676-compact" className="hidden max-h-[max(360px,65dvh)] overflow-auto peer-checked:max-h-none md:block [&>table>thead>tr>th]:!py-2 [&>table>tbody>tr>td]:!py-2">
 
                           <table data-hp-v6-table="" className="w-full table-fixed text-left text-sm">
 
@@ -2989,7 +2991,7 @@ export default function StockOpnameReviewPage() {
 
 
 
-                        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 md:hidden">
+                        <div className="space-y-3 p-3 md:hidden">
 
                           {lines.map(
 
