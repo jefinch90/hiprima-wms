@@ -4,14 +4,19 @@ import Sidebar from "@/components/Sidebar";
 import {createClient} from "@/utils/supabase/client";
 import "./pos.css";
 
-type Row={variant:string;location:string;sku:string;product:string;color:string;size:string;source:string;rack:string;qty:number;price:number};
+type Row={variant:string;location:string;sku:string;barcode:string|null;product:string;color:string;size:string;source:string;rack:string;qty:number;price:number};
 type Line=Row&{count:number};
 type Access={store:string;sales:boolean;crm:boolean;loyalty:boolean;earn_step:number|null;redeem_value:number|null};
 type Customer={id:string;name:string;balance:number|null};
 type Order={redeem:number;earn_step:number|null;redeem_value:number|null;request:string;store:string;lines:{variant:string;location:string;qty:number;price:number}[];total:number;method:string;paid:number;confirmed:boolean;evidence:string|null;customer:string|null};
 const money=(n:number)=>"Rp"+n.toLocaleString("id-ID");
 const key=(r:Row)=>r.variant+":"+r.location;
-const source=(r:Row)=>[r.source,r.rack].filter(Boolean).join(" · ");
+function source(r:Row){
+ const code=r.rack?.trim(),name=r.source?.trim();
+ if(!code)return name||"Rak belum diketahui";
+ return [name?.toLowerCase()!==code.toLowerCase()?name:null,"Rak "+code].filter(Boolean).join(" · ");
+}
+const details=(r:Row)=>[r.color,r.size,r.sku].filter(Boolean).join(" · ");
 const methods=["Tunai","QRIS","Kartu"];
 
 export default function Store(){
@@ -33,6 +38,31 @@ export default function Store(){
  const discount=invalidPoints?0:redeem*(access?.redeem_value??0);
  const total=gross-discount,paid=method==="Tunai"?Number(cash):total;
  const frozen=busy||!!pending;
+ const scan=useRef<HTMLInputElement>(null),refocus=useRef(false);
+ const [photos,setPhotos]=useState<Record<string,string>>({});
+ useEffect(()=>{
+   if(!frozen&&refocus.current){
+     refocus.current=false;scan.current?.focus();scan.current?.select();
+   }
+ },[frozen,items]);
+ useEffect(()=>{
+   if(!access||!items.length)return;
+   let live=true;
+   const ids=Array.from(new Set(items.map(r=>r.variant)));
+   // One optional batch through the signed-in user's Master Produk permissions.
+   void (async()=>{
+     const {data,error}=await db.from("product_variants").select("id,products(image_path)").in("id",ids);
+     if(!live||error||!data)return;
+     const urls:Record<string,string>={};
+     for(const row of data){
+       const product=Array.isArray(row.products)?row.products[0]:row.products;
+       const path=product?.image_path?.trim();
+       if(path&&!path.split("/").includes(".."))urls[row.id]=db.storage.from("product-images").getPublicUrl(path).data.publicUrl;
+     }
+     setPhotos(urls);
+   })().catch(()=>{/* Keep local placeholder when the image lookup fails. */});
+   return()=>{live=false;};
+ },[access,db,items]);
  const storage="pos-v1:"+identity;
  useEffect(()=>{
    let live=true;
@@ -75,8 +105,8 @@ export default function Store(){
    const found=cart.find(x=>key(x)===key(r));
    if(found&&found.price!==r.price){setError("Harga berubah. Hapus baris lama dahulu.");return;}
    const count=(found?.count??0)+delta;
-   if(count>Math.min(r.qty,9999)||(!found&&cart.length>=100)){setError("Batas jumlah tercapai.");return;}
-   setCart(found?cart.map(x=>key(x)===key(r)?{...x,count}:x).filter(x=>x.count>0):[...cart,{...r,count}]);
+   if((delta>0&&count>Math.min(r.qty,9999))||(!found&&cart.length>=100)){setError("Batas jumlah tercapai.");return;}
+   setCart(prev=>found?prev.map(x=>key(x)===key(r)?{...x,count}:x).filter(x=>x.count>0):[...prev,{...r,count}]);
  }
  function clearRewards(){
    setRedemption("");setOptIn(false);setConfirmed(false);setProof("");
@@ -121,15 +151,36 @@ export default function Store(){
  <div className="panels"><section>
  <h2>Cari produk</h2>
  <form onSubmit={e=>{e.preventDefault();if(!query.trim()||frozen)return;void run(async()=>{
-   setItems([]);setSearched(false);const rows=await rpc("search",{q:query.trim()});setItems(rows);setSearched(true);
- })}}><input autoFocus aria-label="SKU atau barcode" placeholder="Scan barcode, SKU atau nama produk" value={query} maxLength={80} disabled={frozen} onChange={e=>{setQuery(e.target.value);setSearched(false);setItems([]);}}/><button disabled={frozen||!query.trim()}>Cari</button></form>
- <p>Stok NORMAL · Pilih rak Display atau Stockroom sesuai sumber fisik.</p>
+   refocus.current=true;
+   setItems([]);setPhotos({});setSearched(false);
+   const q=query.trim();
+   if(q.length>80)throw Error("Maksimal 80 karakter. Periksa barcode.");
+   const rows:Row[]=await rpc("search",{q});
+   setItems(rows);setSearched(true);
+   setCart(prev=>prev.map(line=>{
+     const fresh=rows.find(r=>key(r)===key(line));
+     return fresh?{...line,qty:fresh.qty}:line;
+   }));
+   // Search includes substring matches and caps at 60. Auto-add only a singleton.
+   const r=rows[0];
+   if(rows.length===1&&r.barcode===query&&query===q&&r.variant&&r.location&&r.rack?.trim()&&Number.isSafeInteger(r.qty)&&r.qty>0&&Number.isSafeInteger(r.price)&&r.price>0){
+     change(r,1);
+   }
+ })}}><input ref={scan} autoFocus aria-label="SKU atau barcode" placeholder="Scan barcode, SKU atau nama produk" value={query} disabled={frozen} onChange={e=>{setQuery(e.target.value);setSearched(false);setItems([]);}}/><button disabled={frozen||!query.trim()}>Cari</button></form>
+ <p>Stok NORMAL · Barcode tunggal langsung masuk keranjang. Bila ada pilihan, pilih rak fisik.</p>
  {!items.length&&<div className="empty">{searched?"Tidak ada varian siap jual. Cek SKU, stok dan harga.":"Scan lalu tekan Enter untuk melihat varian dan rak."}</div>}
- {items.map(r=><article key={key(r)}><div><b>{r.product}</b><p>{r.sku} · {r.color} / {r.size}</p><small>{source(r)} · {r.qty} pcs</small></div><div><b>{money(r.price)}</b><button disabled={frozen} onClick={()=>change(r,1)}>+ Keranjang</button></div></article>)}
+ {items.map(r=>{
+   const left=Math.max(0,r.qty-(cart.find(x=>key(x)===key(r))?.count??0));
+   return <article key={key(r)} className="match">
+     <span className="thumb" aria-hidden="true">◇{photos[r.variant]&&<img key={photos[r.variant]} src={photos[r.variant]} alt="" loading="lazy" onError={e=>{e.currentTarget.hidden=true;}}/>}</span>
+     <div><b>{r.product}</b><p>{details(r)}</p><small>{source(r)} · Sisa {left} pcs</small></div>
+     <div><b>{money(r.price)}</b><button disabled={frozen||!left} onClick={()=>{change(r,1);scan.current?.focus();scan.current?.select();}}>+ Keranjang</button></div>
+   </article>;
+ })}
  </section><div className="rail"><section>
  <h2>Keranjang <small>{cart.reduce((n,r)=>n+r.count,0)} pcs</small></h2>
  {!cart.length&&<p>Belum ada barang.</p>}
- {cart.map(r=><article key={key(r)}><div><b>{r.sku}</b><p>{source(r)}</p>{money(r.price*r.count)}</div><div className="row"><button disabled={frozen} onClick={()=>change(r,-1)}>−</button>{r.count}<button disabled={frozen} onClick={()=>change(r,1)}>+</button></div></article>)}
+ {cart.map(r=><article key={key(r)}><div><b>{r.product}</b><p>{details(r)}</p><small>{source(r)} · {r.count>r.qty?"Stok kurang":"Sisa "+(r.qty-r.count)+" pcs"}</small><br/>{money(r.price*r.count)}</div><div className="row"><button disabled={frozen} onClick={()=>change(r,-1)}>−</button>{r.count}<button disabled={frozen} onClick={()=>change(r,1)}>+</button></div></article>)}
  <div className="sum">Total <b>{money(pending?.total??total)}</b></div>
  </section><section>
  <h2>Pelanggan <small>{customer?.name??"Tamu"}</small></h2>
