@@ -74,6 +74,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   Persediaan: Boxes,
   "Kontrol Gudang": Warehouse,
   "Pergerakan Stok": ArrowLeftRight,
+  "Kasir Store": ShoppingCart,
   "Stock Opname": ClipboardCheck,
   "Analitik Penjualan": ChartNoAxesCombined,
   "Warehouse Intelligence": PackageSearch,
@@ -473,7 +474,7 @@ export default function Sidebar() {
             expanded ? "px-3" : "px-1"
           }`}
         >
-          {navItems
+          {[...navItems, {label:"Kasir Store",href:"/pos/",visible:["owner","admin","operational_manager"].includes(role)} as NavigationItem]
             .filter(
               (item) => item.visible
             )

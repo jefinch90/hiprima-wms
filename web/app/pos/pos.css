@@ -1,0 +1,29 @@
+.hp-pos{--ink:#183d32;--edge:#dce6df;flex:1;min-width:0;padding:clamp(12px,2vw,32px);background:#f4f6f2;color:var(--ink);font:14px/1.45 system-ui}
+.hp-pos :is(header,h2,article,.sum,.row,form){display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hp-pos h1{font-size:28px;font-weight:750;letter-spacing:-1px}
+.hp-pos header small{letter-spacing:1.6px;font-weight:700}
+.hp-pos header strong,.hp-pos small{font-size:12px;color:#236551}
+.hp-pos header strong,.hp-pos .light,.hp-pos [aria-pressed=false]{background:#e5f1e9;color:#236551}
+.hp-pos header strong{padding:8px 12px;border-radius:20px}
+.hp-pos p{margin:6px 0;color:#5e7067;font-size:13px}
+.hp-pos .banner,.hp-pos [role=alert]{padding:10px 14px;border-radius:10px;background:#fff5dd;color:#774d10}
+.hp-pos [role=alert]{background:#ffe9df;color:#983621}
+.hp-pos .panels{display:grid;grid-template-columns:minmax(0,1fr) minmax(330px,38%);gap:16px;margin-top:16px;align-items:start}
+.hp-pos .rail{display:grid;gap:12px;min-width:0}
+.hp-pos section{background:white;padding:16px;border:1px solid var(--edge);border-radius:16px;min-width:0}
+.hp-pos h2{font-weight:700;font-size:17px;margin-bottom:8px}
+.hp-pos :is(input:not([type=checkbox]),button){padding:10px 12px;border-radius:9px;margin:4px 0}
+.hp-pos input:not([type=checkbox]){width:100%;min-width:0;border:1px solid #cbd9d0;background:#fafcf9}
+.hp-pos button{background:#236551;color:white;font-weight:650;cursor:pointer}
+.hp-pos button:disabled,.hp-pos input:disabled{opacity:.58;cursor:not-allowed}
+.hp-pos button:enabled:hover{filter:brightness(.9)}
+.hp-pos article{border-top:1px solid var(--edge);padding:12px 0;overflow-wrap:anywhere}
+.hp-pos article>div:last-child{text-align:right;flex-shrink:0}
+.hp-pos article b{display:block}
+.hp-pos .row button{flex:1}
+.hp-pos label{display:block;margin:6px 0}
+.hp-pos .sum{font-size:20px;border-top:1px solid var(--edge);margin-top:12px;padding-top:12px}
+.hp-pos .pay{width:100%;background:var(--ink)}
+.hp-pos .empty{padding:80px 16px;text-align:center;color:#5e7067;border:1px dashed var(--edge);border-radius:12px;margin-top:16px}
+@media(max-width:960px){.hp-pos .panels{grid-template-columns:1fr}.hp-pos .empty{padding:22px 10px}.hp-pos header{flex-wrap:wrap}}
+
