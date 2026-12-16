@@ -168,13 +168,138 @@ function ScopedPage({warehouseId,warehouseName,renderWarehousePicker}:WarehouseP
  async function verifyLocations(p:Payload){let missing=false;const updates=new Map<string,Partial<Record<Qc,Rack[]>>>();for(const l of p.p_lines){const responses=await Promise.all(l.items.map(async i=>({item:i,result:await supabase.rpc("wms_scoped_racks",{p_warehouse_id:warehouseId,p_variant_id:l.variant_id,p_area_code:i.qc})})));const rackUpdates:Partial<Record<Qc,Rack[]>>={};for(const {item,result} of responses){if(result.error)throw result.error;const list=((result.data??[]) as Rack[]).filter(r=>r.area_code===item.qc);rackUpdates[item.qc]=list;if(!list.some(r=>r.location_id===item.location_id))missing=true;}updates.set(l.variant_id,rackUpdates);}
  if(missing){setLines(prev=>prev.map(l=>{const u=updates.get(l.sku.variant_id);if(!u)return l;const racks={...l.racks,...u};const destinations={...l.destinations};for(const q of qcs)if(!racks[q].some(r=>r.location_id===destinations[q]))destinations[q]="";return {...l,racks,destinations,rackTip:racks.NORMAL.some(r=>r.location_id===l.rackTip?.location_id)?l.rackTip:null};}));setReview("");setExpanded(p.p_lines.map(l=>l.variant_id));throw Error("Rak tidak lagi tersedia. Pilih ulang lokasi dari daftar terbaru.");}}
  async function readSuppliers(ids:string[]){const r=await supabase.rpc("wms_ev7_master_suppliers",{p_variant_ids:ids});if(r.error)throw r.error;const entries=(r.data??[]) as SupplierInfo[];const map=new Map(entries.map(e=>[e.variant_id,e]));if(ids.some(id=>!map.has(id)))throw Error("Vendor master SKU tidak dapat diverifikasi");return map;}
- async function checkDocument(){if(!canRead||frozen||lock.current||!documentValid)return;lock.current=true;setBusy(true);setErrorText("");setReview("");try{const p=payload();if(p.p_received_date!==wibDate())throw Error("Tanggal transaksi berubah. Periksa tanggal draft.");const c=await readControl();if(!allowedRoles.includes(c.role??"")||!warehouseAllowed(c))throw Error("Akses gudang tidak tersedia");if(legacy){const m=await readSuppliers(p.p_lines.map(l=>l.variant_id));setLines(prev=>prev.map(l=>({...l,sku:{...l.sku,master_supplier_name:m.get(l.sku.variant_id)?.master_supplier_name??null}})));}else{const v=await supabase.rpc("wms_inbound_multi_vendors");if(v.error)throw v.error;if(!((v.data??[]) as Vendor[]).some(x=>x.id===p.p_vendor_id))throw Error("Vendor tidak aktif");}await verifyLocations(p);setReview(JSON.stringify(p));}catch(e){setErrorText("Pemeriksaan gagal: "+message(e));}finally{lock.current=false;setBusy(false);}}
+
+ const duplicateBazar="Referensi Bazar sudah tercatat. Periksa bukti penerimaan bersama Admin. Jangan ganti nomor untuk barang yang sama.";
+ async function availableBazar(id:string,reference:string){
+   const r=await supabase.rpc("wms_bazar_reference_available",{
+     p_warehouse_id:warehouseId,p_request_id:id,p_delivery_note:reference.trim()
+   });
+   if(r.error||typeof r.data!=="boolean")throw Error("Status referensi belum dapat diperiksa.");
+   return r.data;
+ }
+ const [bazarHint,setBazarHint]=useState<{ref:string;message:string}|null>(null);
+ async function previewBazar(){
+   if(kind!=="LEGACY_BAZAR"||!canRead||frozen||!sj.trim())return;
+   try{
+     const ok=await availableBazar(requestId,sj);
+     setBazarHint({ref:sj,message:ok?"":duplicateBazar});
+   }catch{setBazarHint({ref:sj,message:"Periksa ulang referensi sebelum posting."});}
+ }
+ async function checkDocument(){if(!canRead||frozen||lock.current||!documentValid)return;lock.current=true;setBusy(true);setErrorText("");setReview("");try{const p=payload();if(p.p_received_date!==wibDate())throw Error("Tanggal transaksi berubah. Periksa tanggal draft.");const c=await readControl();if(!allowedRoles.includes(c.role??"")||!warehouseAllowed(c))throw Error("Akses gudang tidak tersedia");if(p.receiptKind==="LEGACY_BAZAR"&&!await availableBazar(p.p_request_id,p.p_delivery_note))throw Error(duplicateBazar);if(legacy){const m=await readSuppliers(p.p_lines.map(l=>l.variant_id));setLines(prev=>prev.map(l=>({...l,sku:{...l.sku,master_supplier_name:m.get(l.sku.variant_id)?.master_supplier_name??null}})));}else{const v=await supabase.rpc("wms_inbound_multi_vendors");if(v.error)throw v.error;if(!((v.data??[]) as Vendor[]).some(x=>x.id===p.p_vendor_id))throw Error("Vendor tidak aktif");}await verifyLocations(p);setReview(JSON.stringify(p));}catch(e){setErrorText("Pemeriksaan gagal: "+message(e));}finally{lock.current=false;setBusy(false);}}
  const canPost=canRead&&control.phase==="LIVE"&&documentValid&&review===signature&&!frozen;
  async function submit(event:FormEvent<HTMLFormElement>){event.preventDefault();/* Enter in form never posts; explicit button only. */}
- async function postDocument(){if(lock.current||busy||!canRead||control.phase!=="LIVE"||(!pending&&!canPost)||pending&&pending.warehouseId!==warehouseId)return;const p=pending?.payload??payload();if(!pending&&!window.confirm(`Posting ${totalPcs} pcs? Stok akan bertambah. Pastikan barang fisik dan rak sesuai.${legacy?" Pastikan barang belum masuk stok awal WMS atau transaksi WMS lainnya.":""}`))return;lock.current=true;setBusy(true);setErrorText("");try{const c=await readControl();if(c.phase!=="LIVE"||!allowedRoles.includes(c.role??"")||!warehouseAllowed(c))throw Error("Posting terkunci: status atau akses berubah");const existing=localStorage.getItem(pendingKey);if(existing&&(!pending||JSON.stringify(JSON.parse(existing).payload)!==JSON.stringify(p)))throw Error("Request penerimaan lain masih tertunda; muat ulang");if(!pending){await verifyLocations(p);if(p.p_received_date!==wibDate())throw Error("Tanggal transaksi berubah. Periksa tanggal draft.");const next={warehouseId,payload:p};localStorage.setItem(draftKey,JSON.stringify(draftObject()));localStorage.setItem(pendingKey,JSON.stringify(next));setPending(next);}
+
+ async function resolveBazar(p:Payload){
+   const unknown="Status belum pasti. Request tetap terkunci. Periksa bersama Admin tanpa membuat dokumen baru.";
+   const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
+   const verify=()=>{
+     const current=JSON.parse(localStorage.getItem(pendingKey)??"null") as Pending|null;
+     const d=JSON.parse(localStorage.getItem(draftKey)??"null");
+     if(!current||current.warehouseId!==warehouseId||!same(current.payload,p)||
+       p.receiptKind!=="LEGACY_BAZAR"||!p.confirmNotInOpening||!same(payload(),p)||
+       !d||d.kind!==kind||d.requestId!==p.p_request_id||d.warehouseId!==warehouseId||
+       !same(d.lines,lines)||d.sj!==sj||d.receivedDate!==receivedDate||d.notes!==notes||
+       d.confirmed!==true||d.vendorId!==vendorId||d.poReference!==poReference)throw Error(unknown);
+     return d;
+   };
+   verify();
+   const response=await supabase.rpc("wms_bazar_pending_status",{
+     p_warehouse_id:warehouseId,p_request_id:p.p_request_id,p_delivery_note:p.p_delivery_note,
+     p_received_date:p.p_received_date,p_notes:p.p_notes,p_lines:p.p_lines
+   });
+   if(response.error)throw Error(unknown);
+   const draft=verify();
+   const result=response.data;
+   if(result?.status==="duplicate"&&!draft.posted){
+     localStorage.setItem(pendingKey+":duplicate:"+p.p_request_id,JSON.stringify({
+       warehouseId,requestId:p.p_request_id,status:"duplicate",checkedAt:new Date().toISOString()
+     }));
+     localStorage.removeItem(pendingKey);
+     setReview("");setPending(null);setErrorText(duplicateBazar);return;
+   }
+   const receipt=result?.receipt as (Posted & {sj_number:string})|undefined;
+   if(result?.status!=="posted"||!receipt?.receipt_no||receipt.request_id!==p.p_request_id||
+      receipt.receipt_kind!=="LEGACY_BAZAR"||receipt.sj_number!==p.p_delivery_note||
+      receipt.total_qty!==p.p_lines.reduce((n,l)=>n+l.total_qty,0)||
+      receipt.line_count!==p.p_lines.length||!Array.isArray(receipt.lines)||receipt.lines.length!==p.p_lines.length||
+      !p.p_lines.every((l,i)=>{
+        const row=receipt.lines[i];
+        return row.variant_id===l.variant_id&&row.total_qty===l.total_qty&&Array.isArray(row.items)&&
+          row.items.length===l.items.length&&l.items.every((item,k)=>{
+            const found=row.items[k] as PostedLine["items"][number]&{location_id:string};
+            return found.qc===item.qc&&found.qty===item.qty&&found.location_id===item.location_id&&!!found.movement_no;
+          });
+      }))throw Error(unknown);
+   localStorage.setItem(draftKey,JSON.stringify({...draft,posted:receipt}));
+   localStorage.removeItem(pendingKey);
+   setPosted(receipt);setPending(null);setReview("");setErrorText("");
+ }
+ async function checkBazarStatus(){
+   if(!pending||busy||lock.current||!canRead||pending.warehouseId!==warehouseId)return;
+   lock.current=true;setBusy(true);
+   try{
+     await navigator.locks.request(pendingKey,{ifAvailable:true},async held=>{
+       if(!held)throw Error();
+       const session=await supabase.auth.getUser();
+       if(session.error||!session.data.user||pendingKey!=="hiprima-inbound-pending-v1:"+session.data.user.id)throw Error();
+       await resolveBazar(pending.payload);
+     });
+   }catch{setErrorText("Status belum pasti. Pertahankan request dan periksa bersama Admin.");}
+   finally{lock.current=false;setBusy(false);}
+ }
+ async function postDocument(){
+   if(kind!=="LEGACY_BAZAR"&&pending?.payload.receiptKind!=="LEGACY_BAZAR")return sendDocument();
+   if(pending&&(kind!=="LEGACY_BAZAR"||pending.payload.receiptKind!==kind)){
+     setErrorText("Jenis request dan draft berbeda. Pertahankan data untuk verifikasi Admin.");return;
+   }
+   if(!navigator.locks){setErrorText("Gunakan browser dengan dukungan Web Locks. Pertahankan draft.");return;}
+   try{await navigator.locks.request(pendingKey,{ifAvailable:true},async held=>{
+     if(!held)throw Error("Tab lain sedang memproses penerimaan.");
+     const session=await supabase.auth.getUser();
+     if(session.error||!session.data.user||pendingKey!=="hiprima-inbound-pending-v1:"+session.data.user.id){
+       setErrorText("Sesi berubah. Pertahankan draft dan muat ulang.");return;
+     }
+     await sendDocument();
+   });}catch{setErrorText("Periksa tab lain dan muat ulang. Jangan buat penerimaan baru.");}
+ }
+ async function sendDocument(){if(lock.current||busy||!canRead||control.phase!=="LIVE"||(!pending&&!canPost)||pending&&pending.warehouseId!==warehouseId)return;const p=pending?.payload??payload();if(!pending&&!window.confirm(`Posting ${totalPcs} pcs? Stok akan bertambah. Pastikan barang fisik dan rak sesuai.${legacy?" Pastikan barang belum masuk stok awal WMS atau transaksi WMS lainnya.":""}`))return;lock.current=true;setBusy(true);setErrorText("");try{const c=await readControl();if(c.phase!=="LIVE"||!allowedRoles.includes(c.role??"")||!warehouseAllowed(c))throw Error("Posting terkunci: status atau akses berubah");const bazar=p.receiptKind==="LEGACY_BAZAR";
+  const assertDraft=()=>{
+    const draft=JSON.parse(localStorage.getItem(draftKey)??"null");
+    if(draft?.posted||draft?.requestId!==p.p_request_id||draft?.warehouseId!==warehouseId||
+       draft?.kind!=="LEGACY_BAZAR"||draft.sj.trim()!==p.p_delivery_note)
+      throw Error("Draft berbeda. Pertahankan request dan hubungi Admin.");
+  };
+  const assertPending=()=>{
+    const value=JSON.parse(localStorage.getItem(pendingKey)??"null");
+    if(value?.warehouseId!==warehouseId||JSON.stringify(value.payload)!==JSON.stringify(p))
+      throw Error("Request berubah. Muat ulang dan periksa bersama Admin.");
+  };
+  if(bazar){
+    if(pending)assertPending();
+    else if(!await availableBazar(p.p_request_id,p.p_delivery_note)){
+      setReview("");setErrorText(duplicateBazar);return;
+    }
+    assertDraft();
+  }
+  const existing=localStorage.getItem(pendingKey);if(existing&&(!pending||JSON.stringify(JSON.parse(existing).payload)!==JSON.stringify(p)))throw Error("Request penerimaan lain masih tertunda; muat ulang");if(!pending){await verifyLocations(p);if(p.p_received_date!==wibDate())throw Error("Tanggal transaksi berubah. Periksa tanggal draft.");if(bazar){
+    assertDraft();
+    if(localStorage.getItem(pendingKey))throw Error("Request lain masih diproses.");
+  }
+  const next={warehouseId,payload:p};localStorage.setItem(draftKey,JSON.stringify(draftObject()));localStorage.setItem(pendingKey,JSON.stringify(next));setPending(next);}
   const {receiptKind,confirmNotInOpening,...purchasePayload}=p;
   if(receiptKind&&receiptKind!=="PURCHASE"&&!legacyReady)throw Error("Backend kembalian belum aktif; pertahankan request pending");
-  const r=receiptKind&&receiptKind!=="PURCHASE"?await supabase.rpc("wms_receive_legacy_inbound_ev7",{p_request_id:p.p_request_id,p_receipt_kind:receiptKind,p_delivery_note:p.p_delivery_note,p_received_date:p.p_received_date,p_notes:p.p_notes,p_lines:p.p_lines,p_confirm_not_in_opening:confirmNotInOpening===true}):await supabase.rpc("wms_receive_inbound_document",purchasePayload);if(r.error)throw r.error;const saved=r.data as Posted|null;const expected=p.p_lines.reduce((n,l)=>n+l.total_qty,0);if(!saved?.receipt_no||saved.request_id!==p.p_request_id||saved.total_qty!==expected||saved.line_count!==p.p_lines.length||!Array.isArray(saved.lines)||saved.lines.length!==p.p_lines.length||(receiptKind&&receiptKind!=="PURCHASE"&&saved.receipt_kind!==receiptKind))throw Error("Balasan penerimaan belum dapat diverifikasi");
+  const r=receiptKind&&receiptKind!=="PURCHASE"?await supabase.rpc("wms_receive_legacy_inbound_ev7",{p_request_id:p.p_request_id,p_receipt_kind:receiptKind,p_delivery_note:p.p_delivery_note,p_received_date:p.p_received_date,p_notes:p.p_notes,p_lines:p.p_lines,p_confirm_not_in_opening:confirmNotInOpening===true}):await supabase.rpc("wms_receive_inbound_document",purchasePayload);
+  if(bazar&&r.error){
+    const rejected=(r.error.code==="23505"&&r.error.message.includes("wms_ev7_legacy_ref_unique"))||
+      (r.error.code==="P0001"&&(r.error.message==="SKU dan referensi sudah tercatat pada movement Inbound/Return In"||
+      /^SKU .+ dan Surat Jalan .+ sudah tercatat melalui Inbound lama$/.test(r.error.message)));
+    // Only a confirmed server rejection plus a different, committed document
+    // holding this unique key makes the original request impossible to commit.
+    if(rejected){await resolveBazar(p);return;}
+    throw Error(rejected?"Ditolak server. Status dokumen perlu verifikasi Admin.":"Respons belum terverifikasi.");
+  }
+  if(r.error)throw r.error;const saved=r.data as Posted|null;const expected=p.p_lines.reduce((n,l)=>n+l.total_qty,0);if(!saved?.receipt_no||saved.request_id!==p.p_request_id||saved.total_qty!==expected||saved.line_count!==p.p_lines.length||!Array.isArray(saved.lines)||saved.lines.length!==p.p_lines.length||(receiptKind&&receiptKind!=="PURCHASE"&&saved.receipt_kind!==receiptKind))throw Error("Balasan penerimaan belum dapat diverifikasi");
+  if(bazar){assertDraft();assertPending();}
   localStorage.setItem(draftKey,JSON.stringify(draftObject(saved)));localStorage.removeItem(pendingKey);setPosted(saved);setPending(null);setReview("");
  }catch(e){setErrorText("Penerimaan belum dapat dipastikan: "+message(e)+". Jangan buat dokumen baru untuk penerimaan yang sama. Jika request tertunda, ulangi request yang sama atau hubungi Admin.");}finally{lock.current=false;setBusy(false);}}
  function printReceipt(){if(!posted)return;const win=window.open("","_blank","width=900,height=700");if(!win){setErrorText("Jendela cetak diblokir browser.");return;}win.opener=null;win.document.title="Bukti Penerimaan "+posted.receipt_no;const h=win.document.createElement("h1");h.textContent="Hi.PRIMA — Bukti Penerimaan";win.document.body.appendChild(h);const detail=win.document.createElement("pre");detail.style.whiteSpace="pre-wrap";detail.style.fontFamily="sans-serif";detail.textContent=[posted.receipt_no,"Gudang: "+warehouseName,"Jenis: "+receiptLabels[posted.receipt_kind??"PURCHASE"],...(posted.receipt_kind&&posted.receipt_kind!=="PURCHASE"?[]:["Vendor: "+vendorName]),"Referensi: "+sj,"Tanggal: "+receivedDate,posted.line_count+" SKU / "+posted.total_qty+" pcs",...posted.lines.map(l=>l.sku+(posted.receipt_kind&&posted.receipt_kind!=="PURCHASE"?" | Vendor master: "+(l.master_supplier_name??"Belum diisi"):"")+" | "+l.total_qty+" pcs | "+l.items.map(i=>i.qc+" "+i.qty+" (#"+i.movement_no+")").join("; "))].join("\n");win.document.body.appendChild(detail);win.focus();win.print();}
@@ -328,9 +453,9 @@ function ScopedPage({warehouseId,warehouseName,renderWarehousePicker}:WarehouseP
  <header className="inbound-header flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-gradient-to-r from-[#15313b] via-[#087e80] to-[#15313b] p-5 text-white md:p-7"><div><p className="text-xs font-bold tracking-widest text-amber-300">PERGERAKAN STOK</p><h1 className="mt-1 text-2xl font-bold text-white" style={{color:"#ffffff"}}>Barang Masuk</h1><p className="mt-1 text-sm">Terima barang, periksa kondisi, tentukan rak, lalu posting.</p></div><div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-amber-300 px-3 py-2 text-xs font-bold text-slate-900">{control.phase==="LIVE"?"Aktif":control.phase==="PREPARATION"?"Mode Persiapan":control.phase||"Memuat status"}</span><Link className={secondary+" text-slate-900"} href="/stock-movement">Kembali</Link></div></header>
  {!canRead?<p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{storageError||(!online?"Koneksi terputus. Draft dipertahankan.":!hydrated?"Memuat penerimaan...":"Akses atau backend belum siap. Posting terkunci.")}</p>:control.phase!=="LIVE"&&<p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-900">{control.phase==="PREPARATION"?<><b>PREPARATION — Transaksi stok terkunci</b> — Sistem sedang dalam tahap persiapan operasional. Posting transaksi akan tersedia setelah WMS resmi Go Live, sesuai hak akses.</>:<>Transaksi stok terkunci — Fase server: {control.phase||"belum terverifikasi"}.</>}</p>}
  <div className="inbound-warehouse">{renderWarehousePicker(busy||loading||!hydrated||!!storageError||(!pending&&!!posted)||((!pending||pending.warehouseId===warehouseId)&&(activeDraft||!!pending)))}</div>
- {pending&&<section className={section}><b className="text-amber-800">Status penerimaan belum pasti.</b><p className="mt-2 text-sm">Request: {pending.payload.p_request_id}. {pending.warehouseId===warehouseId?"Jangan ubah atau hapus penerimaan ini. Ulangi request yang sama jika diperlukan.":"Pilih gudang asal request tertunda sebelum melanjutkan."}</p><button type="button" className={primary+" mt-3"} disabled={busy||!canRead||control.phase!=="LIVE"||pending.warehouseId!==warehouseId} onClick={()=>void postDocument()}>Coba ulang request yang sama</button></section>}
+ {pending&&<section className={section}><b className="text-amber-800">Status penerimaan belum pasti.</b><p className="mt-2 text-sm">Request: {pending.payload.p_request_id}. {pending.warehouseId===warehouseId?"Jangan ubah atau hapus penerimaan ini. Ulangi request yang sama jika diperlukan.":"Pilih gudang asal request tertunda sebelum melanjutkan."}</p>{pending.payload.receiptKind==="LEGACY_BAZAR"&&<button type="button" className={secondary+" mt-3 mr-2"} disabled={busy||!canRead||pending.warehouseId!==warehouseId} onClick={()=>void checkBazarStatus()}>Cek status tanpa posting</button>}<button type="button" className={primary+" mt-3"} disabled={busy||!canRead||control.phase!=="LIVE"||pending.warehouseId!==warehouseId} onClick={()=>void postDocument()}>Coba ulang request yang sama</button></section>}
  {posted&&!pending?<section className={section}><h2 className="text-xl font-bold text-teal-800">Penerimaan berhasil dicatat</h2><p>{posted.receipt_no} · {formatQty(posted.line_count)} SKU · {formatQty(posted.total_qty)} pcs</p>{posted.lines.map(l=><div key={l.variant_id} className="mt-2 border-t pt-2 text-sm"><b>{l.sku}</b>{posted.receipt_kind&&posted.receipt_kind!=="PURCHASE"&&<span> · Vendor master: {l.master_supplier_name??"Belum diisi"}</span>} · {l.total_qty} pcs · {l.items.map(i=>`${i.qc} ${i.qty} (#${i.movement_no})`).join(" | ")}</div>)}<div className="mt-4 flex flex-wrap gap-2"><button type="button" className={secondary} onClick={printReceipt}>Cetak bukti</button><button type="button" className={primary} onClick={reset}>Mulai penerimaan baru</button></div></section>:<form onSubmit={submit} className="grid gap-3"><fieldset disabled={frozen} className="grid min-w-0 gap-3 disabled:opacity-80">
- <section className={section+" inbound-document"}><h2 className="font-bold">01 · Informasi penerimaan</h2><label className="mt-2 block text-sm font-medium">Jenis penerimaan<select className={field+" mt-1"} value={kind} onChange={e=>{const k=e.target.value;if(!validKind(k)||k===kind)return;if((sj||poReference||lines.length)&&!window.confirm("Ganti jenis penerimaan? Daftar SKU dipertahankan, referensi/vendor/PO dikosongkan dan harus diperiksa ulang."))return;setKind(k);setConfirmed(false);setVendorId("");setPoReference("");setSj("");invalidate();}}><option value="PURCHASE">{receiptLabels.PURCHASE}</option>{(legacyReady||legacy)&&<><option value="LEGACY_BAZAR">{receiptLabels.LEGACY_BAZAR}</option><option value="LEGACY_ONLINE_RETURN">{receiptLabels.LEGACY_ONLINE_RETURN}</option></>}</select></label>{legacy&&<div className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">Hanya barang fisik di luar stok awal WMS. Vendor mengikuti master setiap SKU; bukan pembelian baru.<label className="mt-2 flex items-start gap-2"><input type="checkbox" checked={confirmed} onChange={e=>{setConfirmed(e.target.checked);invalidate();}}/> Saya sudah memastikan barang ini belum tercatat dalam stok awal atau penerimaan WMS lain.</label>{!legacyReady&&<p>Backend EV7 belum aktif. Posting dikunci.</p>}</div>}<div className="mt-2 grid gap-2 sm:grid-cols-3">{!legacy?<label className="text-sm font-medium">Vendor (wajib)<select className={field+" mt-1"} value={vendorId} onChange={e=>{setVendorId(e.target.value);invalidate();}}><option value="">Pilih vendor aktif</option>{vendors.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}</select></label>:<div className="text-sm font-medium">Vendor<div className={field+" mt-1 bg-slate-50"}>Otomatis per SKU</div></div>}<label className="text-sm font-medium">{legacy?"Referensi unik bazar / retur (wajib)":"Nomor surat jalan (wajib)"}<input className={field+" mt-1"} value={sj} maxLength={120} onChange={e=>{setSj(e.target.value);invalidate();}}/></label><label className="text-sm font-medium">Tanggal penerimaan (WIB)<input className={field+" mt-1 wms-date-readonly"} aria-label="Tanggal transaksi WIB" value={displayDate(pending?.payload.p_received_date??receivedDate)} readOnly/></label></div>{dateNeedsReview&&!pending&&!posted&&<div role="alert" className="wms-date-warning"><span>Tanggal draft berbeda dari hari ini. Jangan ubah jika barang sebenarnya diterima pada tanggal lama; hubungi Admin.</span><button type="button" className={secondary} onClick={()=>{if(window.confirm("Barang benar-benar diterima hari ini (WIB)? Tanggal draft akan diperbarui dan pemeriksaan diulang.")){setReceivedDate(wibDate());invalidate();}}}>Gunakan tanggal hari ini</button></div>}<button type="button" className="mt-2 rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-700" onClick={()=>setAdvanced(!advanced)}>{advanced?"Sembunyikan detail tambahan":"Detail tambahan (opsional)"}</button>{advanced&&<div className="mt-3 grid gap-3 sm:grid-cols-2">{!legacy&&<label className="text-sm">Referensi PO<input className={field} maxLength={120} value={poReference} onChange={e=>{setPoReference(e.target.value);invalidate();}}/></label>}<label className="text-sm">Catatan<input className={field} maxLength={500} value={notes} onChange={e=>{setNotes(e.target.value);invalidate();}}/></label></div>}<p className="mt-2 text-xs text-slate-500">{legacy?"Satu referensi kembalian hanya dapat diposting sekali, lintas gudang. Masukkan seluruh SKU lintas vendor terlebih dahulu.":"Satu vendor dan satu surat jalan hanya dapat diposting sekali. Masukkan semua barang terlebih dahulu."}</p></section>
+ <section className={section+" inbound-document"}><h2 className="font-bold">01 · Informasi penerimaan</h2><label className="mt-2 block text-sm font-medium">Jenis penerimaan<select className={field+" mt-1"} value={kind} onChange={e=>{const k=e.target.value;if(!validKind(k)||k===kind)return;if((sj||poReference||lines.length)&&!window.confirm("Ganti jenis penerimaan? Daftar SKU dipertahankan, referensi/vendor/PO dikosongkan dan harus diperiksa ulang."))return;setKind(k);setConfirmed(false);setVendorId("");setPoReference("");setSj("");invalidate();}}><option value="PURCHASE">{receiptLabels.PURCHASE}</option>{(legacyReady||legacy)&&<><option value="LEGACY_BAZAR">{receiptLabels.LEGACY_BAZAR}</option><option value="LEGACY_ONLINE_RETURN">{receiptLabels.LEGACY_ONLINE_RETURN}</option></>}</select></label>{legacy&&<div className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">Hanya barang fisik di luar stok awal WMS. Vendor mengikuti master setiap SKU; bukan pembelian baru.<label className="mt-2 flex items-start gap-2"><input type="checkbox" checked={confirmed} onChange={e=>{setConfirmed(e.target.checked);invalidate();}}/> Saya sudah memastikan barang ini belum tercatat dalam stok awal atau penerimaan WMS lain.</label>{!legacyReady&&<p>Backend EV7 belum aktif. Posting dikunci.</p>}</div>}<div className="mt-2 grid gap-2 sm:grid-cols-3">{!legacy?<label className="text-sm font-medium">Vendor (wajib)<select className={field+" mt-1"} value={vendorId} onChange={e=>{setVendorId(e.target.value);invalidate();}}><option value="">Pilih vendor aktif</option>{vendors.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}</select></label>:<div className="text-sm font-medium">Vendor<div className={field+" mt-1 bg-slate-50"}>Otomatis per SKU</div></div>}<label className="text-sm font-medium">{legacy?"Referensi unik bazar / retur (wajib)":"Nomor surat jalan (wajib)"}<input className={field+" mt-1"} value={sj} onBlur={()=>void previewBazar()} maxLength={120} onChange={e=>{setSj(e.target.value);setBazarHint(null);invalidate();}}/>{kind==="LEGACY_BAZAR"&&bazarHint?.ref===sj&&bazarHint.message&&<span role="alert" className="block text-amber-800">{bazarHint.message}</span>}</label><label className="text-sm font-medium">Tanggal penerimaan (WIB)<input className={field+" mt-1 wms-date-readonly"} aria-label="Tanggal transaksi WIB" value={displayDate(pending?.payload.p_received_date??receivedDate)} readOnly/></label></div>{dateNeedsReview&&!pending&&!posted&&<div role="alert" className="wms-date-warning"><span>Tanggal draft berbeda dari hari ini. Jangan ubah jika barang sebenarnya diterima pada tanggal lama; hubungi Admin.</span><button type="button" className={secondary} onClick={()=>{if(window.confirm("Barang benar-benar diterima hari ini (WIB)? Tanggal draft akan diperbarui dan pemeriksaan diulang.")){setReceivedDate(wibDate());invalidate();}}}>Gunakan tanggal hari ini</button></div>}<button type="button" className="mt-2 rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-700" onClick={()=>setAdvanced(!advanced)}>{advanced?"Sembunyikan detail tambahan":"Detail tambahan (opsional)"}</button>{advanced&&<div className="mt-3 grid gap-3 sm:grid-cols-2">{!legacy&&<label className="text-sm">Referensi PO<input className={field} maxLength={120} value={poReference} onChange={e=>{setPoReference(e.target.value);invalidate();}}/></label>}<label className="text-sm">Catatan<input className={field} maxLength={500} value={notes} onChange={e=>{setNotes(e.target.value);invalidate();}}/></label></div>}<p className="mt-2 text-xs text-slate-500">{legacy?"Satu referensi kembalian hanya dapat diposting sekali, lintas gudang. Masukkan seluruh SKU lintas vendor terlebih dahulu.":"Satu vendor dan satu surat jalan hanya dapat diposting sekali. Masukkan semua barang terlebih dahulu."}</p></section>
  <section className={section+" inbound-search"}><h2 className="font-bold">02 · Cari barang</h2><div className="mt-2 flex gap-2"><input ref={scan} className={field+" flex-1"} value={search} onChange={e=>setSearch(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();void searchSku();}}} placeholder="Ketik SKU atau nama produk"/><button type="button" className={primary} disabled={!canRead||!search.trim()} onClick={()=>void searchSku()}>Cari</button><button type="button" className={secondary+" shrink-0"} aria-label="Reset pencarian barang" disabled={frozen||(!search&&!searchResults.length&&!searchNote)} onClick={()=>{setSearch("");setSearchResults([]);setSearchNote("");scan.current?.focus();}}>Reset</button></div><p className="mt-2 text-xs text-slate-500">Scan dengan scanner keyboard atau cari SKU. Isi jumlah fisik per SKU.</p>{searchNote&&<p role="status" className="mt-2 text-sm">{searchNote}</p>}{searchResults.map(r=><div key={r.variant_id} className="mt-2 flex items-center justify-between gap-2 border-t pt-2"><div><b>{r.sku}</b><p className="text-xs text-slate-600">{r.product_name} · {r.color??"-"} · {r.size??"-"}</p></div><button type="button" className={secondary} disabled={lines.some(l=>l.sku.variant_id===r.variant_id)} onClick={()=>void addSku(r.variant_id)}>{lines.some(l=>l.sku.variant_id===r.variant_id)?"Sudah ditambah":"Tambah"}</button></div>)}</section>
  <section aria-label="Pemeriksaan barang" className={section+" inbound-qc-panel"}><div className="inbound-qc-head flex flex-wrap items-start justify-between gap-2"><div><h2>03 · Pemeriksaan Barang Masuk</h2><p>{warehouseName} · QC dan rak</p></div>{activeDraft&&<span className="draft-label">Draft — belum diposting</span>}</div>
  <div className="inbound-metrics" aria-label="Total seluruh penerimaan"><div className="inbound-metric" data-metric="sku"><span><UXBoxes aria-hidden="true" size={14} className="mr-1 inline text-teal-700"/>Total SKU</span><strong>{formatQty(lines.length)}</strong></div><div className="inbound-metric" data-metric="received"><span><UXPackage aria-hidden="true" size={14} className="mr-1 inline text-teal-700"/>Diterima (pcs)</span><strong>{formatQty(totalPcs)}</strong></div><div className="inbound-metric" data-metric="normal"><span><UXCheck aria-hidden="true" size={14} className="mr-1 inline text-teal-700"/>Normal (pcs)</span><strong>{formatQty(sums[0])}</strong></div><div className="inbound-metric" data-metric="qc"><span><UXAlert aria-hidden="true" size={14} className="mr-1 inline text-teal-700"/>Defect / Reject</span><strong>{formatQty(sums[1])} / {formatQty(sums[2])}</strong></div></div>
