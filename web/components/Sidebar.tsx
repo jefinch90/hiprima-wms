@@ -474,7 +474,7 @@ export default function Sidebar() {
             expanded ? "px-3" : "px-1"
           }`}
         >
-          {[...navItems, {label:"Kasir Store",href:"/pos/",visible:["owner","admin","operational_manager","warehouse_manager","warehouse_staff"].includes(role)} as NavigationItem]
+          {[...navItems, {label:"Promo Store",href:"/pos-promos/",visible:["owner","admin","operational_manager","sales_coordinator"].includes(role)} as NavigationItem, {label:"Kasir Store",href:"/pos/",visible:["owner","admin","operational_manager","warehouse_manager","warehouse_staff"].includes(role)} as NavigationItem]
             .filter(
               (item) => item.visible
             )

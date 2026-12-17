@@ -5,9 +5,9 @@ import {createPortal} from "react-dom";
 type Style={logo:boolean;bits?:string;header:string;footer:string};
 export type Desk={store:string;manager:boolean;supervisor:boolean;shift:string|null;style:Style;sales:boolean;reversals:boolean};
 type Rack={location:string;qc:string;rack:string};
-type Detail={movement:string;product:string;sku:string;color?:string;size?:string;qty:number;price:number;location:string;variant:string;rack:string;qc?:string;destination?:string};
+type Detail={net?:number;discount?:number;movement:string;product:string;sku:string;color?:string;size?:string;qty:number;price:number;location:string;variant:string;rack:string;qc?:string;destination?:string};
 type Close={expected:number;float:number;net:Record<string,number>;counted:number;difference:number};
-type Ticket=Partial<Close>&{action:string;request:string;operator:string;time:string;style:Style;lines:Detail[];total:number;method:string;paid:number;change:number;kind?:string;delta:number;sale?:string;replacement?:Detail};
+type Ticket=Partial<Close>&{promo?:{title:string;rev:number;saving:number};action:string;request:string;operator:string;time:string;style:Style;lines:Detail[];total:number;method:string;paid:number;change:number;kind?:string;delta:number;sale?:string;replacement?:Detail};
 type Case={id:string;sale_id:string;kind:string;reason:string;mine:boolean;status:string;parts:Detail[];delta:number;method:string;replacement?:Detail};
 type Task={op:string;p:Record<string,unknown>&{request:string}};
 type Sample={subtotal:number;saving:number;scope:string;total:number;method:string;tender:number|null;
@@ -113,7 +113,8 @@ function Paper({ticket,style,sample}:{ticket?:Ticket;style:Style;sample?:Sample}
  <hr/>Struk <b>{t.request}</b>{ticket?.sale&&<>Asal {ticket.sale}</>}
  <div>Tanggal <span>{when(t.time)} WIB</span></div><div>Kasir <span>{t.operator}</span></div><hr/>
  {t.lines.map((l,i)=><section key={i}><b>{l.product}</b>{[l.color,l.size,l.sku].filter(Boolean).join(" / ")}
- <div>{l.qty} × {rp(l.price)} <b>{rp(l.price*l.qty)}</b></div></section>)}
+ <div>{l.qty} × {rp(l.price)} <b>{rp(("net" in l&&typeof l.net==="number")?l.net:l.price*l.qty)}</b></div></section>)}
+ {ticket?.promo&&<div>Promo {ticket.promo.title} v{ticket.promo.rev} {!ticket.kind&&<b>−{rp(ticket.promo.saving)}</b>}</div>}
  {ticket?.replacement&&<section>Pengganti <b>{ticket.replacement.sku} × {ticket.replacement.qty}</b>{rp(ticket.replacement.price*ticket.replacement.qty)}</section>}
  <hr/>{ticket?.kind?<b>{flow(ticket.delta)}</b>:<div className="grand">TOTAL <span>{rp(t.total)}</span></div>}
  <div>Metode <span>{t.method}</span></div>
@@ -218,7 +219,7 @@ export function Operations({sample,tab,setTab,desk,busy,pending,storage,refresh,
  <form className="historySearch" onSubmit={e=>{e.preventDefault();reset();void run(()=>load(tab,id.trim()));}}><input aria-label="ID struk" aria-describedby="historyHelp" placeholder="ID struk lengkap" value={id} onChange={e=>setId(e.target.value)}/><button disabled={busy}>Cari</button></form>
  {!history.length&&<p>Belum ada hasil.</p>}
  {history.map(t=>t.action==="close"?<p key={t.request}>{when(t.time)} · Tutup shift · Kas {rp(t.counted!)} · Selisih {rp(t.difference!)} · {Object.entries(t.net!).map(([k,v])=>k+" "+rp(v)).join(" / ")}</p>:
- <button key={t.request} className="light" disabled={busy} onClick={()=>{reset();setTicket(t);if(desk.reversals)void run(async()=>setRacks(await rpc("racks",{}) as Rack[]));}}>{when(t.time)} · {t.kind??"Struk"} · {t.method} · {rp(t.total??t.delta)} · {t.request.slice(0,8)}</button>)}
+ <button key={t.request} className="light" disabled={busy} onClick={()=>{reset();setTicket(t);if(desk.reversals)void run(async()=>setRacks(await rpc("racks",{}) as Rack[]));}}>{when(t.time)} · {t.kind??"Struk"} · {t.method} · {rp(t.total??t.delta)} {t.promo&&"· "+t.promo.title} · {t.request.slice(0,8)}</button>)}
  {ticket?.action==="checkout"&&<fieldset disabled={locked||!desk.reversals||!desk.shift}>
  <h3>Ajukan koreksi · perlu supervisor lain</h3>
  <select aria-label="Jenis koreksi" value={kind} onChange={e=>setKind(e.target.value)}>{["Retur","Tukar","Void"].map(k=><option key={k}>{k}</option>)}</select>
