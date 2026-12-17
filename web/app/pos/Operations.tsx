@@ -99,7 +99,7 @@ function Paper({ticket,style,sample}:{ticket?:Ticket;style:Style;sample?:Sample}
    {sample.lines.map((line,i)=><section key={i}><b>{line.product}</b>{[line.color,line.size,line.sku].filter(Boolean).join(" / ")}
     <div>{line.qty} × {rp(line.price)} <b>{rp(line.price*line.qty)}</b></div></section>)}
    <hr/><div>Subtotal <span>{rp(sample.subtotal)}</span></div>
-   <div>Diskon simulasi <span>−{rp(sample.saving)}</span></div>{sample.scope}
+   {sample.saving>0&&<><div>Diskon simulasi <span>−{rp(sample.saving)}</span></div>{sample.scope}</>}
    <div className="grand">TOTAL <span>{rp(sample.total)}</span></div>
    <div>Metode <span>{sample.method}</span></div>
    {sample.tender!==null&&<><div>Uang simulasi <span>{rp(sample.tender)}</span></div>
@@ -167,8 +167,10 @@ export function Operations({sample,tab,setTab,desk,busy,pending,storage,refresh,
      localStorage.removeItem(key);setTask(null);block(false);reset();setTab("");setNote("Tercatat · "+t.p.request+(result.difference!=null?" · Selisih "+rp(result.difference):""));await refresh();
    }));
  }
- const preview=tab==="Struk"||!!ticket;
- const paper=preview?<Paper sample={tab==="Struk"?sample:undefined} ticket={ticket} style={ticket?.style??style}/>:null;
+ const review=tab==="Tinjau pesanan";
+ const reprint=tab==="Riwayat"?ticket:undefined;
+ const preview=tab==="Struk"||!!reprint||(review&&!!sample);
+ const paper=preview?<Paper sample={review||tab==="Struk"?sample:undefined} ticket={reprint} style={reprint?.style??style}/>:null;
  const validCash=/^\d{1,12}$/.test(cash);
  return <>
  {tab==="Lainnya"&&<section className="desk tools"><h2>Lainnya</h2>
@@ -184,7 +186,7 @@ export function Operations({sample,tab,setTab,desk,busy,pending,storage,refresh,
  {task&&<aside className="banner">Tertunda · {task.op} · {task.p.request}
  <button disabled={busy} onClick={()=>send(task.op,{},"status")}>Cek status</button>
  <button disabled={busy} onClick={()=>send(task.op,{},"retry")}>Ulangi request sama</button></aside>}
- {tab&&tab!=="Lainnya"&&<section className="desk"><div className="row"><h2>{tab}</h2><button className="light" disabled={busy} onClick={()=>open("Lainnya")}>← Lainnya</button></div>
+ {tab&&tab!=="Lainnya"&&<section className="desk"><div className="row"><h2>{tab}</h2><button className="light" disabled={busy} onClick={()=>review?setTab(""):open("Lainnya")}>{review?"← Edit pesanan":"← Lainnya"}</button></div>
  {tab==="Struk"&&<>
  {desk.manager&&<fieldset disabled={locked}>
  <label><input type="checkbox" checked={style.logo} onChange={e=>setStyle({...style,logo:e.target.checked})}/> Tampilkan logo</label>
@@ -205,7 +207,7 @@ export function Operations({sample,tab,setTab,desk,busy,pending,storage,refresh,
  <button disabled={encoding||!style.header.trim()} onClick={()=>send("settings",{style})}>Simpan pengaturan STORE</button></fieldset>}
  <p>Hanya piksel monokrom yang disimpan. Pilih printer 58 mm di dialog perangkat. Matikan header dan footer browser.</p></>}
  {preview&&<><div className="paperPreview">{paper}</div>{createPortal(<div className="posPrint">{paper}</div>,document.body)}
- <button disabled={encoding} onClick={()=>window.print()}>{ticket?"Cetak ulang":"Cetak tes · SIMULASI"}</button></>}
+ <button disabled={encoding} onClick={()=>window.print()}>{reprint?"Cetak ulang":review?"Cetak · SIMULASI":"Cetak tes · SIMULASI"}</button></>}
  {tab==="Shift"&&<>
  <p>{desk.shift?"Shift aktif · "+desk.shift:"Belum buka shift"} · Nominal non-tunai adalah catatan staf, bukan settlement.</p>
  {summary&&<><p>Modal {rp(summary.float)} · Kas seharusnya {rp(summary.expected)}</p>

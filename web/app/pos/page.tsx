@@ -136,7 +136,7 @@ export default function Store(){
  const ready=paymentReady&&!!access?.shift&&!cart.some(x=>x.count>x.qty)&&(!live||!!quote);
  const due=pending?.total??(live?total:total-saving);
  const scope=quote?.title??"";
- const sample=saving&&!live?{subtotal:gross,saving,scope,total:due,method,
+ const sample=access?.sales===false&&!pending&&cart.length?{subtotal:gross,saving,scope,total:due,method,
    tender:method==="Tunai"&&cash&&!cashError?Number(cash):null,
    lines:cart.map(x=>({product:x.product,sku:x.sku,color:x.color,size:x.size,qty:x.count,price:x.price}))}:undefined;
  const breakdown=saving>0&&<div className="breakdown">
@@ -312,7 +312,7 @@ export default function Store(){
    }catch{ownsScreen.current=!!document.fullscreenElement&&full;hint("Gunakan menu layar penuh browser jika tombol tidak tersedia.")}
  }
  if(!access)return <div className="flex"><Sidebar/><main className="p-6" role="status">{error||"Memeriksa akses STORE…"}</main></div>;
- return <div className="flex min-h-screen"><div style={{display:full?"none":"contents"}}><Sidebar/></div><main className="hp-pos" data-step={step} data-tools={!!panel}>
+ return <div className="flex min-h-screen" data-pos-full={full}><Sidebar/><main className="hp-pos" data-step={step} data-tools={!!panel}>
  <header><div><h1>Kasir Store</h1><small>Gudang Offline Store</small></div>
  <button className="screenMode light" type="button" aria-pressed={full} onClick={toggleScreen}>{full?"Keluar layar penuh":"Layar penuh"}</button>
  <button className="more" aria-expanded={!!panel} disabled={busy} onClick={()=>showPanel(panel?"":"Lainnya")}>{panel?"← Ke kasir":"Lainnya ⋯"}</button></header>
@@ -377,7 +377,7 @@ export default function Store(){
  {removed&&<div className="banner">{removed.sku} · {source(removed)} × {removed.count} dihapus <button disabled={frozen} onClick={undo}>Urungkan</button></div>}
  <h2>Keranjang <small>{cart.reduce((n,r)=>n+r.count,0)} pcs</small></h2>
  {!cart.length&&<p>Belum ada barang.</p>}
- {cart.map(r=><article key={key(r)}><div><b>{r.product}</b><p>{details(r)}</p><small><b>{source(r)}</b>{stockText(r.qty,r.count)}</small><br/>{money(r.price*r.count)}</div><div><div className="row"><button disabled={frozen} onClick={()=>change(r,-1)}>−</button>{r.count}<button disabled={frozen||r.count>=r.qty} onClick={()=>change(r,1)}>+</button></div><button className="remove" disabled={frozen} onClick={()=>{setRemoved(r);change(r,-r.count);}}>Hapus</button></div></article>)}
+ {cart.map(r=><article key={key(r)}><div><b>{r.product}</b><p>{details(r)}</p><small><b>{source(r)}</b>{stockText(r.qty,r.count)}</small><br/>{money(r.price*r.count)}</div><div><div className="row"><button disabled={frozen} onClick={()=>change(r,-1)}>−</button>{r.count}<button disabled={frozen||r.count>=r.qty} onClick={()=>change(r,1)}>+</button></div><button className="remove" disabled={frozen} onClick={()=>{setRemoved(r);change(r,-r.count);if(window.matchMedia("(min-width:961px)").matches)document.querySelector(".hp-pos .rail")?.scrollTo(0,0);}}>Hapus</button></div></article>)}
  {canSimulate&&!saving&&<small role="status">{quote?"Tidak ada promo yang sesuai":"Promo belum terverifikasi · harga penuh"}</small>}
  {breakdown}
  <div className="sum">{saving&&!live?"Total simulasi":"Total"} <b>{money(due)}</b></div>
@@ -448,6 +448,7 @@ export default function Store(){
  <label><input type="checkbox" disabled={frozen||!staffEnabled||!validRef(proof)||!cart.length||total<=0} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> Saya sudah memeriksa bukti {method} berhasil sebesar {money(due)}.</label>
  {!staffEnabled&&<p>Konfirmasi staf belum aktif.</p>}
  </>}
+ {sample&&<button type="button" className="light reviewOrder" disabled={frozen} onClick={()=>showPanel("Tinjau pesanan")}>Tinjau pesanan</button>}
  <button className="pay" onClick={()=>checkout()} disabled={!access.sales||busy||blocked||(!pending&&!ready)}>{!access.sales?"Penjualan belum aktif":pending?"Coba ulang request yang sama":"Selesaikan transaksi"}</button>
  </section></div></div>
  <footer className="dock"><div><small>{cart.reduce((n,r)=>n+r.count,0)} pcs · {saving&&!live?"Total simulasi":"Total"}</small><b>{money(due)}</b></div>

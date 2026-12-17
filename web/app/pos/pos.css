@@ -114,9 +114,10 @@
  .hp-pos .rail{position:sticky;top:10px;max-height:calc(100dvh - 20px);overflow:auto;scroll-padding-top:88px;gap:8px}
  .hp-pos .billTop{position:sticky;top:0;z-index:3;display:flex;justify-content:space-between;align-items:center;background:#dff1e6;border-radius:14px;padding:10px 14px;gap:6px}
  .hp-pos .billTop b{display:block;font-size:21px;overflow-wrap:anywhere}
- .hp-pos .cartPanel{max-height:clamp(144px,27vh,300px);overflow:auto}
  .hp-pos #paymentPanel{grid-row:3}
  .hp-pos .rail>section{padding:12px}
 }
 
 .hp-pos .screenMode{margin-left:auto}@media(max-width:960px){.hp-pos .screenMode[aria-pressed=false]{display:none}}
+
+[data-pos-full="true"] > :not(main){display:none!important}
