@@ -1,8 +1,9 @@
 "use client";
-import {useCallback,useEffect,useMemo,useState} from "react";
+import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import Sidebar from "@/components/Sidebar";
 import {createClient} from "@/utils/supabase/client";
 
+const unavailable="Promo pilot tidak tersedia untuk akun atau penugasan STORE ini.";
 const empty={title:"",kind:"sku",formula:"discount",min_qty:"1",pack:"2",bonus:"1",unit:"%",amount:"",minimum:"0",maximum:"",threshold:"0",starts:"",ends:""};
 type Terms=typeof empty;
 type Choice={id:string;label:string};
@@ -11,6 +12,20 @@ type Board={boss:boolean;manager:boolean;store:string;rows:Row[]};
 const phases:Record<string,string>={draft:"Draf",submitted:"Menunggu",approved:"Disetujui",rejected:"Ditolak",scheduled:"Terjadwal",active:"Aktif di simulasi",expired:"Kedaluwarsa"};
 const btn="rounded-lg bg-emerald-900 text-white px-4 py-3 disabled:opacity-50";
 export default function Promotions(){
+ const db=useMemo(()=>createClient(),[]);
+ const [actor,setActor]=useState<string|null>(null);
+ useEffect(()=>{
+  let active=true;
+  const {data}=db.auth.onAuthStateChange((event,session)=>{
+   if(!active)return;
+   const id=event==="SIGNED_OUT"?"":session?.user?.id;
+   if(id!==undefined||event==="INITIAL_SESSION")setActor(id??"");
+  });
+  return ()=>{active=false;data.subscription.unsubscribe()};
+ },[db]);
+ return actor?<PromoEditor key={actor} actor={actor}/>:<div className="flex min-h-screen bg-stone-50"><Sidebar/><main role="status" className="p-4">{actor===null?"Memeriksa akses STORE…":"Silakan login kembali."}</main></div>;
+}
+function PromoEditor({actor}:{actor:string}){
  const db=useMemo(()=>createClient(),[]);
  const [board,setBoard]=useState<Board>(),[editing,setEditing]=useState<Row>(),[terms,setTerms]=useState(empty);
  const [giftKind,setGiftKind]=useState("same"),[gifts,setGifts]=useState<Choice[]>([]),[giftQuery,setGiftQuery]=useState(""),[matches,setMatches]=useState<Choice[]>([]);
@@ -32,19 +47,62 @@ export default function Promotions(){
  const [choices,pick]=useState<Choice[]>([]),[query,search]=useState(""),[results,show]=useState<Choice[]>([]);
  const [person,assign]=useState(""),[price,setPrice]=useState(""),[qty,setQty]=useState("1");
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState("");
+ const seq=useRef(0),store=useRef(""),saving=useRef(false);
+ const [reset,setReset]=useState(false);
  const load=useCallback(async()=>{
+  const ticket=++seq.current;
   try{
    const {data,error}=await db.rpc("wms_pos_promo_pilot",{op:"list",p:{}});
-   if(error||!data?.store)throw Error();
+   if(ticket!==seq.current)return;
+   if(error||!data?.store||!Array.isArray(data.rows))throw Error();
+   if(store.current&&store.current!==data.store){
+    setBoard(undefined);setReset(true);return;
+   }
+   store.current=data.store;
    setBoard(data);
-  }catch{setBoard(undefined);setNotice("Promo pilot tidak tersedia untuk akun atau penugasan STORE ini.");}
+   setNotice(old=>old===unavailable?"":old);
+  }catch{if(ticket===seq.current){setBoard(undefined);setNotice(unavailable)}}
  },[db]);
  useEffect(()=>{
   void load();
-  const sub=db.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT"||event==="SIGNED_IN")window.location.reload()});
-  const timer=setInterval(load,30000);
-  return ()=>{clearInterval(timer);sub.data.subscription.unsubscribe()};
- },[db,load]);
+  const timer=setInterval(()=>{if(!saving.current)void load()},30000);
+  return ()=>{seq.current++;clearInterval(timer)};
+ },[load]);
+ const draftKey=board?"hiprima:promo:v1:"+actor+":"+board.store:"";
+ const hydrated=useRef(false);
+ useEffect(()=>{
+  if(!draftKey||!board||hydrated.current)return;
+  hydrated.current=true;
+  try{
+   const raw=sessionStorage.getItem(draftKey);
+   if(!raw)return;
+   const d=JSON.parse(raw);
+   const validList=(a:unknown)=>Array.isArray(a)&&a.every(x=>typeof x?.id==="string"&&typeof x.label==="string");
+   const validMap=(a:unknown)=>!!a&&typeof a==="object"&&!Array.isArray(a)&&Object.values(a).every(v=>typeof v==="string");
+   const row=d.id===null?undefined:board.rows.find(r=>r.mine&&r.state!=="submitted"&&r.id===d.id&&r.rev===d.rev);
+   if(!(d.time<=Date.now()&&Date.now()-d.time<43200000)||(!row&&d.id!==null)||
+    !validMap(d.terms)||!Object.keys(empty).every(k=>typeof d.terms[k]==="string")||
+    !validList(d.choices)||!validList(d.gifts)||!validMap(d.parts)||!validMap(d.prices)||
+    typeof d.mixed!=="boolean"||![d.giftKind,d.query,d.giftQuery,d.price,d.qty,d.giftPrice,d.giftQty].every(v=>typeof v==="string")){
+     sessionStorage.removeItem(draftKey);setNotice("Draf lokal kedaluwarsa atau versi berubah. Periksa daftar promo.");return;
+   }
+   setEditing(row);setTerms(d.terms);pick(d.choices);search(d.query);setGiftKind(d.giftKind);
+   setGifts(d.gifts);setGiftQuery(d.giftQuery);setMixed(d.mixed);setParts(d.parts);
+   setPrice(d.price);setQty(d.qty);setGiftPrice(d.giftPrice);setGiftQty(d.giftQty);setPrices(d.prices);
+   setNotice("Draf lokal dipulihkan. Periksa sebelum menyimpan.");
+  }catch{setNotice("Draf lokal tidak dapat dibaca.")}
+ },[board,draftKey]);
+ const skipFirst=useRef(true);
+ useEffect(()=>{
+  if(!draftKey||!hydrated.current)return;
+  if(skipFirst.current){skipFirst.current=false;return}
+  try{
+   if(!editing&&JSON.stringify(terms)===JSON.stringify(empty)&&!choices.length&&!query&&!gifts.length&&!giftQuery&&!mixed&&!price&&!giftPrice&&qty==="1"&&giftQty==="1"){
+    sessionStorage.removeItem(draftKey);return;
+   }
+   sessionStorage.setItem(draftKey,JSON.stringify({time:Date.now(),id:editing?.id??null,rev:editing?.rev,terms,choices,query,giftKind,gifts,giftQuery,mixed,parts,price,qty,giftPrice,giftQty,prices}));
+  }catch{setNotice("Penyimpanan lokal gagal. Jangan tutup halaman sebelum menyimpan.")}
+ },[draftKey,editing,terms,choices,query,giftKind,gifts,giftQuery,mixed,parts,price,qty,giftPrice,giftQty,prices]);
  useEffect(()=>{
   let current=true;
   show([]);
@@ -56,6 +114,8 @@ export default function Promotions(){
   return ()=>{current=false;clearTimeout(timer)};
  },[query,board,terms.kind,db]);
  function edit(row?:Row){
+  try{if(draftKey)sessionStorage.removeItem(draftKey)}catch{/* warning on next autosave */}
+  setPrice("");setQty("1");setGiftPrice("");setGiftQty("1");
   resetSelectors();
   setGiftKind(row?.gift_kind??"same");setGifts(row?.rewards??[]);
   if(row&&Object.keys(row.components).length){setMixed(true);setParts(Object.fromEntries(Object.entries(row.components).map(([id,n])=>[id,String(n)])))}
@@ -64,15 +124,18 @@ export default function Promotions(){
   window.scrollTo(0,0);
  }
  async function act(op:string,row?:Row){
-  if(busy||!board)return;
+  if(busy||!board||saving.current||reset)return;
+  saving.current=true;seq.current++;
   setBusy(true);setNotice("");
   try{
+   const auth=await db.auth.getUser();
+   if(auth.error||auth.data.user?.id!==actor)throw Error();
    const p={store:board.store,...(["grant","revoke"].includes(op)?{person,granted:op==="grant"}:{}),...(row?{id:row.id,rev:row.rev}:{}),...(["create","edit"].includes(op)?{terms:{...terms,targets:choices.map(x=>x.id),gift_kind:giftKind,gifts:gifts.map(x=>x.id),components:mixed?Object.fromEntries(choices.map(x=>[x.id,Number(parts[x.id]??1)])):{}}}:{})};
    const {error}=await db.rpc("wms_pos_promo_pilot",{op:["grant","revoke"].includes(op)?"assign":op,p});
    if(error)throw Error();
-   assign("");edit();setNotice("Perubahan pilot tersimpan.");
+   assign("");if(op==="create"||op==="edit")edit();setNotice("Perubahan pilot tersimpan.");
   }catch{setNotice(giftKind!=="same"?"Periksa target beli dan hadiah. SKU dan kategori tidak boleh beririsan. Periksa jadwal dan versi.":"Periksa syarat, target, jadwal dan versi terbaru sebelum mencoba lagi.");}
-  finally{await load();setBusy(false)}
+  finally{await load();saving.current=false;setBusy(false)}
  }
  function field(k:keyof Terms,label:string,type="text",min=0){
   return <label>{label}<input type={type} required maxLength={80} min={type==="number"?min:undefined}
@@ -80,6 +143,7 @@ export default function Promotions(){
    max={k==="amount"&&terms.unit==="%"?100:undefined}
    value={terms[k]} onChange={e=>setTerms({...terms,[k]:e.target.value})}/></label>
  }
+ if(reset)return <p role="alert">Penugasan STORE berubah. Muat ulang halaman.</p>;
  const {formula}=terms;
  const standard=["discount","clearance"].includes(formula);
  const n=Number(qty),v=Number(price),a=Number(terms.amount),b=Number(terms.pack),giftValue=Number(giftPrice),g=Number(giftQty);
