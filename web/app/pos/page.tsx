@@ -296,18 +296,19 @@ export default function Store(){
      const {data}=await db.auth.getUser();
      if(!data.user)throw Error();
      actor=data.user.id;
-     const a=await db.rpc("wms_pos_store_v1",{op:"access",p:{}});
+     let a=await db.rpc("wms_pos_store_v1",{op:"access",p:{}});
+     if(a.error?.code==="P0001")a=await db.rpc("wms_pos_store_supervisor_v1",{op:"access",p:{}});
      if(!live)return;
      if(a.error||!a.data?.store)throw Error();
      const id=data.user.id+":"+a.data.store;
      const params=new URLSearchParams(window.location.search);
      const event=params.get("event")||"";
      const saved=localStorage.getItem("pos-v1:"+id);
-     if(params.has("event")){
+     if(params.has("event")&&!a.data.correction_only){
       if(!/^[a-f0-9-]{36}$/i.test(event)||a.data.sales!==false||a.data.loyalty!==false||saved||localStorage.getItem("pos-v1:"+id+":ops"))throw Error();
       setEventId(event);
      }
-     if(saved){
+     if(saved&&!a.data.correction_only){
        const prev=JSON.parse(saved);
        if(prev?.store!==a.data.store||!prev.request||!prev.lines?.length)throw Error();
        setPending(prev);
@@ -333,7 +334,7 @@ export default function Store(){
  }
  async function rpc(op:string,fields:object){
    const p={store:access?.store,...fields};
-   const r=op==="report"?await db.rpc("wms_pos_store_report_v1",{p}):await db.rpc("wms_pos_store_v1",{op,p});
+   const r=access?.correction_only?await db.rpc("wms_pos_store_supervisor_v1",{op,p}):op==="report"?await db.rpc("wms_pos_store_report_v1",{p}):await db.rpc("wms_pos_store_v1",{op,p});
    if(r.error&&["P0001","P0002","23505","23514"].includes(r.error.code)&&r.error.message!=="Konflik request")
      throw Object.assign(Error(r.error.message?.startsWith("Promo berubah")?"Promo berubah. Pilih ulang dan tinjau pesanan.":"Ditolak server. Periksa akses, shift, stok dan bukti sebelum melanjutkan."),{rollback:true});
    if(r.error)throw Error(op==="create"?"Profil belum tersimpan. Cari nomor dahulu.":"Tidak dapat memverifikasi respons. Periksa akses dan koneksi.");
@@ -413,6 +414,14 @@ export default function Store(){
    }catch{ownsScreen.current=!!document.fullscreenElement&&full;hint("Gunakan menu layar penuh browser jika tombol tidak tersedia.")}
  }
  if(!access)return <div className="flex"><Sidebar/><main className="p-6" role="status">{error||"Memeriksa akses STORE…"}</main></div>;
+ if(access.correction_only)return <div className="flex min-h-screen"><Sidebar/><main className="hp-pos" data-tools={true}>
+ <header><div><h1>Persetujuan Koreksi STORE</h1><small>Sales Coordinator · Gudang Offline Store</small>
+ <p>{access.cashier_name||"Akun Sales Coordinator"}</p></div></header>
+ <p>{access.reversals?"Tinjau pengajuan. Persetujuan tidak memproses stok atau dana.":"Koreksi transaksi belum diaktifkan."}</p>
+ {error&&<p role="alert">{error}</p>}
+ <Operations printable={false} continuePayment={()=>{}} backToCart={()=>{}} issue="" tab={panel||"Lainnya"} setTab={showPanel}
+  key={identity} desk={access} storage={storage} busy={busy} pending={false} refresh={refresh} run={run} rpc={rpc} block={setBlocked}/>
+ </main></div>;
  if(eventId)return <div className="flex min-h-screen" data-pos-full={full}><Sidebar/><Clearance key={identity+eventId} id={eventId} store={access.store} identity={identity} toggle={toggleScreen} full={full}/></div>;
  return <div className="flex min-h-screen" data-pos-full={full}><Sidebar/><main className="hp-pos" data-step={step} data-tools={!!panel}>
  <header><div><h1>Kasir Store</h1><small>Gudang Offline Store</small>

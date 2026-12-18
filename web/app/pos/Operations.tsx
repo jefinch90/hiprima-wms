@@ -4,7 +4,7 @@ import {createPortal} from "react-dom";
 
 type Style={logo:boolean;bits?:string;header:string;footer:string};
 import SalesReport from "./SalesReport";
-export type Desk={cashier_name?:string|null;store:string;manager:boolean;supervisor:boolean;shift:string|null;style:Style;sales:boolean;reversals:boolean};
+export type Desk={cashier_name?:string|null;store:string;manager:boolean;supervisor:boolean;correction_only?:boolean;shift:string|null;style:Style;sales:boolean;reversals:boolean};
 type Rack={location:string;qc:string;rack:string};
 type Detail={net?:number;discount?:number;movement:string;product:string;sku:string;color?:string;size?:string;qty:number;price:number;location:string;variant:string;rack:string;qc?:string;destination?:string};
 type Close={opened?:string;debit_edc?:Record<string,number>;expected:number;float:number;net:Record<string,number>;counted:number;difference:number};
@@ -195,7 +195,7 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
    ...(desk.supervisor?[["Laporan penjualan","Omzet STORE dan ekspor detail"]]:[]),
    ["Persetujuan","Periksa pengajuan koreksi"],
    ["Struk",desk.manager?"Logo, header, footer dan cetak tes":"Pratinjau dan cetak tes"],
- ].map(([name,hint])=><button key={name} disabled={busy} onClick={()=>open(name)}>
+ ].filter(([name])=>!desk.correction_only||name==="Persetujuan").map(([name,hint])=><button key={name} disabled={busy} onClick={()=>open(name)}>
    <span><b>{name}</b><small>{hint}</small></span><span aria-hidden="true">›</span>
  </button>)}</section>}
  {note&&<p role="status">{note}</p>}
@@ -275,8 +275,8 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
  {c.parts.map(l=><p key={l.movement}>{l.sku} × {l.qty} → {l.qc} {l.destination}</p>)}
  {c.replacement&&<p>Pengganti {c.replacement.sku} × {c.replacement.qty} · {c.replacement.rack}</p>}
  {flow(c.delta)} · {c.method}
- {desk.supervisor&&!c.mine&&c.status==="Menunggu"&&<><button disabled={locked} onClick={()=>send("approve",{case:c.id})}>Setujui</button><button className="light" disabled={locked} onClick={()=>send("decline",{case:c.id})}>Tolak</button></>}
- {c.mine&&c.status==="Disetujui"&&<button disabled={locked||!desk.shift} onClick={()=>{setChosen(c);setPhysical(false);setChecked(false);setEvidence("");}}>Periksa pelaksanaan</button>}
+ {desk.supervisor&&desk.reversals&&!c.mine&&c.status==="Menunggu"&&<><button disabled={locked} onClick={()=>send("approve",{case:c.id})}>Setujui</button><button className="light" disabled={locked} onClick={()=>send("decline",{case:c.id})}>Tolak</button></>}
+ {!desk.correction_only&&c.mine&&c.status==="Disetujui"&&<button disabled={locked||!desk.shift} onClick={()=>{setChosen(c);setPhysical(false);setChecked(false);setEvidence("");}}>Periksa pelaksanaan</button>}
  </div></article>)}
  {chosen&&<fieldset disabled={locked||!desk.shift||!desk.reversals}><b>{chosen.sale_id} · {flow(chosen.delta)} · {chosen.method}</b>
  <p>{chosen.method==="Gratis"?"Struk gratis. Tidak ada dana yang dikembalikan.":"Dana diproses di luar POS. Gunakan metode asal dan periksa bukti. Jangan masukkan data kartu atau data pribadi."}</p>
