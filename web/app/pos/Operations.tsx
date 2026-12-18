@@ -6,7 +6,7 @@ type Style={logo:boolean;bits?:string;header:string;footer:string};
 export type Desk={cashier_name?:string|null;store:string;manager:boolean;supervisor:boolean;shift:string|null;style:Style;sales:boolean;reversals:boolean};
 type Rack={location:string;qc:string;rack:string};
 type Detail={net?:number;discount?:number;movement:string;product:string;sku:string;color?:string;size?:string;qty:number;price:number;location:string;variant:string;rack:string;qc?:string;destination?:string};
-type Close={debit_edc?:Record<string,number>;expected:number;float:number;net:Record<string,number>;counted:number;difference:number};
+type Close={opened?:string;debit_edc?:Record<string,number>;expected:number;float:number;net:Record<string,number>;counted:number;difference:number};
 export type Ticket=Partial<Close>&{edc_bank?:"BCA"|"BNI"|null;receipt_no?:string;cashier_name?:string|null;gross?:number;promo?:{scope?:"sku"|"receipt";title:string;rev:number;saving:number};action:string;request:string;operator:string;time:string;style:Style;lines:Detail[];total:number;method:string;paid:number;change:number;kind?:string;delta:number;sale?:string;replacement?:Detail};
 type Case={id:string;sale_id:string;kind:string;reason:string;mine:boolean;status:string;parts:Detail[];delta:number;method:string;replacement?:Detail};
 type Task={op:string;p:Record<string,unknown>&{request:string}};
@@ -17,6 +17,8 @@ const rp=(v:number)=>"Rp"+v.toLocaleString("id-ID");
 const when=(time:string)=>new Date(time).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"});
 const trxDate=new Intl.DateTimeFormat("id-ID",{timeZone:"Asia/Jakarta",day:"2-digit",month:"2-digit",year:"numeric"});
 const trxTime=new Intl.DateTimeFormat("id-ID",{timeZone:"Asia/Jakarta",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
+const shiftDate=new Intl.DateTimeFormat("id-ID",{timeZone:"Asia/Jakarta",day:"numeric",month:"short"});
+const shiftTime=new Intl.DateTimeFormat("id-ID",{timeZone:"Asia/Jakarta",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
 const flow=(n:number)=>n<0?"Pengembalian "+rp(-n):n>0?"Tambahan "+rp(n):"Tanpa selisih";
 // Only a fixed 256 × 96 one-bit raster crosses the RPC boundary. No source file or metadata.
 function dimensions(v:DataView,mime:string){
@@ -135,6 +137,8 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
  const [encoding,setEncoding]=useState(false),[logoError,setLogoError]=useState("");
  const [style,setStyle]=useState(desk.style),[note,setNote]=useState("");
  const [cash,setCash]=useState(""),[summary,setSummary]=useState<Close>(),[checked,setChecked]=useState(false);
+ const [copyShift,setCopyShift]=useState("");
+ const shiftOpened=summary?.opened?new Date(summary.opened):null;
  const [history,setHistory]=useState<Ticket[]>([]),[ticket,setTicket]=useState<Ticket>(),[id,setId]=useState("");
  const [cases,setCases]=useState<Case[]>([]),[racks,setRacks]=useState<Rack[]>([]),[chosen,setChosen]=useState<Case>();
  const [kind,setKind]=useState("Retur"),[reason,setReason]=useState("Ukuran"),[index,setIndex]=useState(0),[qty,setQty]=useState("1"),[dest,setDest]=useState("");
@@ -147,7 +151,7 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
  const locked=busy||pending||!!task;
  const line=ticket?.lines?.[index],rack=racks.find(r=>r.location===dest);
  function reset(){
-   setChosen(undefined);setChecked(false);setPhysical(false);setEvidence("");setSwap(undefined);setIndex(0);setQty("1");setDest("");setTicket(undefined);setSummary(undefined);setCash("");setOptions([]);setQuery("");
+   setCopyShift("");setChosen(undefined);setChecked(false);setPhysical(false);setEvidence("");setSwap(undefined);setIndex(0);setQty("1");setDest("");setTicket(undefined);setSummary(undefined);setCash("");setOptions([]);setQuery("");
  }
  async function load(name:string,filter=""){
    if(name==="Riwayat")setHistory(await rpc("history",{id:filter}) as Ticket[]);
@@ -222,8 +226,19 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
  {preview&&!review&&<>{createPortal(<div className="posPrint">{paper}</div>,document.body)}
  <button disabled={encoding} onClick={()=>window.print()}>{reprint?(original?"Cetak struk":"Cetak ulang"):"Cetak tes · SIMULASI"}</button></>}
  {tab==="Shift"&&<>
- <p>{desk.shift?"Shift aktif · "+desk.shift:"Belum buka shift"} · Nominal non-tunai adalah catatan staf, bukan settlement.</p>
- {summary&&<><p>Modal {rp(summary.float)} · Kas seharusnya {rp(summary.expected)}</p>
+ <div className="my-3 rounded-xl bg-emerald-50 p-3">
+  <p className="font-bold">{desk.shift?"● Shift aktif":"Belum buka shift"}</p>
+  {desk.shift&&shiftOpened&&Number.isFinite(shiftOpened.getTime())&&<p>Dibuka: {shiftDate.format(shiftOpened)} · {shiftTime.format(shiftOpened)} WIB</p>}
+  {summary&&<div className="mt-2"><div className="row">Modal awal <b>{rp(summary.float)}</b></div><div className="row">Kas seharusnya <b>{rp(summary.expected)}</b></div></div>}
+ </div>
+ {desk.manager&&desk.shift&&<details className="my-2">
+  <summary>Detail shift</summary>
+  <label>ID shift lengkap<input className="w-full" readOnly value={desk.shift} onFocus={e=>e.currentTarget.select()}/></label>
+  <button type="button" className="light" onClick={async()=>{try{await navigator.clipboard.writeText(desk.shift!);setCopyShift("ID shift disalin.");}catch{setCopyShift("Clipboard tidak tersedia. Pilih dan salin ID di atas.");}}}>Salin ID shift</button>
+  {copyShift&&<p role="status">{copyShift}</p>}
+ </details>}
+ <p>Nominal non-tunai dicatat oleh staf; cocokkan dengan laporan bank atau merchant.</p>
+ {summary&&<>
  {Object.entries(summary.net).map(([k,v])=><div key={k} className="row">{k}<b>{rp(v)}</b></div>)}
  {summary.debit_edc&&<div><small>Rincian Debit per mesin EDC</small>
  {Object.entries(summary.debit_edc).map(([k,v])=><div key={k} className="row">{k==="Tidak tercatat"?"Debit lama · EDC tidak tercatat":"EDC "+k}<b>{rp(v)}</b></div>)}</div>}
