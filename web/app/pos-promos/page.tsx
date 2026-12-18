@@ -10,7 +10,7 @@ import {createClient} from "@/utils/supabase/client";
 const unavailable="Manajemen Promo tidak tersedia untuk akun atau penugasan STORE ini.";
 const empty={title:"",kind:"sku",formula:"discount",min_qty:"1",pack:"2",bonus:"1",unit:"%",amount:"",minimum:"0",maximum:"",threshold:"0",starts:"",ends:""};
 type Terms=typeof empty;
-type Choice={id:string;label:string};
+type Choice={id:string;label:string;product_id?:string;product_name?:string;product_code?:string;color?:string;size?:string;exact_sku?:boolean};
 type Row=Terms&{hpp_issue?:{count:number;skus:string[]}|null;needs_reapproval?:boolean;gift_kind:string;gifts:string[];rewards:Choice[]|null;components:Record<string,number>;margin:number|null;choices:Choice[]|null;targets:string[];id:string;rev:number;state:string;phase:string;mine:boolean;review:boolean;author_role:string};
 type Board={boss:boolean;manager:boolean;store:string;rows:Row[];regular_sales?:boolean;regular_promo_live?:boolean};
 const phases:Record<string,string>={draft:"Draf",submitted:"Menunggu",approved:"Disetujui",rejected:"Ditolak",scheduled:"Terjadwal",active:"Aktif di simulasi",expired:"Kedaluwarsa"};
@@ -54,6 +54,8 @@ function PromoEditor({actor}:{actor:string}){
    setGifts([]);setGiftQuery("");setGiftKind("same");setMixed(false);setParts({});setPrices({});pick([]);search("");
  }
  const [choices,pick]=useState<Choice[]>([]),[query,search]=useState(""),[results,show]=useState<Choice[]>([]);
+ const [skuOpen,setSkuOpen]=useState<Record<string,boolean>>({});
+ const [searchState,setSearchState]=useState<"idle"|"loading"|"done"|"error">("idle");
  const [person,assign]=useState(""),[price,setPrice]=useState(""),[qty,setQty]=useState("1");
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState("");
  const storeId=board?.store;
@@ -123,16 +125,32 @@ function PromoEditor({actor}:{actor:string}){
    sessionStorage.setItem(draftKey,JSON.stringify({time:Date.now(),id:editing?.id??null,rev:editing?.rev,terms,choices,query,giftKind,gifts,giftQuery,mixed,parts,price,qty,giftPrice,giftQty,prices}));
   }catch{setNotice("Penyimpanan lokal gagal. Jangan tutup halaman sebelum menyimpan.")}
  },[draftKey,editing,terms,choices,query,giftKind,gifts,giftQuery,mixed,parts,price,qty,giftPrice,giftQty,prices]);
+ const matchedProducts=useMemo(()=>{
+   const found=new Map<string,{id:string;name:string;code:string;items:Choice[]}>();
+   for(const row of results){
+    if(!row.product_id||!row.product_name)continue;
+    const item=found.get(row.product_id);
+    if(item)item.items.push(row);
+    else found.set(row.product_id,{id:row.product_id,name:row.product_name,code:row.product_code||"",items:[row]});
+   }
+   return [...found.values()];
+ },[results]);
  useEffect(()=>{
   let current=true;
-  show([]);
-  if(!board||!query.trim()||terms.kind==="cart")return;
+  const q=query.trim(),sku=terms.kind==="sku";
+  show([]);setSkuOpen({});
+  if(!storeId||terms.kind==="cart"||q.length<(sku?2:1)){setSearchState("idle");return;}
+  setSearchState("loading");
   const timer=setTimeout(async()=>{
-   const {data,error}=await db.rpc("wms_pos_promo_pilot",{op:"search",p:{store:board.store,kind:terms.kind,q:query.trim()}});
-   if(current&&!error)show(data??[]);
-  },250);
+   try{
+    const {data,error}=await db.rpc("wms_pos_promo_pilot",{op:"search",p:{store:storeId,kind:terms.kind,q,...(sku?{view:"variants"}:{})}});
+    if(!current)return;
+    if(error||!Array.isArray(data)){setSearchState("error");return;}
+    show(data);setSearchState("done");
+   }catch{if(current)setSearchState("error");}
+  },220);
   return ()=>{current=false;clearTimeout(timer)};
- },[query,board,terms.kind,db]);
+ },[query,storeId,terms.kind,db]);
  function edit(row?:Row){
   try{if(draftKey)sessionStorage.removeItem(draftKey)}catch{/* warning on next autosave */}
   setPrice("");setQty("1");setGiftPrice("");setGiftQty("1");
@@ -209,9 +227,27 @@ function PromoEditor({actor}:{actor:string}){
  {formula==="bundle"&&<label>Susunan<select value={mixed?"mix":"same"} onChange={e=>{resetSelectors();setMixed(e.target.value==="mix");setTerms({...terms,kind:"sku",pack:"2"})}}><option value="same">SKU sama</option><option value="mix">Kombinasi SKU</option></select></label>}
  {formula==="gift"&&<label>Hadiah Y<select value={giftKind} onChange={e=>{setGiftKind(e.target.value);setGifts([]);setGiftQuery("");if(terms.kind==="cart"){setTerms({...terms,kind:"sku"})}}}><option value="same">SKU yang sama</option><option value="sku">SKU hadiah</option><option value="category">Kategori hadiah</option></select></label>}
  <label>{distinct?"Syarat beli X":"Sasaran"}<select disabled={mixed} value={terms.kind} onChange={e=>{pick([]);search("");setTerms({...terms,kind:e.target.value})}}><option value="sku">SKU</option><option value="category">Kategori</option>{!distinct&&<option value="cart">Seluruh keranjang</option>}</select></label>
- {terms.kind!=="cart"&&<div><label>Cari {terms.kind==="sku"?"SKU":"kategori"}<input value={query} maxLength={80} onChange={e=>search(e.target.value)}/></label>
- <div className="max-h-40 overflow-auto">{results.filter(x=>!choices.some(y=>x.id===y.id)).map(x=><button className="p-2" type="button" key={x.id} onClick={()=>pick([...choices,x])}>+ {x.label}</button>)}</div>
- {choices.map(x=><button className="p-2 bg-emerald-100 rounded m-1" type="button" key={x.id} onClick={()=>pick(choices.filter(y=>y.id!==x.id))}>{x.label} ×</button>)}</div>}
+ {terms.kind!=="cart"&&<div><label>{terms.kind==="sku"?"Cari produk atau SKU":"Cari kategori"}<input aria-label={terms.kind==="sku"?"Cari produk atau SKU":"Cari kategori"} autoComplete="off" value={query} maxLength={80} placeholder={terms.kind==="sku"?"Contoh: Venisha, T142, atau T142-Black":undefined} onChange={e=>search(e.target.value)}/></label>
+ {terms.kind==="sku"?<div className="mt-2 max-h-64 overflow-y-auto rounded-lg">
+  {(query.trim().length<2||searchState==="loading"||searchState==="error"||(searchState==="done"&&!matchedProducts.length))&&<small role="status" className="text-slate-600">{query.trim().length<2?"Ketik minimal 2 karakter.":searchState==="loading"?"Mencari produk STORE…":searchState==="error"?"Pencarian gagal. Periksa koneksi dan ketik ulang.":"Produk atau SKU tidak ditemukan di STORE."}</small>}
+  {matchedProducts.map(group=>{
+   const open=skuOpen[group.id]??group.items.some(v=>v.exact_sku);
+   return <div key={group.id} className="mb-1 rounded-lg border border-slate-200 bg-white">
+    <button className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left" type="button" aria-expanded={open} onClick={()=>setSkuOpen(prev=>({...prev,[group.id]:!open}))}>
+     <span className="min-w-0 break-words"><b>{group.name}</b>{group.code&&<small className="ml-2">{group.code}</small>}</span><small className="shrink-0">{group.items.length} varian · {open?"▴":"▾"}</small>
+    </button>
+    {open&&<div className="border-t border-slate-100">{group.items.map(v=>{
+     const selected=choices.some(x=>x.id===v.id);
+     return <label className="flex min-h-10 items-center gap-2 px-3 py-1" key={v.id}>
+      <input type="checkbox" style={{width:"auto"}} checked={selected} disabled={!selected&&choices.length>=100} onChange={()=>pick(prev=>prev.some(x=>x.id===v.id)?prev.filter(x=>x.id!==v.id):prev.length>=100?prev:[...prev,{id:v.id,label:v.label}])}/>
+      <span className="min-w-0 break-words">{v.label}{(v.color||v.size)&&<small className="ml-2">{[v.color,v.size].filter(Boolean).join(" · ")}</small>}</span>
+     </label>;
+    })}</div>}
+   </div>;
+  })}
+  {results.length>=80&&<small>Hasil dibatasi. Ketik SKU yang lebih spesifik.</small>}
+ </div>:<div className="max-h-40 overflow-auto">{results.filter(x=>!choices.some(y=>y.id===x.id)).map(x=><button className="p-2" type="button" key={x.id} onClick={()=>pick([...choices,x])}>+ {x.label}</button>)}</div>}
+ {choices.map(x=><button aria-label={"Lepas "+x.label} className="p-2 bg-emerald-100 rounded m-1" type="button" key={x.id} onClick={()=>pick(choices.filter(y=>y.id!==x.id))}>{x.label} ×</button>)}</div>}
  {catalog&&terms.kind==="sku"&&<Bulk catalog={catalog} query={query} choices={choices} apply={items=>{pick(items);search("");show([])}} amount={terms.amount} special={formula==="special"}/>}
  {mixed&&<div>{choices.map(c=><label key={c.id}>Jumlah {c.label} per paket<input type="number" min="1" max="9999" required value={parts[c.id]??"1"} onChange={e=>setParts({...parts,[c.id]:e.target.value})}/></label>)}<small>Pilih minimal dua SKU. Hanya paket lengkap yang dihitung.</small></div>}
  {distinct&&<div><label>Cari hadiah {giftKind==="sku"?"SKU":"kategori"}<input value={giftQuery} maxLength={80} onChange={e=>setGiftQuery(e.target.value)}/></label>
