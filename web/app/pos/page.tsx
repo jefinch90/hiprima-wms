@@ -10,7 +10,16 @@ type Row={variant:string;location:string;sku:string;barcode:string|null;product:
 type Line=Row&{count:number};
 type PhotoProduct={image_path?:string|null;color_image_paths?:unknown};
 type PhotoRow={id:string;color?:string|null;products:PhotoProduct|PhotoProduct[]|null};
-type Photo={src:string;cover?:string};
+type Photo={src:string;cover?:string;reference:boolean};
+function SearchPhoto({photo}:{photo?:Photo}){
+ const [failed,setFailed]=useState(0);
+ const src=failed===0?photo?.src:failed===1?photo?.cover:undefined;
+ const reference=Boolean(src&&(photo?.reference||failed===1));
+ return <span className="photoTile">
+   <span className="thumb" aria-hidden="true">◇{src&&<img key={src} src={src} alt="" loading="lazy" onError={()=>setFailed(failed+1)}/>}</span>
+   {reference&&<small className="photoReference">Foto referensi · bukan warna varian</small>}
+ </span>;
+}
 function photoColorKey(raw:unknown){
  if(typeof raw!=="string"||!/^[a-z0-9 _-]+$/i.test(raw.trim()))return "";
  return raw.trim().toLowerCase().replace(/[ _-]+/g,"");
@@ -274,7 +283,7 @@ export default function Store(){
        if(color&&photoColorKey(row.color)===color&&dict&&typeof dict==="object"&&!Array.isArray(dict)&&Object.prototype.hasOwnProperty.call(dict,color))
          path=photoPath((dict as Record<string,unknown>)[color]);
        const selected=asUrl(path);
-       if(selected||cover)urls[row.id]={src:selected||cover,cover:selected&&cover&&selected!==cover?cover:undefined};
+       if(selected||cover)urls[row.id]={src:selected||cover,cover:selected&&cover&&selected!==cover?cover:undefined,reference:!selected||selected===cover};
      }
      setPhotos(urls);
    })().catch(()=>{/* Local placeholder remains if the optional lookup fails. */});
@@ -458,11 +467,7 @@ export default function Store(){
    const inCart=cart.find(x=>key(x)===key(r))?.count??0;
    const left=Math.max(0,r.qty-inCart);
    return <article key={key(r)} className="match">
-     <span className="thumb" aria-hidden="true">◇{photos[r.variant]&&<img key={photos[r.variant].src} src={photos[r.variant].src} alt="" loading="lazy" onError={e=>{
-       const img=e.currentTarget,cover=photos[r.variant]?.cover;
-       if(cover&&img.src!==cover){img.src=cover;return;}
-       img.hidden=true;
-     }}/>}</span>
+     <SearchPhoto key={JSON.stringify(photos[r.variant]||null)} photo={photos[r.variant]}/>
      <div><b>{r.product}</b><p>{details(r)}</p><small><b>{source(r)}</b>{stockText(r.qty,inCart)}</small></div>
      <div><b>{money(r.price)}</b><button disabled={frozen||!left} onClick={()=>{change(r,1);scan.current?.focus();scan.current?.select();}}>+ Keranjang</button></div>
    </article>;
