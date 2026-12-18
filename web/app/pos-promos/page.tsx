@@ -1,5 +1,9 @@
 "use client";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
+import "./promo.css";
+import {Tags,Percent,CalendarDays,ClipboardCheck,Save,Send,Calculator} from "lucide-react";
+import {Bulk,EventPrices} from "./Tools";
+import {format,type Product} from "./pricing";
 import Sidebar from "@/components/Sidebar";
 import {createClient} from "@/utils/supabase/client";
 
@@ -26,7 +30,12 @@ export default function Promotions(){
  return actor?<PromoEditor key={actor} actor={actor}/>:<div className="flex min-h-screen bg-stone-50"><Sidebar/><main role="status" className="p-4">{actor===null?"Memeriksa akses STORE…":"Silakan login kembali."}</main></div>;
 }
 function PromoEditor({actor}:{actor:string}){
+ const [tab,changeTab]=useState("regular");
+ const tabKey="promo:tab:"+actor;
+ useEffect(()=>{try{const v=sessionStorage.getItem(tabKey);if(v==="approval"||v==="event")changeTab(v)}catch{}},[tabKey]);
+ function setTab(next:string){changeTab(next);try{sessionStorage.setItem(tabKey,next)}catch{}}
  const db=useMemo(()=>createClient(),[]);
+ const [catalog,setCatalog]=useState<Product[]|null>(null);
  const [board,setBoard]=useState<Board>(),[editing,setEditing]=useState<Row>(),[terms,setTerms]=useState(empty);
  const [giftKind,setGiftKind]=useState("same"),[gifts,setGifts]=useState<Choice[]>([]),[giftQuery,setGiftQuery]=useState(""),[matches,setMatches]=useState<Choice[]>([]);
  const [mixed,setMixed]=useState(false),[parts,setParts]=useState<Record<string,string>>({});
@@ -47,6 +56,17 @@ function PromoEditor({actor}:{actor:string}){
  const [choices,pick]=useState<Choice[]>([]),[query,search]=useState(""),[results,show]=useState<Choice[]>([]);
  const [person,assign]=useState(""),[price,setPrice]=useState(""),[qty,setQty]=useState("1");
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState("");
+ const storeId=board?.store;
+ useEffect(()=>{
+  let current=true;
+  if(storeId)void (async()=>{
+    try{
+     const result=await db.rpc("wms_event_p0",{op:"catalog",p:{store:storeId,actor}});
+     if(current)setCatalog(!result.error&&Array.isArray(result.data)?result.data:[]);
+    }catch{if(current)setCatalog([])}
+  })();
+  return ()=>{current=false};
+ },[db,storeId,actor]);
  const seq=useRef(0),store=useRef(""),saving=useRef(false);
  const [reset,setReset]=useState(false);
  const load=useCallback(async()=>{
@@ -128,9 +148,12 @@ function PromoEditor({actor}:{actor:string}){
   saving.current=true;seq.current++;
   setBusy(true);setNotice("");
   try{
+   if(op==="create"||op==="edit"){
+    if(terms.ends<=terms.starts||Number(terms.maximum||Number.MAX_SAFE_INTEGER)<Math.max(1,Number(terms.minimum))||(terms.kind==="cart"&&Number(terms.threshold)<1)||Number(terms.amount)<=0) {setNotice("Periksa periode, syarat dan nilai promo.");return}
+   }
    const auth=await db.auth.getUser();
    if(auth.error||auth.data.user?.id!==actor)throw Error();
-   const p={store:board.store,...(["grant","revoke"].includes(op)?{person,granted:op==="grant"}:{}),...(row?{id:row.id,rev:row.rev}:{}),...(["create","edit"].includes(op)?{terms:{...terms,targets:choices.map(x=>x.id),gift_kind:giftKind,gifts:gifts.map(x=>x.id),components:mixed?Object.fromEntries(choices.map(x=>[x.id,Number(parts[x.id]??1)])):{}}}:{})};
+   const p={store:board.store,...(["grant","revoke"].includes(op)?{person,granted:op==="grant"}:{}),...(row?{id:row.id,rev:row.rev}:{}),...(["create","edit"].includes(op)?{terms:{...terms,maximum:terms.maximum||"9007199254740991",targets:choices.map(x=>x.id),gift_kind:giftKind,gifts:gifts.map(x=>x.id),components:mixed?Object.fromEntries(choices.map(x=>[x.id,Number(parts[x.id]??1)])):{}}}:{})};
    const {error}=await db.rpc("wms_pos_promo_pilot",{op:["grant","revoke"].includes(op)?"assign":op,p});
    if(error)throw Error();
    assign("");if(op==="create"||op==="edit")edit();setNotice("Perubahan pilot tersimpan.");
@@ -138,6 +161,12 @@ function PromoEditor({actor}:{actor:string}){
   finally{await load();saving.current=false;setBusy(false)}
  }
  function field(k:keyof Terms,label:string,type="text",min=0){
+  if(["minimum","maximum","threshold"].includes(k)||(k==="amount"&&terms.unit==="Rp")){
+   return <label>{label}<input inputMode="numeric" required={k!=="maximum"} placeholder={k==="maximum"?"Tanpa batas tambahan":"0"} value={format(terms[k])} onChange={e=>{
+    if(!/^[0-9.]*$/.test(e.target.value))return; if(!/^[0-9.]*$/.test(e.target.value))return; const value=e.target.value.replace(/\D/g,"").slice(0,16);
+    setTerms({...terms,[k]:value});
+   }}/></label>
+  }
   return <label>{label}<input type={type} required maxLength={80} min={type==="number"?min:undefined}
    step={k==="amount"&&terms.unit==="%"?"0.01":type==="number"?1:undefined}
    max={k==="amount"&&terms.unit==="%"?100:undefined}
@@ -155,43 +184,54 @@ function PromoEditor({actor}:{actor:string}){
  const eligible=mixed?n*choices.reduce((s,c)=>s+Number(parts[c.id]??1),0):n;
  const raw=mixed?gross-a*n:distinct?Math.min(Math.floor(n/b),Math.floor(g/Number(terms.bonus)))*Number(terms.bonus)*giftValue:formula==="gift"?Math.floor(n/(b+Number(terms.bonus)))*Number(terms.bonus)*v:
   formula==="bundle"?Math.floor(n/b)*(b*v-a):formula==="special"?n*(v-a):terms.unit==="%"?Math.round(gross*Math.round(a*100)/10000):a;
- const cut=Math.max(0,Math.min(gross,raw,Number(terms.maximum)));
+ const cut=Math.max(0,Math.min(gross,raw,Number(terms.maximum||Number.MAX_SAFE_INTEGER)));
  const preview=eligible>=Number(terms.min_qty)&&gross>=Number(terms.threshold)&&cut>=Number(terms.minimum)?cut:0;
- return <div className="flex min-h-screen bg-stone-50"><Sidebar/><main className="p-4 mx-auto max-w-4xl min-w-0 flex-1 text-emerald-950">
- <h1 className="font-bold text-2xl">Manajemen Promo · STORE</h1>
+ return <div className="flex min-h-screen bg-stone-50"><Sidebar/><main className="hp-promo p-4 mx-auto max-w-7xl min-w-0 flex-1">
+ <h1 className="font-bold text-2xl"><Tags className="inline mr-2" size={23}/>Manajemen Promo · STORE</h1>
  <p>Hanya pilot. Satu promo dengan hemat terbesar. Tidak mengubah harga jual.</p>
  <p role="status" className="my-3 font-semibold">{notice||(!board?"Memeriksa akses STORE…":"")}</p>
  {board&&<>
+ <nav className="flex flex-wrap gap-2 border-b my-4">{[{id:"regular",label:"Promo Reguler",Icon:Percent},{id:"event",label:"Harga Event",Icon:CalendarDays},{id:"approval",label:"Persetujuan",Icon:ClipboardCheck}].map(({id,label,Icon})=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)} className={`flex items-center gap-2 px-4 py-3 ${tab===id?"border-b-2 border-emerald-800 text-emerald-900 font-semibold":"text-slate-600"}`}><Icon size={17}/>{label}</button>)}</nav>
+ <div hidden={tab==="regular"}>
+ {catalog?<EventPrices approval={tab==="approval"} visible={tab!=="regular"} key={actor+board.store} store={board.store} actor={actor} boss={board.boss} catalog={catalog}/>:catalog&&<p role="status">Katalog event belum tersedia. Promo reguler tetap dapat digunakan.</p>}
+ </div><div hidden={tab!=="regular"}>
  {board.boss&&<details className="my-4"><summary>Izin khusus Sales Coordinator</summary>
  <p>Hanya promo STORE. Gunakan ID profil akun yang sudah diverifikasi.</p>
  <input className="p-2 border w-full" placeholder="UUID profil" value={person} onChange={e=>assign(e.target.value)}/>
  <button disabled={busy||!person} className={btn} onClick={()=>act("grant")}>Beri izin</button>
  <button disabled={busy||!person} className="p-3" onClick={()=>act("revoke")}>Cabut izin</button></details>}
- <form className="rounded-xl bg-white p-4 shadow-sm" onSubmit={e=>{e.preventDefault();void act(editing?"edit":"create",editing)}}>
+ <div className="grid gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] items-start"><form className="rounded-xl bg-white p-4 shadow-sm" onSubmit={e=>{e.preventDefault();void act(editing?"edit":"create",editing)}}>
  <h2 className="font-bold mb-3">{editing?"Ubah dan kembalikan ke draf":"Buat draf"}</h2>
  <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2 [&_input]:border [&_select]:border [&_input]:rounded-lg [&_select]:rounded-lg [&_input]:p-2 [&_select]:p-2 [&_input]:w-full [&_select]:w-full [&_label]:min-w-0">
  {field("title","Nama promo")}
  <label>Skema<select value={formula} onChange={e=>{resetSelectors();setTerms({...terms,kind:"sku",formula:e.target.value,amount:e.target.value==="gift"?"1":"",unit:"Rp",pack:"2",bonus:"1"})}}>
- <option value="discount">Diskon</option><option value="special">Harga spesial per unit</option><option value="gift">Beli X gratis Y</option><option value="bundle">Harga bundel</option><option value="clearance">Clearance</option></select></label>
+ <option value="discount">Diskon</option><option value="special">Harga spesial per unit</option><option value="gift">Beli X gratis Y</option><option value="bundle">Harga bundel</option><option value="clearance">Clearance · potongan</option></select></label>
  {formula==="bundle"&&<label>Susunan<select value={mixed?"mix":"same"} onChange={e=>{resetSelectors();setMixed(e.target.value==="mix");setTerms({...terms,kind:"sku",pack:"2"})}}><option value="same">SKU sama</option><option value="mix">Kombinasi SKU</option></select></label>}
  {formula==="gift"&&<label>Hadiah Y<select value={giftKind} onChange={e=>{setGiftKind(e.target.value);setGifts([]);setGiftQuery("");if(terms.kind==="cart"){setTerms({...terms,kind:"sku"})}}}><option value="same">SKU yang sama</option><option value="sku">SKU hadiah</option><option value="category">Kategori hadiah</option></select></label>}
  <label>{distinct?"Syarat beli X":"Sasaran"}<select disabled={mixed} value={terms.kind} onChange={e=>{pick([]);search("");setTerms({...terms,kind:e.target.value})}}><option value="sku">SKU</option><option value="category">Kategori</option>{!distinct&&<option value="cart">Seluruh keranjang</option>}</select></label>
  {terms.kind!=="cart"&&<div><label>Cari {terms.kind==="sku"?"SKU":"kategori"}<input value={query} maxLength={80} onChange={e=>search(e.target.value)}/></label>
  <div className="max-h-40 overflow-auto">{results.filter(x=>!choices.some(y=>x.id===y.id)).map(x=><button className="p-2" type="button" key={x.id} onClick={()=>pick([...choices,x])}>+ {x.label}</button>)}</div>
  {choices.map(x=><button className="p-2 bg-emerald-100 rounded m-1" type="button" key={x.id} onClick={()=>pick(choices.filter(y=>y.id!==x.id))}>{x.label} ×</button>)}</div>}
+ {catalog&&terms.kind==="sku"&&<Bulk catalog={catalog} query={query} choices={choices} apply={items=>{pick(items);search("");show([])}} amount={terms.amount} special={formula==="special"}/>}
  {mixed&&<div>{choices.map(c=><label key={c.id}>Jumlah {c.label} per paket<input type="number" min="1" max="9999" required value={parts[c.id]??"1"} onChange={e=>setParts({...parts,[c.id]:e.target.value})}/></label>)}<small>Pilih minimal dua SKU. Hanya paket lengkap yang dihitung.</small></div>}
  {distinct&&<div><label>Cari hadiah {giftKind==="sku"?"SKU":"kategori"}<input value={giftQuery} maxLength={80} onChange={e=>setGiftQuery(e.target.value)}/></label>
  <div className="max-h-40 overflow-auto">{matches.filter(x=>!gifts.some(y=>y.id===x.id)).map(x=><button type="button" key={x.id} className="p-2" onClick={()=>setGifts([...gifts,x])}>Hadiah + {x.label}</button>)}</div>
  {gifts.map(x=><button className="p-2 bg-emerald-100 rounded m-1" type="button" key={x.id} onClick={()=>setGifts(gifts.filter(y=>y.id!==x.id))}>{x.label} ×</button>)}
  <p role={overlap?"alert":undefined}>Target pembelian dan hadiah tidak boleh beririsan. Pindai semua hadiah. Prioritas harga hadiah tertinggi.</p></div>}
- {field("min_qty","Minimum unit sesuai","number",1)}
+
  {!mixed&&["gift","bundle"].includes(formula)&&<>{field("pack",formula==="gift"?"Beli X":"Isi bundel","number",formula==="gift"?1:2)}
  {formula==="gift"&&field("bonus","Gratis Y","number",1)}
  {!distinct&&<small>Per SKU yang sama, gabung semua rak. Hanya kelompok lengkap termasuk unit gratis di keranjang.</small>}</>}
- {field("threshold","Minimum belanja (Rp)","number",terms.kind==="cart"?1:0)}
+ {terms.kind==="cart"&&field("threshold","Minimum belanja (Rp)","number",1)}
  {standard&&<label>Jenis diskon<select value={terms.unit} onChange={e=>setTerms({...terms,unit:e.target.value,amount:""})}><option>%</option><option>Rp</option></select></label>}
- {formula!=="gift"&&field("amount",standard?"Nilai diskon":formula==="bundle"?"Harga bundel (Rp)":"Harga per unit (Rp)","number",terms.unit==="%"?0.01:1)}
+ {formula!=="gift"&&field("amount",standard?(terms.unit==="Rp"?"Potongan nominal (Rp)":"Diskon (%)"):formula==="bundle"?"Harga bundel (Rp)":"Harga per unit (Rp)","number",terms.unit==="%"?0.01:1)}
+ <details className="sm:col-span-2" open={!!editing||terms.min_qty!=="1"||terms.minimum!=="0"||!!terms.maximum||(terms.kind!=="cart"&&terms.threshold!=="0")||undefined}>
+ <summary>Syarat tambahan dan batas potongan</summary>
+ <div className="grid gap-3 sm:grid-cols-2">
+ {field("min_qty","Minimum unit sesuai","number",1)}
+ {terms.kind!=="cart"&&field("threshold","Minimum belanja (Rp)","number")}
  {field("minimum","Minimum potongan (Rp)","number")}{field("maximum","Maksimum potongan (Rp)","number",1)}
+ </div></details>
  {field("starts","Mulai WIB","datetime-local")}{field("ends","Berakhir WIB","datetime-local")}
  <small className="sm:col-span-2">Di bawah minimum, promo dilewati. Perubahan membatalkan persetujuan lama.</small>
  <details className="sm:col-span-2 bg-emerald-50 p-3"><summary>Simulasi {mixed?"paket lengkap":distinct?"satu SKU beli dan satu hadiah":"satu SKU sesuai"}</summary>
@@ -199,21 +239,21 @@ function PromoEditor({actor}:{actor:string}){
  <label>Harga normal (Rp)<input type="number" min={1} value={price} onChange={e=>setPrice(e.target.value)}/></label>}
  {distinct&&<><label>Harga satuan hadiah<input type="number" min={1} value={giftPrice} onChange={e=>setGiftPrice(e.target.value)}/></label><label>Unit hadiah dipindai<input type="number" min={0} value={giftQty} onChange={e=>setGiftQty(e.target.value)}/></label></>}
  <label>{mixed?"Paket":"Unit"}<input type="number" min={1} value={qty} onChange={e=>setQty(e.target.value)}/></label>
- {enough&&n>0&&terms.maximum&&terms.amount&&Number.isSafeInteger(preview)&&<b>Hemat Rp{preview.toLocaleString("id-ID")} · Neto Rp{(gross-preview).toLocaleString("id-ID")}</b>}</details>
- <button disabled={overlap||(distinct&&!gifts.length)||(mixed&&choices.length<2)||(terms.kind!=="cart"&&!choices.length)} className={btn}>Simpan draf</button>{editing&&<button type="button" onClick={()=>edit()}>Batal</button>}
- </fieldset></form>
- <h2 className="mt-6 font-bold">Promo dan persetujuan · WIB</h2>
+ {enough&&n>0&&terms.amount&&Number.isSafeInteger(preview)&&<b>Hemat Rp{preview.toLocaleString("id-ID")} · Neto Rp{(gross-preview).toLocaleString("id-ID")}</b>}</details>
+ <button disabled={overlap||(distinct&&!gifts.length)||(mixed&&choices.length<2)||(terms.kind!=="cart"&&!choices.length)} className={btn}><Save size={16} className="inline mr-2"/>Simpan draf</button>{editing&&<button type="button" onClick={()=>edit()}>Batal</button>}
+ </fieldset></form><aside className="bg-white rounded-xl p-4 shadow-sm lg:sticky lg:top-4"><h2 className="font-bold"><Calculator size={18} className="inline mr-2"/>Ringkasan Promo</h2><p className="mt-3 text-slate-600">{choices.length} target terpilih</p><p className="mt-2 text-2xl font-bold text-emerald-800">{formula==="special"&&Number(terms.amount)>0?"Rp"+format(terms.amount):enough?"Rp"+format(String(gross-preview)):"—"}</p><small>{formula==="special"?"Harga per unit":"Neto simulasi"}</small><p className="mt-3 text-sm">Harga master tidak berubah.</p></aside></div></div><div hidden={tab!=="approval"}>
+ <h2 className="mt-6 font-bold">Persetujuan promo reguler · WIB</h2>
  {board.rows.map(r=><article key={r.id} className="bg-white rounded-xl shadow-sm p-4 mt-3 break-words">
  <strong>{r.title} · {phases[r.phase]}</strong>
  <p>{r.mine?"Saya":r.author_role.replaceAll("_"," ")} · v{r.rev} · {r.kind==="cart"?"Keranjang":r.kind+" "+(r.choices??[]).map(x=>x.label+(r.components[x.id]?" × "+r.components[x.id]:"")).join(", ")}</p>
- <p>{r.formula==="gift"?"Beli "+r.pack+" gratis "+r.bonus+" "+(r.gift_kind==="same"?"SKU sama":r.gift_kind+" "+(r.rewards??[]).map(x=>x.label).join(", ")):r.formula==="bundle"?"Bundel "+(Object.keys(r.components).length?"kombinasi":r.pack)+" = Rp"+r.amount:r.formula+" "+r.amount+" "+r.unit} · Min. {r.min_qty} unit · Belanja min. Rp{r.threshold} · Potongan Rp{r.minimum}–Rp{r.maximum}</p>
+ <p>{r.formula==="gift"?"Beli "+r.pack+" gratis "+r.bonus+" "+(r.gift_kind==="same"?"SKU sama":r.gift_kind+" "+(r.rewards??[]).map(x=>x.label).join(", ")):r.formula==="bundle"?"Bundel "+(Object.keys(r.components).length?"kombinasi":r.pack)+" = Rp"+r.amount:r.formula+" "+r.amount+" "+r.unit} · Min. {r.min_qty} unit · Belanja min. Rp{r.threshold} · Potongan Rp{r.minimum}–{Number(r.maximum)===Number.MAX_SAFE_INTEGER?"tanpa batas":"Rp"+format(String(r.maximum))}</p>
  {board.boss&&<p>Margin minimum konservatif per unit · {r.margin==null?"HPP belum valid":"Rp"+r.margin.toLocaleString("id-ID")}</p>}
  <p>{r.starts.replace("T"," ")} – {r.ends.replace("T"," ")}</p>
  <fieldset disabled={busy} className="mt-2 flex flex-wrap gap-2">
- {r.mine&&r.state!=="submitted"&&<button className={btn} onClick={()=>edit(r)}>Ubah</button>}
- {r.mine&&r.state==="draft"&&r.phase!=="expired"&&<button className={btn} onClick={()=>act("submit",r)}>Ajukan</button>}
+ {r.mine&&r.state!=="submitted"&&<button className={btn} onClick={()=>{edit(r);setTab("regular")}}>Ubah</button>}
+ {r.mine&&r.state==="draft"&&r.phase!=="expired"&&<button className={btn} onClick={()=>act("submit",r)}><Send size={16} className="inline mr-2"/>Ajukan</button>}
  {board.manager&&r.state==="approved"&&<button className="border rounded px-3" onClick={()=>act("deactivate",r)}>Nonaktifkan</button>}
  {r.review&&(!r.gifts.length||r.gifts.length===r.rewards?.length)&&(r.kind==="cart"||r.targets.length===r.choices?.length)&&<><button className={btn} onClick={()=>act("approve",r)}>Setujui</button><button className="px-4 border rounded-lg" onClick={()=>act("reject",r)}>Tolak</button></>}
- </fieldset></article>)}</>}
+ </fieldset></article>)}</div></>}
  </main></div>
 }

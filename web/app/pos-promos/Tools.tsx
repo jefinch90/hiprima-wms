@@ -1,0 +1,188 @@
+"use client";
+import {Calculator,ClipboardCheck,Upload,Download,X} from 'lucide-react';
+import {useState,useEffect,useMemo,useRef} from 'react';
+import {createClient} from '@/utils/supabase/client';
+import {key,format,money,validate,parsePrice,type Product,type Line} from './pricing';
+
+const primary="rounded-lg bg-emerald-900 text-white px-4 py-3 disabled:opacity-50";
+const secondary="rounded-lg border px-3 py-2 disabled:opacity-50";
+const input="rounded-lg border p-2 w-full";
+type Pick={id:string;label:string};
+type Batch={id:string;name:string;starts:string;ends:string;state:string;mine:boolean;size:number};
+type Props={approval:boolean;visible:boolean;store:string;actor:string;boss:boolean;catalog:Product[]};
+export function Bulk({catalog,query,choices,apply,amount,special}:{catalog:Product[];query:string;choices:Pick[];apply:(x:Pick[])=>void;amount:string;special:boolean}){
+ const [text,set]=useState(''),[msg,say]=useState('');
+ const regular=useMemo(()=>catalog.filter(x=>x.regular),[catalog]);
+ const groups=useMemo(()=>{
+  const models=new Set(regular.filter(x=>query.trim()&&key(x.sku+' '+x.name).includes(key(query))).map(x=>x.model));
+  const result=new Map<string,Product[]>();
+  for(const x of regular)if(models.has(x.model)){if(!result.has(x.model))result.set(x.model,[]);result.get(x.model)!.push(x)}
+  return [...result.values()]
+ },[regular,query]);
+ function add(items:Product[]){
+  const all=new Map(choices.map(x=>[x.id,x]));
+  items.forEach(x=>all.set(x.id,{id:x.id,label:x.sku}));
+  if(all.size>100)return say('Batas reguler 100 SKU. Gunakan Harga Event untuk daftar besar.');
+  apply([...all.values()]);set('');say('');
+ }
+ function paste(){
+  const items:Product[]=[];
+  for(const s of new Set(text.split(/[\t\n,;]+/).map(key).filter(Boolean))){
+   const matches=regular.filter(x=>key(x.sku)===s);
+   if(matches.length!==1)return say('Periksa SKU '+s+' — belum ada perubahan.');
+   items.push(matches[0]);
+  }
+  if(items.length)add(items)
+ }
+ if(!regular.length)return null;
+ return <div className="sm:col-span-2 text-sm">
+ {groups.length>0&&<div className="max-h-36 overflow-auto">{groups.map(g=><button key={g[0].model} type="button" className={secondary} onClick={()=>add(g)}>+ Semua varian {g[0].name} · {g.length}</button>)}</div>}
+ <details><summary>Tempel daftar SKU · {choices.length}/100</summary><textarea aria-label="Daftar SKU" value={text} onChange={e=>set(e.target.value)} className={input}/><button type="button" className={secondary} onClick={paste}>Tambahkan SKU</button></details>
+ {msg&&<p role="alert">{msg}</p>}
+ {choices.length>0&&<div className="max-h-36 overflow-auto">{choices.map(c=>{
+ const p=regular.find(x=>x.id===c.id);
+ return <div key={c.id} className="flex justify-between border-b py-1"><span>{c.label}</span>{p&&<span>{money(p.master)} {special&&Number(amount)>0&&' → '+money(Number(amount))}</span>}</div>
+ })}</div>}
+ </div>
+}
+const headers=['SKU','QC','POTONGAN_RP','LAYAK_JUAL'];
+async function template(){
+ const Excel=await import('exceljs');const book=new Excel.Workbook(),sheet=book.addWorksheet('Harga');
+ sheet.addRow(headers);sheet.columns.forEach(c=>c.width=22);sheet.getColumn(1).numFmt='@';sheet.getRow(1).font={bold:true};
+ const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([await book.xlsx.writeBuffer() as ArrayBuffer]));link.download='Harga_Event.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000)
+}
+async function readBook(file:File){
+ if(!/\.xlsx$/i.test(file.name)||file.size>5000000)throw Error('Gunakan XLSX maksimal 5 MB');
+ const Excel=await import('exceljs'),book=new Excel.Workbook();await book.xlsx.load(await file.arrayBuffer() as Parameters<typeof book.xlsx.load>[0]);
+ const sheet=book.worksheets[0];
+ if(!sheet||book.worksheets.length!==1||sheet.rowCount>20001||sheet.columnCount!==4)throw Error('Gunakan satu sheet sesuai template');
+ const table=Array.from({length:sheet.rowCount},(_,i)=>headers.map((_,j)=>{
+  const v=sheet.getCell(i+1,j+1).value;
+  if(v==null)return '';
+  if(typeof v!=='string'&&typeof v!=='number')throw Error('Baris '+(i+1)+' harus berisi nilai biasa, tanpa rumus.');
+  return String(v)
+ }));
+ if(!table.length||table.shift()!.map(key).join('|')!==headers.join('|'))throw Error('Header tidak sesuai template');
+ return table.map(row=>row.join('\t')).join('\n')
+}
+// PostgreSQL to_char in Asia/Jakarta, e.g. 25 Dec 2026 08:00.
+function wib(value:string){
+ const m=/^(\d{2}) ([A-Za-z]{3}) (\d{4}) (\d{2}):(\d{2})$/.exec(value);
+ if(!m)return NaN;
+ const month="Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ").indexOf(m[2]);
+ return month<0?NaN:Date.UTC(+m[3],month,+m[1],+m[4]-7,+m[5]);
+}
+function phase(b:Batch,now:number){
+ if(b.state==="rejected")return "Ditolak";
+ if(b.state==="inactive")return "Nonaktif";
+ if(b.state==="submitted")return "Menunggu persetujuan";
+ const start=wib(b.starts),end=wib(b.ends);
+ if(b.state!=="approved"||!now||!(end>start))return "Periksa jadwal";
+ return now<start?"Terjadwal":now>=end?"Kedaluwarsa":"Jadwal aktif";
+}
+function Preview({rows,status="Draf"}:{rows:Line[];status?:string}){
+ const [page,go]=useState(0),n=Math.max(1,Math.ceil(rows.length/40)),at=Math.min(page,n-1);
+ if(!rows.length)return null;
+ return <div className="overflow-auto text-sm"><b>{rows.length} harga · {rows.filter(r=>r.qc!=='NORMAL').length} non-Normal</b>
+ <table className="w-full text-left"><thead><tr>{['SKU','QC','Normal','Event','Hemat','Status WIB'].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>
+ {rows.slice(at*40,at*40+40).map(r=><tr className="border-t" key={r.id+r.qc}><td>{r.sku}</td><td className={r.qc==="NORMAL"?"text-emerald-700":r.qc==="DEFECT"?"text-amber-700":"text-red-700"}>{r.qc}</td><td>{money(r.master)}</td><td>{money(r.price)}</td><td>{money(r.master-r.price)}</td><td className="whitespace-nowrap">{status}</td></tr>)}</tbody></table>
+ {n>1&&<><button className={secondary} disabled={!at} onClick={()=>go(at-1)}>Sebelumnya</button> {at+1}/{n} <button className={secondary} disabled={at===n-1} onClick={()=>go(at+1)}>Berikutnya</button></>}</div>
+}
+export function EventPrices({store,actor,boss,catalog,approval,visible}:Props){
+ const db=useMemo(()=>createClient(),[]),cache='promo-event:nominal-v2:'+actor+':'+store;
+ const [form,set]=useState({name:'',starts:'',ends:'',text:''}),[ready,init]=useState(false),[list,update]=useState<Batch[]>([]),[msg,say]=useState(''),[busy,lock]=useState(false),[view,show]=useState<{batch:Batch;lines:Line[]}|null>(null),[issue,warn]=useState('');
+ const [q,search]=useState(''),[qc,condition]=useState('NORMAL'),[amount,price]=useState('');
+ const gate=useRef(false);
+ const [importOpen,setImportOpen]=useState(false);
+ useEffect(()=>{if(approval||!visible)setImportOpen(false)},[approval,visible]);
+ useEffect(()=>{try{const d=JSON.parse(sessionStorage.getItem(cache)||'null');if(d&&Date.now()-d.time<43200000)set(d.form)}catch{warn('Draf tidak terbaca')}init(true)},[cache]);
+ useEffect(()=>{if(ready)try{sessionStorage.setItem(cache,JSON.stringify({time:Date.now(),form}))}catch{warn('Draf lokal gagal disimpan')}},[ready,cache,form]);
+ const parsed=useMemo(()=>validate(form.text.split(/\r?\n/).map(s=>s.split('\t')),catalog),[form.text,catalog]);
+ const results=q.trim()?catalog.filter(x=>key(x.sku+' '+x.name).includes(key(q))):[];
+ async function rpc(op:string,fields:object={}){
+  const {data,error}=await db.rpc('wms_event_p0',{op,p:{store,actor,...fields}});
+  if(error)throw Error('Periksa akses, jadwal bentrok, QC, status pengajuan atau harga master terbaru.');
+  return data;
+ }
+ async function run(job:()=>Promise<void>){
+  if(gate.current)return;gate.current=true;lock(true);say('');
+  try{await job()}catch(e){say(e instanceof Error?e.message:'Gagal memproses')}finally{gate.current=false;lock(false)}
+ }
+ const [now,tick]=useState(0);
+ const clock=useRef({time:0,base:0});
+ async function refresh(){
+  const before=performance.now();
+  try{
+   const [batches,res]=await Promise.all([rpc('list') as Promise<Batch[]>,fetch(location.pathname+"?wib="+crypto.randomUUID(),{cache:"no-store",mode:"same-origin"})]);
+   void res.body?.cancel();
+   const time=Date.parse(res.headers.get("date")||"")+Number(res.headers.get("age")||0)*1000;
+   const valid=res.ok&&Number.isFinite(time)&&performance.now()-before<15000;
+   clock.current={time:valid?time:0,base:performance.now()};tick(clock.current.time);
+   update(batches);
+   show(prev=>{const b=batches.find(x=>x.id===prev?.batch.id);return prev&&b?{...prev,batch:b}:null});
+  }catch(err){clock.current.time=0;tick(0);update([]);show(null);throw err}
+ }
+ useEffect(()=>{
+  if(!visible)return;
+  const sync=()=>{if(!document.hidden)void run(refresh)};
+  sync();const timer=setInterval(sync,60000);
+  const pulse=setInterval(()=>{const {time,base}=clock.current,elapsed=performance.now()-base;tick(time&&elapsed<75000?time+elapsed:0)},1000);
+  document.addEventListener("visibilitychange",sync);
+  return ()=>{clearInterval(timer);clearInterval(pulse);document.removeEventListener("visibilitychange",sync)}
+ },[visible,approval,actor,store]);
+ const summary=useMemo(()=>{
+   const prices=parsed.rows.map(x=>x.price);
+   return {sku:new Set(parsed.rows.map(x=>x.id)).size,normal:parsed.rows.filter(x=>x.qc==="NORMAL").length,
+     range:prices.length?money(Math.min(...prices))+" – "+money(Math.max(...prices)):"—"};
+ },[parsed]);
+ function add(rows:Product[]){
+  if(!rows.length||!parsePrice(amount))return say('Pilih produk dan isi potongan terlebih dahulu.');
+  set({...form,text:[form.text,...rows.map(x=>[x.sku,qc,parsePrice(amount),qc==='NORMAL'?'YA':''].join('\t'))].filter(Boolean).join('\n')});search('');say('');
+ }
+ async function submit(){
+  if(parsed.errors.length||!form.name.trim()||!form.starts||form.ends<=form.starts)return say('Periksa data dan periode.');
+  await rpc('submit',{name:form.name.trim(),starts:form.starts,ends:form.ends,lines:parsed.rows});
+  set({name:'',starts:'',ends:'',text:''});show(null);say('Daftar terkirim untuk persetujuan.');await refresh()
+ }
+ const draft=(k:'name'|'starts'|'ends',label:string)=><label>{label}<input className={input} maxLength={80} type={k==='name'?'text':'datetime-local'} value={form[k]} onChange={e=>set({...form,[k]:e.target.value})}/></label>;
+ return <section className="mb-4">
+ <div hidden={approval}><div className="eventGrid grid gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] items-start">
+ <div className="rounded-xl bg-white p-4 min-w-0">
+ <h2 className="font-bold">Harga Event · SKU × QC</h2>
+ <fieldset disabled={busy||!ready} className="space-y-3 mt-3">
+ <p className="text-sm">Pilot STORE · Potongan Rp per unit, sama untuk seluruh QC satu SKU, tanpa diskon tambahan. Transaksi riil terkunci.</p>
+ {draft('name','Nama event')}<div className="grid gap-3 sm:grid-cols-2">{draft('starts','Mulai WIB')}{draft('ends','Berakhir WIB')}</div>
+ <div className="grid gap-2 sm:grid-cols-3"><input aria-label="Cari model" className={input} placeholder="SKU atau model" value={q} onChange={e=>search(e.target.value)}/><select aria-label="Kondisi" className={input} value={qc} onChange={e=>condition(e.target.value)}>{['NORMAL','DEFECT'].map(x=><option key={x}>{x}</option>)}</select><input aria-label="Potongan Rp" className={input} placeholder="Potongan Rp" inputMode="numeric" value={format(amount)} onChange={e=>setAmount(e.target.value)}/></div>
+ {q&&<div className="max-h-48 overflow-auto">{[...new Set(results.map(x=>x.model))].slice(0,15).map(m=><button className={secondary} key={m} onClick={()=>add(catalog.filter(x=>x.model===m))}>+ Semua varian {results.find(x=>x.model===m)?.name}</button>)}{results.slice(0,40).map(x=><button className="block py-1" key={x.id} onClick={()=>add([x])}>+ {x.sku} · {money(x.master)}</button>)}</div>}
+ <button className={secondary} onClick={()=>setImportOpen(true)}><Upload size={16} className="inline mr-2"/>Import Excel</button>
+ <div hidden={!importOpen} className="fixed inset-0 z-50 bg-slate-900/50 p-4 overflow-auto"><section role="dialog" aria-label="Import harga event" className="mx-auto mt-16 max-w-xl rounded-xl bg-white p-5 space-y-3"><div className="flex justify-between"><b>Import harga event</b><button aria-label="Tutup" onClick={()=>setImportOpen(false)}><X size={20}/></button></div><button className={secondary} onClick={()=>run(template)}><Download size={16} className="inline mr-2"/>Unduh template Excel</button>
+ <label className="block">Impor XLSX <input type="file" accept=".xlsx" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void run(async()=>{const text=await readBook(file);set(old=>({...old,text:[old.text,text].filter(Boolean).join('\n')}))})}}/></label>
+ <p className="text-sm">Tempel 4 kolom dari Excel tanpa header. NORMAL khusus slow moving. Untuk DEFECT, isi YA hanya setelah barang diperiksa dan layak jual.</p>
+ <textarea className={input+' font-mono text-sm'} aria-label="Daftar harga" rows={5} placeholder="SKU    QC    POTONGAN_RP    LAYAK_JUAL" value={form.text} onChange={e=>set({...form,text:e.target.value})}/>
+ {form.text&&parsed.errors.length>0&&<p role="alert" className="text-red-800">{parsed.errors.length} masalah · {parsed.errors.slice(0,5).join(' / ')}</p>}
+ <button className={primary} onClick={()=>{if(!parsed.errors.length&&parsed.rows.length)setImportOpen(false)}}>Validasi &amp; tutup</button></section></div>
+ <Preview rows={parsed.rows}/>
+ <button disabled={!!parsed.errors.length||!form.name.trim()||!form.starts||form.ends<=form.starts} className={primary} onClick={()=>run(submit)}>Ajukan {parsed.rows.length} harga</button>
+ </fieldset></div>
+ <aside className="bg-white rounded-xl p-4 lg:sticky lg:top-4">
+ <h2 className="font-bold"><Calculator size={18} className="inline mr-2"/>Ringkasan Event</h2>
+ <p className="text-sm my-2">Draf · {form.name||"Tanpa nama"}</p>
+ <strong className="text-2xl">{summary.sku} SKU</strong> · {parsed.rows.length} harga
+ <p className="my-2"><span className="text-emerald-700">NORMAL {summary.normal}</span> · <span className="text-amber-700">DEFECT {parsed.rows.length-summary.normal}</span></p>
+ <small>Harga akhir per unit</small><p className="font-bold">{summary.range}</p>
+ {form.starts&&<p className="text-sm my-2">{form.starts.replace("T"," ")} – {form.ends.replace("T"," ")||"…"} WIB</p>}
+ {form.text&&parsed.errors.length>0&&<p role="alert">{parsed.errors[0]}</p>}
+ <small>Tanpa promo tambahan · Penjualan terkunci</small>
+ </aside></div></div>
+ <fieldset className="rounded-xl bg-white p-4 mt-3 min-w-0 space-y-2" disabled={busy}>
+ <div><ClipboardCheck size={18} className="inline mr-2"/><b>{approval?"Persetujuan harga event":"Status harga event"}</b> <button className={secondary} onClick={()=>run(refresh)}>Muat ulang</button></div>
+ <p className="text-sm">Jadwal harga dalam WIB · Pilot, transaksi riil terkunci.</p>
+ {!list.length&&<p>Belum ada daftar.</p>}
+ {list.map(b=><button className="block text-left w-full border-b py-2" key={b.id} onClick={()=>run(async()=>show({batch:b,lines:await rpc('detail',{id:b.id})}))}>{b.name} · {b.size} harga · {phase(b,now)} · {b.starts} – {b.ends} WIB</button>)}
+ {view&&<div><b>{view.batch.name} · {view.batch.starts} – {view.batch.ends} WIB</b><Preview key={view.batch.id} rows={view.lines} status={phase(view.batch,now)}/>
+ {approval&&boss&&view.batch.state==='submitted'&&!view.batch.mine&&['approve','reject'].map(op=><button className={secondary} key={op} onClick={()=>run(async()=>{if(!confirm((op==='approve'?'Setujui':'Tolak')+' seluruh '+view.lines.length+' harga '+view.batch.name+' termasuk kondisi yang ditandai layak jual?'))return;await rpc(op,{id:view.batch.id});show(null);say('Status diperbarui.');await refresh()})}>{op==='approve'?'Setujui semua':'Tolak semua'}</button>)}
+ {view.batch.state==='approved'&&boss&&approval&&<button className={secondary} onClick={()=>run(async()=>{if(confirm('Nonaktifkan daftar ini?')){await rpc('stop',{id:view.batch.id});show(null);await refresh()}})}>Nonaktifkan</button>}
+ {view.batch.state==='approved'&&<a className="block underline" href={'/pos/?event='+view.batch.id}>Buka kasir event</a>}</div>}
+ </fieldset><p role="status">{msg} {issue}</p></section>
+ function setAmount(s:string){if(/^[0-9.]*$/.test(s))if(/^[0-9.]*$/.test(s))price(s.replace(/\D/g,'').slice(0,10))}
+}

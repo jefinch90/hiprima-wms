@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
+import Clearance from "./Clearance";
 import Sidebar from "@/components/Sidebar";
 import {createClient} from "@/utils/supabase/client";
 import {Operations,type Desk} from "./Operations";
@@ -59,6 +60,7 @@ function cashOptions(due:number){
 }
 export default function Store(){
  const db=useMemo(()=>createClient(),[]);
+ const [eventId,setEventId]=useState("");
  const [access,setAccess]=useState<Access>(),[identity,setIdentity]=useState("");
  const [error,setError]=useState(""),[busy,setBusy]=useState(false),lock=useRef(false);
  const [query,setQuery]=useState(""),[items,setItems]=useState<Row[]>([]),[searched,setSearched]=useState(false);
@@ -104,7 +106,7 @@ export default function Store(){
  const [step,setStep]=useState(0),[removed,setRemoved]=useState<Line>(),[blocked,setBlocked]=useState(false);
  const frozen=busy||!!pending||blocked;
  const live=access?.promo_live===true&&access.sales===true;
- const canSimulate=(access?.sales===false||live)&&access.loyalty===false&&!!identity&&!pending&&!blocked&&
+ const canSimulate=!eventId&&(access?.sales===false||live)&&access.loyalty===false&&!!identity&&!pending&&!blocked&&
    !discount&&!!cart.length&&cart.every(x=>x.count<=x.qty)&&Number.isSafeInteger(gross);
  const requestKey=canSimulate?JSON.stringify({identity,live,choice,retry,store:access?.store,lines:cart.map(({variant,location,count,price})=>({variant,location,qty:count,price}))}):"";
  useEffect(()=>{
@@ -133,7 +135,7 @@ export default function Store(){
    }
    timer=window.setTimeout(refreshQuote,100);
    return ()=>{stopped=true;clearTimeout(timer);clearTimeout(refreshTimer)};
- },[db,requestKey,gross]);
+ },[db,requestKey,gross,eventId]);
  const response=canSimulate&&trial?.key===requestKey&&trial.expires>performance.now()?trial:null;
  const stale=reselect||response?.invalid;
  const quote=response&&!stale?response:null;
@@ -254,7 +256,13 @@ export default function Store(){
      if(!live)return;
      if(a.error||!a.data?.store)throw Error();
      const id=data.user.id+":"+a.data.store;
+     const params=new URLSearchParams(window.location.search);
+     const event=params.get("event")||"";
      const saved=localStorage.getItem("pos-v1:"+id);
+     if(params.has("event")){
+      if(!/^[a-f0-9-]{36}$/i.test(event)||a.data.sales!==false||a.data.loyalty!==false||saved||localStorage.getItem("pos-v1:"+id+":ops"))throw Error();
+      setEventId(event);
+     }
      if(saved){
        const prev=JSON.parse(saved);
        if(prev?.store!==a.data.store||!prev.request||!prev.lines?.length)throw Error();
@@ -316,7 +324,7 @@ export default function Store(){
  }
  function checkout(statusOnly=false){
    if(live&&!pending&&(!quote||performance.now()>=quote.expires))return;
-   if(!access||blocked||(!statusOnly&&!access.sales)||!navigator.locks||(!pending&&!ready))return;
+   if(eventId||!access||blocked||(!statusOnly&&!access.sales)||!navigator.locks||(!pending&&!ready))return;
    void run(()=>navigator.locks.request(storage,async()=>{
      const prior=localStorage.getItem(storage);
      if(localStorage.getItem(storage+":ops")||prior!==(pending?JSON.stringify(pending):null))throw Error("Request berubah. Muat ulang.");
@@ -359,6 +367,7 @@ export default function Store(){
    }catch{ownsScreen.current=!!document.fullscreenElement&&full;hint("Gunakan menu layar penuh browser jika tombol tidak tersedia.")}
  }
  if(!access)return <div className="flex"><Sidebar/><main className="p-6" role="status">{error||"Memeriksa akses STORE…"}</main></div>;
+ if(eventId)return <div className="flex min-h-screen" data-pos-full={full}><Sidebar/><Clearance key={identity+eventId} id={eventId} store={access.store} identity={identity} toggle={toggleScreen} full={full}/></div>;
  return <div className="flex min-h-screen" data-pos-full={full}><Sidebar/><main className="hp-pos" data-step={step} data-tools={!!panel}>
  <header><div><h1>Kasir Store</h1><small>Gudang Offline Store</small></div>
  <button className="screenMode light" type="button" aria-pressed={full} onClick={toggleScreen}>{full?"Keluar layar penuh":"Layar penuh"}</button>
@@ -399,15 +408,15 @@ export default function Store(){
    if(rows.length===1&&r.barcode===query&&query===q&&r.variant&&r.location&&r.rack?.trim()&&Number.isSafeInteger(r.qty)&&r.qty>0&&Number.isSafeInteger(r.price)&&r.price>0){
      change(r,1);
    }
-   }catch{if(token===serial.current)setSearchMessage("Pencarian gagal. Periksa kata kunci dan koneksi.")}
+   }catch{if(token===serial.current)setSearchMessage(eventId?"Periksa periode, persetujuan, stok dan akses event.":"Pencarian gagal. Periksa kata kunci dan koneksi.")}
  })}}><input ref={scan} autoFocus aria-label="SKU atau barcode" placeholder="Barcode, SKU atau nama" enterKeyHint="search" value={query} disabled={frozen} onChange={e=>{setQuery(e.target.value);setSearched(false);setItems([]);}}/><button disabled={frozen||!query.trim()}>Cari</button>
  <button type="button" className="light resetSearch" aria-label="Reset pencarian" onClick={()=>{
    serial.current++;setSearchMessage("");setItems([]);setPhotos({});setSearched(false);setQuery("");
    refocus.current=true;scan.current?.focus();
  }}>Reset</button></form>{searchMessage&&<p role="alert">{searchMessage}</p>}
- <p>Stok NORMAL · Pilih rak sesuai sumber fisik.</p>
+ <p>{eventId?"Simulasi harga event · Pilih QC dan rak fisik. Tanpa diskon tambahan.":"Stok NORMAL · Pilih rak sesuai sumber fisik."}</p>
  {items.length>=60&&<p role="status">Hasil dibatasi. Ketik SKU lebih lengkap untuk mencari varian lain.</p>}
- {!items.length&&<div className="empty">{searched?"Tidak ada varian siap jual. Cek SKU, stok dan harga.":"Tekan Enter setelah scan. Barcode unik langsung masuk keranjang."}</div>}
+ {!items.length&&<div className="empty">{searched?"Tidak ada varian siap jual. Cek SKU, stok dan harga.":eventId?"Scan lalu pilih kondisi dan rak.":"Tekan Enter setelah scan. Barcode unik langsung masuk keranjang."}</div>}
  {items.map(r=>{
    const inCart=cart.find(x=>key(x)===key(r))?.count??0;
    const left=Math.max(0,r.qty-inCart);
@@ -437,7 +446,8 @@ export default function Store(){
    {!response.options.length&&<option value="best">Lanjut tanpa promo</option>}
  </select></label></div>}
  {canSimulate&&!quote&&<p role="alert">{promoIssue} {!response&&<button className="light" onClick={()=>reload(v=>v+1)}>Cek ulang</button>}</p>}
- {quote&&!saving&&<small>Tidak ada promo yang sesuai.</small>}
+ {quote&&eventId&&<small>Harga Event diterapkan · Tanpa diskon tambahan.</small>}
+ {quote&&!saving&&!eventId&&<small>Tidak ada promo yang sesuai.</small>}
  {breakdown}
  <div className="sum">{saving&&!live?"Total simulasi":"Total"} <b>{money(due)}</b></div>
  </section><section>
@@ -516,5 +526,3 @@ export default function Store(){
  <footer className="dock"><div><small>{cart.reduce((n,r)=>n+r.count,0)} pcs · {saving&&!live?"Total simulasi":"Total"}</small><b>{money(due)}</b></div>
  <button onClick={()=>navigate(step===2?0:step+1)}>{["Keranjang","Lanjut bayar","Scan lagi"][step]}</button></footer></main></div>;
 }
-
-
