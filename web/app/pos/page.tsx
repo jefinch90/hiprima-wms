@@ -8,6 +8,18 @@ import "./pos.css";
 
 type Row={variant:string;location:string;sku:string;barcode:string|null;product:string;color:string;size:string;source:string;rack:string;qty:number;price:number};
 type Line=Row&{count:number};
+type PhotoProduct={image_path?:string|null;color_image_paths?:unknown};
+type PhotoRow={id:string;color?:string|null;products:PhotoProduct|PhotoProduct[]|null};
+type Photo={src:string;cover?:string};
+function photoColorKey(raw:unknown){
+ if(typeof raw!=="string"||!/^[a-z0-9 _-]+$/i.test(raw.trim()))return "";
+ return raw.trim().toLowerCase().replace(/[ _-]+/g,"");
+}
+function photoPath(raw:unknown){
+ if(typeof raw!=="string")return "";
+ const p=raw.trim();
+ return p&&p.length<300&&!p.startsWith("/")&&!p.includes(":")&&!p.includes("\\")&&!p.split("/").some(v=>v===".."||v==="."||!v)?p:"";
+}
 type Access=Desk&{promo_live?:boolean;staff_payments?:boolean;store:string;sales:boolean;crm:boolean;loyalty:boolean;earn_step:number|null;redeem_value:number|null};
 type Customer={id:string;name:string;balance:number|null};
 type Choice="best"|"none"|{id:string;rev:number};
@@ -230,7 +242,7 @@ export default function Store(){
  const serial=useRef(0);
  const [searchMessage,setSearchMessage]=useState("");
  const scan=useRef<HTMLInputElement>(null),refocus=useRef(false);
- const [photos,setPhotos]=useState<Record<string,string>>({});
+ const [photos,setPhotos]=useState<Record<string,Photo>>({});
  useEffect(()=>{
    if(!frozen&&!panel&&refocus.current){
      refocus.current=false;scan.current?.focus();scan.current?.select();
@@ -239,19 +251,33 @@ export default function Store(){
  useEffect(()=>{
    if(!access||!items.length)return;
    let live=true;
-   const ids=Array.from(new Set(items.map(r=>r.variant)));
-   // One optional batch through the signed-in user's Master Produk permissions.
+   const cards=new Map(items.map(r=>[r.variant,photoColorKey(r.color)]));
+   const ids=[...cards.keys()];
+   // One optional batch under the existing Master Produk permissions.
    void (async()=>{
-     const {data,error}=await db.from("product_variants").select("id,products(image_path)").in("id",ids);
-     if(!live||error||!data)return;
-     const urls:Record<string,string>={};
+     const richer=await db.from("product_variants").select("id,color,products(image_path,color_image_paths)").in("id",ids);
+     let data=richer.data as PhotoRow[]|null;
+     if(richer.error&&["42703","PGRST204"].includes(richer.error.code)){
+       const legacy=await db.from("product_variants").select("id,products(image_path)").in("id",ids);
+       data=legacy.error?null:legacy.data as PhotoRow[]|null;
+     }
+     if(!live||!data)return;
+     const urls:Record<string,Photo>={};
+     const bucket=db.storage.from("product-images");
+     const asUrl=(p:string)=>p?bucket.getPublicUrl(p).data.publicUrl:"";
      for(const row of data){
        const product=Array.isArray(row.products)?row.products[0]:row.products;
-       const path=product?.image_path?.trim();
-       if(path&&!path.split("/").includes(".."))urls[row.id]=db.storage.from("product-images").getPublicUrl(path).data.publicUrl;
+       if(!product)continue;
+       const cover=asUrl(photoPath(product.image_path));
+       const color=cards.get(row.id),dict=product.color_image_paths;
+       let path="";
+       if(color&&photoColorKey(row.color)===color&&dict&&typeof dict==="object"&&!Array.isArray(dict)&&Object.prototype.hasOwnProperty.call(dict,color))
+         path=photoPath((dict as Record<string,unknown>)[color]);
+       const selected=asUrl(path);
+       if(selected||cover)urls[row.id]={src:selected||cover,cover:selected&&cover&&selected!==cover?cover:undefined};
      }
      setPhotos(urls);
-   })().catch(()=>{/* Keep local placeholder when the image lookup fails. */});
+   })().catch(()=>{/* Local placeholder remains if the optional lookup fails. */});
    return()=>{live=false;};
  },[access,db,items]);
  const storage="pos-v1:"+identity;
@@ -432,7 +458,11 @@ export default function Store(){
    const inCart=cart.find(x=>key(x)===key(r))?.count??0;
    const left=Math.max(0,r.qty-inCart);
    return <article key={key(r)} className="match">
-     <span className="thumb" aria-hidden="true">◇{photos[r.variant]&&<img key={photos[r.variant]} src={photos[r.variant]} alt="" loading="lazy" onError={e=>{e.currentTarget.hidden=true;}}/>}</span>
+     <span className="thumb" aria-hidden="true">◇{photos[r.variant]&&<img key={photos[r.variant].src} src={photos[r.variant].src} alt="" loading="lazy" onError={e=>{
+       const img=e.currentTarget,cover=photos[r.variant]?.cover;
+       if(cover&&img.src!==cover){img.src=cover;return;}
+       img.hidden=true;
+     }}/>}</span>
      <div><b>{r.product}</b><p>{details(r)}</p><small><b>{source(r)}</b>{stockText(r.qty,inCart)}</small></div>
      <div><b>{money(r.price)}</b><button disabled={frozen||!left} onClick={()=>{change(r,1);scan.current?.focus();scan.current?.select();}}>+ Keranjang</button></div>
    </article>;
