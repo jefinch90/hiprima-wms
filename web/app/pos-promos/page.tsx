@@ -61,6 +61,8 @@ function PromoEditor({actor}:{actor:string}){
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState("");
  const [formError,setFormError]=useState<{key?:keyof Terms;text:string}>();
  const minimum=editing?String(editing.minimum):"0";
+ const wholeNote=(t:Terms)=>t.kind==="cart"&&t.unit==="%"&&Number(t.amount)===100&&["discount","clearance"].includes(t.formula);
+ const canSavePublish=!!board?.boss&&(!editing||(editing.mine&&editing.state==="draft"));
  const [formSuccess,setFormSuccess]=useState("");
  const [rowStatus,setRowStatus]=useState<{id:string;ok:boolean;text:string}>();
  const storeId=board?.store;
@@ -167,9 +169,14 @@ function PromoEditor({actor}:{actor:string}){
   if(row&&String(row.maximum)==="9007199254740991")setTerms(t=>({...t,maximum:""}));
   window.scrollTo(0,0);
  }
- async function act(op:string,row?:Row){
+ async function act(op:string,row?:Row,publishNow=false){
   if(busy||!board||saving.current||reset)return;
-  if(op==="publish"&&(!row||!window.confirm("Terbitkan promo ini sesuai jadwal? Jika waktu mulai sudah tiba, kasir bisa memilihnya.")))return;
+  if(op==="publish"||publishNow){
+   const confirmTerms=op==="publish"?row:terms;
+   if(!confirmTerms)return;
+   const warning=wholeNote(confirmTerms)?"Diskon 100% dapat menggratiskan seluruh nota"+(confirmTerms.ends===noEnd?" dan tidak punya tanggal berakhir.":"."):"Promo berlaku sesuai jadwal. Pastikan nilai dan dampak marginnya sudah benar.";
+   if(!window.confirm(warning+" Terbitkan promo ini?"))return;
+  }
   const write=op==="create"||op==="edit";
   if(write){
    setFormError(undefined);setFormSuccess("");
@@ -188,16 +195,17 @@ function PromoEditor({actor}:{actor:string}){
   try{
    const auth=await db.auth.getUser();
    if(auth.error||auth.data.user?.id!==actor)throw Error();
-   const p={store:board.store,...(op==="publish"?{confirmed:true}:{}),...(["grant","revoke"].includes(op)?{person,granted:op==="grant"}:{}),...(row?{id:row.id,rev:row.rev}:{}),...(["create","edit"].includes(op)?{terms:{...terms,minimum,maximum:terms.maximum||"9007199254740991",targets:choices.map(x=>x.id),gift_kind:giftKind,gifts:gifts.map(x=>x.id),components:mixed?Object.fromEntries(choices.map(x=>[x.id,Number(parts[x.id]??1)])):{}}}:{})};
+   const p={store:board.store,...(op==="publish"||publishNow?{confirmed:true}:{}),...(publishNow?{publish:true}:{}),...(["grant","revoke"].includes(op)?{person,granted:op==="grant"}:{}),...(row?{id:row.id,rev:row.rev}:{}),...(["create","edit"].includes(op)?{terms:{...terms,minimum,maximum:terms.maximum||"9007199254740991",targets:choices.map(x=>x.id),gift_kind:giftKind,gifts:gifts.map(x=>x.id),components:mixed?Object.fromEntries(choices.map(x=>[x.id,Number(parts[x.id]??1)])):{}}}:{})};
    const {data,error}=await db.rpc("wms_pos_promo_pilot",{op:["grant","revoke"].includes(op)?"assign":op,p});
    if(error)throw error;
    assign("");
-   if(write){edit();setFormSuccess("Draf tersimpan. Buka Persetujuan untuk lanjut.");if(data?.id)setRowStatus({id:data.id,ok:true,text:"Draf tersimpan."});}
-   else if(row)setRowStatus({id:row.id,ok:true,text:({submit:"Berhasil diajukan. Menunggu persetujuan akun lain.",approve:"Promo disetujui.",publish:"Promo diterbitkan sesuai jadwal.",reject:"Promo ditolak.",deactivate:"Promo dinonaktifkan."} as Record<string,string>)[op]??"Perubahan promo tersimpan."});
+   const published=data?.phase==="active"?"Promo aktif.":data?.phase==="scheduled"?"Promo terjadwal.":"Promo diterbitkan; penjualan atau promo live masih OFF.";
+   if(write){edit();setFormSuccess(publishNow?published:"Draf tersimpan. Buka Persetujuan untuk lanjut.");if(data?.id)setRowStatus({id:data.id,ok:true,text:publishNow?published:"Draf tersimpan."});}
+   else if(row)setRowStatus({id:row.id,ok:true,text:({submit:"Berhasil diajukan. Menunggu persetujuan akun lain.",approve:"Promo disetujui.",publish:published,reject:"Promo ditolak.",deactivate:"Promo dinonaktifkan."} as Record<string,string>)[op]??"Perubahan promo tersimpan."});
    else setNotice("Izin STORE diperbarui.");
   }catch(error){
-   if(write)setFormError({text:"Draf belum tersimpan. Periksa syarat, target, jadwal, dan versi promo, lalu coba lagi."});
-   else if(row)setRowStatus({id:row.id,ok:false,text:(error as {code?:string}|null)?.code==="P7503"?"Gagal terbitkan: promo khusus, HPP belum valid, atau harga di bawah HPP. Ajukan ke Owner/Admin lain jika memenuhi syarat.":"Gagal: akses, status, jadwal, atau syarat promo belum valid."});
+   if(write)setFormError({text:publishNow?((error as {code?:string}|null)?.code==="P7503"?"Tidak diterbitkan: HPP belum valid atau sasaran promo tidak lagi tersedia. Periksa data atau simpan sebagai draf.":"Simpan & Terbitkan belum berhasil. Periksa akses, syarat, jadwal, dan versi promo."):"Draf belum tersimpan. Periksa syarat, target, jadwal, dan versi promo, lalu coba lagi."});
+   else if(row)setRowStatus({id:row.id,ok:false,text:(error as {code?:string}|null)?.code==="P7503"?"Gagal terbitkan: HPP belum valid atau sasaran promo tidak lagi tersedia.":"Gagal: akses, status, jadwal, atau syarat promo belum valid."});
    else setNotice("Izin belum berubah. Periksa akses dan akun yang dipilih.");
   }
   finally{await load();saving.current=false;setBusy(false)}
@@ -245,7 +253,7 @@ function PromoEditor({actor}:{actor:string}){
  <input className="p-2 border w-full" placeholder="UUID profil" value={person} onChange={e=>assign(e.target.value)}/>
  <button disabled={busy||!person} className={btn} onClick={()=>act("grant")}>Beri izin</button>
  <button disabled={busy||!person} className="p-3" onClick={()=>act("revoke")}>Cabut izin</button></details>}
- <div className="grid gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] items-start"><form className="rounded-xl bg-white p-4 shadow-sm" onSubmit={e=>{e.preventDefault();void act(editing?"edit":"create",editing)}}>
+ <div className="grid gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] items-start"><form className="rounded-xl bg-white p-4 shadow-sm" onSubmit={e=>{e.preventDefault();const submitter=(e.nativeEvent as SubmitEvent).submitter;void act(editing?"edit":"create",editing,submitter instanceof HTMLButtonElement&&submitter.value==="publish")}}>
  <h2 className="font-bold mb-3">{editing?"Ubah dan kembalikan ke draf":"Buat draf"}</h2>
  <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2 [&_input]:border [&_select]:border [&_input]:rounded-lg [&_select]:rounded-lg [&_input]:p-2 [&_select]:p-2 [&_input]:w-full [&_select]:w-full [&_label]:min-w-0">
  {field("title","Nama promo")}
@@ -308,9 +316,11 @@ function PromoEditor({actor}:{actor:string}){
  {distinct&&<><label>Harga satuan hadiah<input type="number" min={1} value={giftPrice} onChange={e=>setGiftPrice(e.target.value)}/></label><label>Unit hadiah dipindai<input type="number" min={0} value={giftQty} onChange={e=>setGiftQty(e.target.value)}/></label></>}
  <label>{mixed?"Paket":"Unit"}<input type="number" min={1} value={qty} onChange={e=>setQty(e.target.value)}/></label>
  {enough&&n>0&&terms.amount&&Number.isSafeInteger(preview)&&<b>Hemat Rp{preview.toLocaleString("id-ID")} · Neto Rp{(gross-preview).toLocaleString("id-ID")}</b>}</details>
+ {board.boss&&wholeNote(terms)&&<small className="sm:col-span-2 font-semibold text-amber-800">Diskon 100% dapat menggratiskan seluruh nota. Simpan draf tidak mengaktifkannya.</small>}
  {formSuccess&&<p role="status" className="sm:col-span-2 text-emerald-900">{formSuccess}</p>}
  {formError&&!formError.key&&<p role="alert" className="sm:col-span-2 text-red-700">{formError.text}</p>}
- <button disabled={overlap||(distinct&&!gifts.length)||(mixed&&choices.length<2)||(terms.kind!=="cart"&&!choices.length)} className={btn}><Save size={16} className="inline mr-2"/>Simpan draf</button>{editing&&<button type="button" onClick={()=>edit()}>Batal</button>}
+ <button disabled={overlap||(distinct&&!gifts.length)||(mixed&&choices.length<2)||(terms.kind!=="cart"&&!choices.length)} className={btn}><Save size={16} className="inline mr-2"/>Simpan draf</button>
+ {canSavePublish&&<button type="submit" value="publish" disabled={overlap||(distinct&&!gifts.length)||(mixed&&choices.length<2)||(terms.kind!=="cart"&&!choices.length)} className={btn}>Simpan &amp; Terbitkan</button>}{editing&&<button type="button" onClick={()=>edit()}>Batal</button>}
  </fieldset></form><aside className="bg-white rounded-xl p-4 shadow-sm lg:sticky lg:top-4"><h2 className="font-bold"><Calculator size={18} className="inline mr-2"/>Ringkasan Promo</h2><p className="mt-3 text-slate-600">{choices.length} target terpilih</p><p className="mt-2 text-2xl font-bold text-emerald-800">{formula==="special"&&Number(terms.amount)>0?"Rp"+format(terms.amount):enough?"Rp"+format(String(gross-preview)):"—"}</p><small>{formula==="special"?"Harga per unit":"Neto simulasi"}</small><p className="mt-3 text-sm">Harga master tidak berubah.</p></aside></div></div><div hidden={tab!=="approval"}>
  <h2 className="mt-6 font-bold">Persetujuan promo reguler · WIB</h2>
  {board.rows.map(r=><article key={r.id} className="bg-white rounded-xl shadow-sm p-4 mt-3 break-words">
@@ -326,7 +336,7 @@ function PromoEditor({actor}:{actor:string}){
  {rowStatus?.id===r.id&&<p role={rowStatus.ok?"status":"alert"} className={rowStatus.ok?"text-emerald-900":"text-red-700"}>{rowStatus.text}</p>}
  <fieldset disabled={busy} className="mt-2 flex flex-wrap gap-2">
  {r.mine&&r.state!=="submitted"&&!(board.regular_sales&&r.state==="approved")&&<button className={btn} onClick={()=>{edit(r);setTab("regular")}}>Ubah</button>}
- {board.owner&&r.mine&&r.state==="draft"&&r.phase!=="expired"&&r.margin!=null&&r.margin>=0&&["discount","special","bundle","clearance"].includes(r.formula)&&!(r.kind==="cart"&&r.unit==="%"&&Number(r.amount)===100)&&<button className={btn} onClick={()=>act("publish",r)}>Terbitkan</button>}
+ {board.boss&&r.mine&&r.state==="draft"&&r.phase!=="expired"&&r.margin!=null&&!r.hpp_issue&&<button className={btn} onClick={()=>act("publish",r)}>Terbitkan</button>}
  {r.mine&&r.state==="draft"&&r.phase!=="expired"&&<button className={btn} onClick={()=>act("submit",r)}><Send size={16} className="inline mr-2"/>Ajukan</button>}
  {board.manager&&r.state==="approved"&&<button className="border rounded px-3" onClick={()=>act("deactivate",r)}>Nonaktifkan</button>}
  {r.review&&(!r.gifts.length||r.gifts.length===r.rewards?.length)&&(r.kind==="cart"||r.targets.length===r.choices?.length)&&<><button className={btn} disabled={!!r.hpp_issue} onClick={()=>act("approve",r)}>Setujui</button><button className="px-4 border rounded-lg" onClick={()=>act("reject",r)}>Tolak</button></>}
