@@ -10,7 +10,7 @@ type Row={variant:string;location:string;sku:string;barcode:string|null;product:
 type Line=Row&{count:number};
 type Access=Desk&{promo_live?:boolean;staff_payments?:boolean;store:string;sales:boolean;crm:boolean;loyalty:boolean;earn_step:number|null;redeem_value:number|null};
 type Customer={id:string;name:string;balance:number|null};
-type Choice="best"|{id:string;rev:number};
+type Choice="best"|"none"|{id:string;rev:number};
 type Option={id:string;rev:number;title:string;saving:number;scope:"sku"|"receipt"};
 type Allocation={variant:string;location:string;discount:number;net:number};
 type Order={choice?:Choice;promo?:object;shift:string|null;payment_source?:"staff";redeem:number;earn_step:number|null;redeem_value:number|null;request:string;store:string;lines:{variant:string;location:string;qty:number;price:number}[];total:number;method:string;paid:number;confirmed:boolean;evidence:string|null;customer:string|null};
@@ -101,6 +101,7 @@ export default function Store(){
  const [reselect,requireChoice]=useState(false);
  const [choice,choose]=useState<Choice>("best");
  const [retry,reload]=useState(0);
+ const [hppBlock,setHppBlock]=useState("");
  const [reviewed,accept]=useState("");
  const [trial,setTrial]=useState<{options:Option[];invalid:boolean;allocation:Allocation[];scope:Option["scope"]|null;key:string;saving:number;title:string;expires:number;stamp:object}|null>(null);
  const [step,setStep]=useState(0),[removed,setRemoved]=useState<Line>(),[blocked,setBlocked]=useState(false);
@@ -120,10 +121,12 @@ export default function Store(){
        const {store,lines,choice:requested}=JSON.parse(requestKey);
        const {data,error}=await db.rpc("wms_pos_promo_pilot",{op:"quote",p:{store,lines,choice:requested}});
        if(stopped)return;
+       setHppBlock(error?.message==="POS_PROMO_HPP"?requestKey:"");
        if(error||data?.gross!==gross||!Number.isSafeInteger(data.saving)||data.saving<0||data.saving>gross||!(data.ttl>0))throw Error();
        const expires=start+Math.min(30,data.ttl)*1000;
        if(!Array.isArray(data.options)||!Array.isArray(data.allocation)||typeof data.invalid!=="boolean"||
-          expires<=performance.now()||(!data.invalid&&requested!=="best"&&(data.id!==requested.id||data.rev!==requested.rev)))throw Error();
+          expires<=performance.now()||(!data.invalid&&typeof requested==="object"&&(data.id!==requested.id||data.rev!==requested.rev))||
+          (requested==="none"&&(data.mode!=="none"||data.saving!==0||data.id!==null||data.invalid)))throw Error();
        const {gross:base,saving,title,id,rev,scope,mode,allocation,options,invalid}=data;
        const stamp={gross:base,saving,title,id,rev,scope,mode,allocation};
        if(invalid)requireChoice(true);
@@ -165,7 +168,8 @@ export default function Store(){
  const allocation=(x:Line)=>linePromo?quote?.allocation.find(a=>a.variant===x.variant&&a.location===x.location)?.discount??0:0;
  const sample=reviewKey?{method,tender:method==="Tunai"&&cash&&!cashError?paid:null,subtotal:gross,saving,scope,linePromo,points:discount,total:due,pilot:access?.sales===false,
    lines:cart.map(x=>({product:x.product,sku:x.sku,color:x.color,size:x.size,qty:x.count,price:x.price,rack:source(x),discount:allocation(x)}))}:undefined;
- const promoIssue=stale?"Promo tidak berlaku lagi. Pilih ulang di keranjang.":"Harga dan promo belum terverifikasi.";
+ const hppLocked=live&&!!requestKey&&hppBlock===requestKey;
+ const promoIssue=hppLocked?"Promo tidak bisa dipakai karena ada SKU tanpa riwayat HPP valid. Konfirmasi harga normal ke pelanggan sebelum lanjut.":stale?"Promo tidak berlaku lagi. Pilih ulang di keranjang.":"Harga dan promo belum terverifikasi.";
  const breakdown=saving>0&&<div className="breakdown">
    <div>Subtotal <b>{money(gross)}</b></div>
    <div>{linePromo?"Promo SKU":"Promo nota"}{!live&&" · simulasi"} <b>−{money(saving)}</b></div>
@@ -202,7 +206,7 @@ export default function Store(){
  async function refresh(){
    const next=await rpc("access",{});
    if(next?.store!==access?.store)throw Error("Gudang berubah.");
-   if(next.sales!==access?.sales||next.loyalty!==access?.loyalty)resetQuote();
+   if(next.sales!==access?.sales||next.loyalty!==access?.loyalty||next.promo_live!==access?.promo_live){resetQuote();if(choice==="none")choose("best");}
    if(next.shift!==access?.shift){setConfirmed(false);setProof("");}
    setAccess(next);
  }
@@ -302,6 +306,7 @@ export default function Store(){
    const count=(found?.count??0)+delta;
    if((delta>0&&count>Math.min(r.qty,9999))||(!found&&cart.length>=100)){setError("Batas jumlah tercapai.");return;}
    accept("");if(trial)resetQuote();
+   if(choice==="none")choose("best");
    setCart(prev=>found?prev.map(x=>key(x)===key(r)?{...x,count}:x).filter(x=>x.count>0):[...prev,{...r,count}]);
  }
  function clearRewards(){
@@ -436,7 +441,7 @@ export default function Store(){
  {cart.map(r=><article key={key(r)}><div><b>{r.product}</b><p>{details(r)}</p><small><b>{source(r)}</b>{stockText(r.qty,r.count)}</small><br/>{money(r.price*r.count)}
  {allocation(r)>0&&<small> · Diskon SKU −{money(allocation(r))} · Neto {money(r.price*r.count-allocation(r))}</small>}</div><div><div className="row"><button disabled={frozen} onClick={()=>change(r,-1)}>−</button>{r.count}<button disabled={frozen||r.count>=r.qty} onClick={()=>change(r,1)}>+</button></div><button className="remove" disabled={frozen} onClick={()=>{setRemoved(r);change(r,-r.count);if(window.matchMedia("(min-width:961px)").matches)document.querySelector(".hp-pos .rail")?.scrollTo(0,0);}}>Hapus</button></div></article>)}
  {canSimulate&&response&&(response.options.length>0||stale)&&<div className="trial"><label>Promo tersedia
- <select aria-label="Promo tersedia" disabled={frozen} value={stale?"stale":choice==="best"?"best":choice.id}
+ <select aria-label="Promo tersedia" disabled={frozen} value={stale?"stale":typeof choice==="string"?choice:choice.id}
    onChange={e=>{
      const option=response.options.find(x=>x.id===e.target.value);
      resetQuote();reload(v=>v+1);requireChoice(false);choose(option?{id:option.id,rev:option.rev}:"best");
@@ -445,9 +450,10 @@ export default function Store(){
    {response.options.map((x,i)=><option key={x.id} value={i===0&&choice==="best"?"best":x.id}>{i===0?"Rekomendasi · ":""}{x.scope==="sku"?"SKU":"Nota"} · {x.title} −{money(x.saving)}</option>)}
    {!response.options.length&&<option value="best">Lanjut tanpa promo</option>}
  </select></label></div>}
- {canSimulate&&!quote&&<p role="alert">{promoIssue} {!response&&<button className="light" onClick={()=>reload(v=>v+1)}>Cek ulang</button>}</p>}
+ {canSimulate&&!quote&&<p role="alert">{promoIssue} {!response&&<button className="light" onClick={()=>{requireChoice(false);choose("best");reload(v=>v+1);}}>Cek ulang</button>}
+ {hppLocked&&<button className="light" disabled={frozen} onClick={()=>{resetQuote();requireChoice(false);choose("none");}}>Lanjut tanpa promo</button>}</p>}
  {quote&&eventId&&<small>Harga Event diterapkan · Tanpa diskon tambahan.</small>}
- {quote&&!saving&&!eventId&&<small>Tidak ada promo yang sesuai.</small>}
+ {quote&&!saving&&!eventId&&<small>{choice==="none"?"Harga normal · tanpa promo":"Tidak ada promo yang sesuai."}</small>}
  {breakdown}
  <div className="sum">{saving&&!live?"Total simulasi":"Total"} <b>{money(due)}</b></div>
  </section><section>
