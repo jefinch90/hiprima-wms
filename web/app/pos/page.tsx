@@ -87,6 +87,7 @@ export default function Store(){
  const [query,setQuery]=useState(""),[items,setItems]=useState<Row[]>([]),[searched,setSearched]=useState(false);
  const [cart,setCart]=useState<Line[]>([]),[pending,setPending]=useState<Order|null>(null);
  const [customer,setCustomer]=useState<Customer|null>(null),[phone,setPhone]=useState(""),[name,setName]=useState("");
+ const [guest,setGuest]=useState(false);
  const [birthday,setBirthday]=useState(""),[consent,setConsent]=useState(false),[adding,setAdding]=useState(false);
  const [method,setMethod]=useState("Tunai"),[cash,setCash]=useState(""),[edc,setEdc]=useState<""|"BCA"|"BNI">(""),[confirmed,setConfirmed]=useState(false);
  const [receipt,setReceipt]=useState("");
@@ -335,6 +336,10 @@ export default function Store(){
  async function rpc(op:string,fields:object){
    const p={store:access?.store,...fields};
    const r=access?.correction_only?await db.rpc("wms_pos_store_supervisor_v1",{op,p}):op==="report"?await db.rpc("wms_pos_store_report_v1",{p}):await db.rpc("wms_pos_store_v1",{op,p});
+   if(r.error&&(op==="find"||op==="create")){
+     const allowed=["Nomor HP tidak valid","Nomor terdaftar. Gunakan Cari.","Persetujuan simpan profil wajib","Tanggal lahir tidak valid","Nama pelanggan tidak valid","CRM terkunci","CRM belum aktif"];
+     throw Error(allowed.includes(r.error.message)?r.error.message:"Profil belum bisa diproses. Periksa koneksi dan cari nomor dahulu.");
+   }
    if(r.error&&["P0001","P0002","23505","23514"].includes(r.error.code)&&r.error.message!=="Konflik request")
      throw Object.assign(Error(r.error.message?.startsWith("Promo berubah")?"Promo berubah. Pilih ulang dan tinjau pesanan.":"Ditolak server. Periksa akses, shift, stok dan bukti sebelum melanjutkan."),{rollback:true});
    if(r.error)throw Error(op==="create"?"Profil belum tersimpan. Cari nomor dahulu.":"Tidak dapat memverifikasi respons. Periksa akses dan koneksi.");
@@ -361,11 +366,16 @@ export default function Store(){
      setCustomer({...customer,balance:r.balance});clearRewards();
    });
  }
+ function chooseGuest(focus=true){
+   setCustomer(null);setName("");setPhone("");setBirthday("");setConsent(false);setAdding(false);setGuest(true);clearRewards();
+   if(focus){scan.current?.focus();scan.current?.select();}
+ }
  function profile(op:"find"|"create"){
    void run(async()=>{
-     const r=await rpc(op,{phone,...(op==="create"?{name,birthday,consent}:{})});
-     if(!r?.id)throw Error("Nomor belum terdaftar.");
-     clearRewards();setCustomer(r);setAdding(false);setConsent(false);setBirthday("");setName("");setPhone("");
+     const r=await rpc(op,{phone,...(op==="create"?{name,birthday,profile_consent:consent}:{})});
+     if(!r?.id){setAdding(true);setError("Nomor belum terdaftar. Lengkapi profil atau lanjut sebagai tamu.");return;}
+     clearRewards();setCustomer(r);setAdding(false);setGuest(false);setConsent(false);setBirthday("");setName("");setPhone("");
+     refocus.current=true;
    });
  }
  function checkout(statusOnly=false){
@@ -387,7 +397,7 @@ export default function Store(){
      });
      if(r?.request!==order.request||(order.method===giftMethod&&(r.method!==giftMethod||r.paid!==0))||(order.payment_source&&(r.payment_source!==order.payment_source||r.method!==order.method||(order.payment_source==="staff_confirmed"&&(r.edc_bank??null)!==(order.edc_bank??null))))||r.total!==order.total||r.spent!==(order.redeem??0)||r.change!==order.paid-order.total||
        r.lines?.length!==order.lines.length||!r.lines.every((x:{movement:string})=>x.movement))throw Error("Bukti belum terverifikasi.");
-     localStorage.removeItem(storage);setPending(null);setRemoved(undefined);setCart([]);setStep(0);setCash("");setEdc("");setConfirmed(false);clearRewards();setCustomer(null);setItems([]);setSearched(false);
+     localStorage.removeItem(storage);setPending(null);setRemoved(undefined);setCart([]);setStep(0);setCash("");setEdc("");setConfirmed(false);chooseGuest(false);setGuest(false);setItems([]);setSearched(false);
      if(r.action==="checkout"&&r.time&&r.style)setCompleted({owner:identity,ticket:r as Ticket});
      setReceipt("Transaksi "+(r.receipt_no||r.request)+" · "+money(r.total)+(r.method===giftMethod?" · Gratis, tanpa pembayaran":" · Kembali "+money(r.change))+(r.balance!=null?" · Poin +"+r.earned+" / −"+r.spent+" · Saldo "+r.balance:""));
    }));
@@ -436,6 +446,28 @@ export default function Store(){
  {pending&&<p role="alert"><button disabled={busy} onClick={()=>checkout(true)}>Cek status</button>Permintaan tertunda · {money(pending.total)}. Jangan buat ulang. Periksa bersama admin sebelum mencoba kembali.</p>}
  {error&&<p role="alert">{error}</p>}{receipt&&<p role="status">{receipt}</p>}{lastTicket&&<button type="button" className="light" onClick={()=>showPanel("Struk transaksi")}>Lihat struk terakhir</button>}
  <div className="panels"><section>
+ {access.crm&&<div className="crmStart" aria-label="Pelanggan">
+ <div className="crmTitle"><h2>Pelanggan</h2><small>{customer?.name??(guest?"Tamu":"Opsional")}</small></div>
+ {customer||guest?<button type="button" className="light" disabled={frozen} onClick={()=>{chooseGuest(false);setGuest(false);setAdding(!customer);}}>
+ {customer?"Ganti pelanggan":"Tambahkan pelanggan"}
+ </button>:<>
+ <p><b>Sapa pelanggan dulu:</b> “Halo, Kak. Boleh tahu namanya?”</p>
+ <div className="row crmFields">
+ <label>Nama pelanggan<input autoComplete="off" value={name} maxLength={80} disabled={frozen} onChange={e=>setName(e.target.value)} placeholder="Nama pelanggan"/></label>
+ <label>Nomor HP<input autoComplete="off" type="tel" value={phone} maxLength={32} disabled={frozen} onChange={e=>{setPhone(e.target.value);setConsent(false);}} placeholder="08… atau +62…"/></label>
+ </div>
+ <div className="row crmActions">
+ <button type="button" disabled={frozen||!phone.trim()} onClick={()=>profile("find")}>Cari nomor</button>
+ <button type="button" className="light" disabled={frozen} onClick={()=>setAdding(!adding)}>{adding?"Tutup formulir":"+ Pelanggan baru"}</button>
+ <button type="button" className="light" disabled={frozen} onClick={()=>{setError("");chooseGuest();}}>Lanjut sebagai Tamu</button>
+ </div>
+ {adding&&<fieldset className="crmMore" disabled={frozen}>
+ <label>Ulang tahun (opsional)<input autoComplete="off" placeholder="MM-DD, contoh 04-23" value={birthday} maxLength={5} onChange={e=>setBirthday(e.target.value)}/></label>
+ <label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> Pelanggan setuju nama dan nomor HP disimpan</label>
+ <button type="button" disabled={!phone.trim()||!name.trim()||!consent} onClick={()=>profile("create")}>Simpan dan pilih</button>
+ </fieldset>}
+ </>}
+ </div>}
  <h2>Scan atau cari produk</h2>
  <form onSubmit={e=>{e.preventDefault();if(!query.trim()||frozen)return;const token=++serial.current;setSearchMessage("");void run(async()=>{
    if(token!==serial.current)return;try{
@@ -507,15 +539,6 @@ export default function Store(){
  {quote&&!saving&&!eventId&&<small>{choice==="none"?"Harga normal · tanpa promo":"Tidak ada promo yang sesuai."}</small>}
  {breakdown}
  <div className="sum">{saving&&!live?"Total simulasi":"Total"} <b>{money(due)}</b></div>
- </section><section>
- {access.crm===true?<><h2>Pelanggan <small>{customer?.name??"Tamu"}</small></h2>
- <div className="row"><input aria-label="Nomor HP" type="tel" placeholder="08… atau +62…" disabled={!access.crm||frozen} value={phone} onChange={e=>{setPhone(e.target.value);setCustomer(null);clearRewards();setConsent(false);}}/><button disabled={!access.crm||frozen||!phone} onClick={()=>profile("find")}>Cari</button></div>
- <button className="light" disabled={frozen} onClick={()=>setAdding(!adding)}>{adding?"Tutup":"+ Pelanggan baru"}</button>
- {customer&&<button disabled={frozen} onClick={()=>{setCustomer(null);clearRewards();}}>Lepas</button>}
- {adding&&<fieldset disabled={!access.crm||frozen}><label>Nama<input value={name} maxLength={80} onChange={e=>setName(e.target.value)}/></label><label>Ulang tahun opsional · MM-DD<input placeholder="04-23" value={birthday} maxLength={5} onChange={e=>setBirthday(e.target.value)}/></label>
- <label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> Setuju menerima WhatsApp</label>
- <button disabled={!phone||!name.trim()} onClick={()=>profile("create")}>Simpan dan pilih</button></fieldset>}
- <p>Tamu diperbolehkan.</p></>:<b>Tamu · CRM belum aktif</b>}
  </section><section aria-label="Loyalty">
  <h2>Loyalty <small>{member?customer?.balance+" poin":access.loyalty?"Keanggotaan":"Belum aktif"}</small></h2>
  {!access.loyalty?<p>Perolehan dan penukaran poin terkunci.</p>:!customer?<p>Pilih pelanggan untuk melihat saldo.</p>:!member?

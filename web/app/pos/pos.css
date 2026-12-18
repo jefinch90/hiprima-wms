@@ -140,3 +140,14 @@
 .hp-pos .posReport table{width:100%;border-collapse:collapse;text-align:left}
 .hp-pos .posReport :is(th,td){padding:8px;border-bottom:1px solid var(--edge);vertical-align:top}
 @media(max-width:660px){.hp-pos .posReportFilters{grid-template-columns:repeat(2,minmax(0,1fr))}.hp-pos .posReport table{min-width:660px}}
+
+/* CRM entry sits with product scan and follows its mobile visibility. */
+.hp-pos .crmStart{border:1px solid var(--edge);border-radius:12px;padding:12px;margin:0 0 14px;background:#f4f9f6}
+.hp-pos .crmTitle{display:flex;justify-content:space-between;align-items:baseline;gap:10px;overflow-wrap:anywhere}
+.hp-pos .crmTitle h2,.hp-pos .crmStart p{margin:0 0 6px}
+.hp-pos .crmFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.hp-pos .crmFields input,.hp-pos .crmMore input:not([type=checkbox]){width:100%;min-width:0;font-size:16px}
+.hp-pos .crmActions{flex-wrap:wrap;margin-top:8px}
+.hp-pos .crmMore{margin-top:8px;display:grid;gap:7px}
+.hp-pos[data-tools=true] .crmStart{display:none}
+@media(max-width:480px){.hp-pos .crmFields{grid-template-columns:minmax(0,1fr)}}
