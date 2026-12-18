@@ -121,9 +121,10 @@ function Paper({ticket,style,sample}:{ticket?:Ticket;style:Style;sample?:Sample}
  {ticket?.promo&&<div>{ticket.promo.scope==="sku"?"Total promo SKU":ticket.promo.scope==="receipt"?"Promo nota":"Promo"} {ticket.promo.title} v{ticket.promo.rev} {!ticket.kind&&<b>−{rp(ticket.promo.saving)}</b>}</div>}
  {ticket?.replacement&&<section>Pengganti <b>{ticket.replacement.sku} × {ticket.replacement.qty}</b>{rp(ticket.replacement.price*ticket.replacement.qty)}</section>}
  <hr/>{ticket?.kind?<b>{flow(ticket.delta)}</b>:<div className="grand">TOTAL <span>{rp(t.total)}</span></div>}
+ {t.method==="Gratis"?<p>Gratis · tanpa pembayaran</p>:<>
  <div>Metode <span>{t.method}</span></div>
  {!ticket?.kind&&<><div>Diterima <span>{rp(t.paid)}</span></div><div className="grand">KEMBALIAN <span>{rp(t.change)}</span></div></>}
- {t.method!=="Tunai"&&<small>Dicatat staf · bukan bukti settlement</small>}<hr/><b>{style.footer}</b>
+ {t.method!=="Tunai"&&<small>Dicatat staf · bukan bukti settlement</small>}</>}<hr/><b>{style.footer}</b>
  {!ticket&&<b>CONTOH CETAK · 58 mm</b>}</div>;
 }
 export function Operations({printable,continuePayment,backToCart,issue,sample,tab,setTab,desk,busy,pending,storage,refresh,run,rpc,block}:Props){

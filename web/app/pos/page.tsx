@@ -145,10 +145,13 @@ export default function Store(){
  const saving=quote?.saving??0;
  const total=gross-discount-(live?saving:0),paid=method==="Tunai"?Number(cash):total;
  const [cashError,setCashError]=useState("");
+ const giftMethod="Gratis";
+ const gift=!!access?.sales&&live&&typeof choice==="object"&&quote?.scope==="receipt"&&gross>0&&saving===gross&&total===0;
+ const giftPayment=pending?pending.method===giftMethod:gift;
  const staffEnabled=!!access?.sales&&!!access.staff_payments;
- const paymentReady=confirmed&&!!cart.length&&!invalidPoints&&(method==="Tunai"
+ const paymentReady=confirmed&&!!cart.length&&!invalidPoints&&(gift||(method==="Tunai"
    ?!!cash&&!cashError&&Number.isSafeInteger(paid)&&paid>=total
-   :staffEnabled&&total>0&&validRef(proof));
+   :staffEnabled&&total>0&&validRef(proof)));
 
  const needsQuote=(access?.sales===false||live)&&access?.loyalty===false;
  const reviewKey=!pending&&!blocked&&cart.length&&!invalidPoints&&(!needsQuote||quote)&&cart.every(x=>x.count<=x.qty)
@@ -166,7 +169,7 @@ export default function Store(){
  const scope=quote?.title??"";
  const linePromo=quote?.scope==="sku";
  const allocation=(x:Line)=>linePromo?quote?.allocation.find(a=>a.variant===x.variant&&a.location===x.location)?.discount??0:0;
- const sample=reviewKey?{method,tender:method==="Tunai"&&cash&&!cashError?paid:null,subtotal:gross,saving,scope,linePromo,points:discount,total:due,pilot:access?.sales===false,
+ const sample=reviewKey?{method:gift?giftMethod:method,tender:!gift&&method==="Tunai"&&cash&&!cashError?paid:null,subtotal:gross,saving,scope,linePromo,points:discount,total:due,pilot:access?.sales===false,
    lines:cart.map(x=>({product:x.product,sku:x.sku,color:x.color,size:x.size,qty:x.count,price:x.price,rack:source(x),discount:allocation(x)}))}:undefined;
  const hppLocked=live&&!!requestKey&&hppBlock===requestKey;
  const promoIssue=hppLocked?"Promo tidak bisa dipakai karena ada SKU tanpa riwayat HPP valid. Konfirmasi harga normal ke pelanggan sebelum lanjut.":stale?"Promo tidak berlaku lagi. Pilih ulang di keranjang.":"Harga dan promo belum terverifikasi.";
@@ -332,8 +335,8 @@ export default function Store(){
    void run(()=>navigator.locks.request(storage,async()=>{
      const prior=localStorage.getItem(storage);
      if(localStorage.getItem(storage+":ops")||prior!==(pending?JSON.stringify(pending):null))throw Error("Request berubah. Muat ulang.");
-     const order=pending??{shift:access.shift,redeem,earn_step:access.earn_step,redeem_value:access.redeem_value,store:access.store,request:crypto.randomUUID(),...(live&&quote?{choice,promo:quote.stamp}:{}),total,paid,method,confirmed,
-       ...(method==="Tunai"?{}:{payment_source:"staff" as const}),customer:customer?.id??null,evidence:method==="Tunai"?null:proof.trim(),
+     const order=pending??{shift:access.shift,redeem,earn_step:access.earn_step,redeem_value:access.redeem_value,store:access.store,request:crypto.randomUUID(),...(live&&quote?{choice,promo:quote.stamp}:{}),total,paid:gift?0:paid,method:gift?giftMethod:method,confirmed,
+       ...(gift||method==="Tunai"?{}:{payment_source:"staff" as const}),customer:customer?.id??null,evidence:gift||method==="Tunai"?null:proof.trim(),
        lines:cart.map(x=>({variant:x.variant,location:x.location,price:x.price,qty:x.count}))};
      localStorage.setItem(storage,JSON.stringify(order));setPending(order);
      const r=statusOnly?await rpc("status",{request:order.request,action:"checkout",payload:order}):await rpc("checkout",order).catch(e=>{
@@ -343,10 +346,10 @@ export default function Store(){
        }
        throw e;
      });
-     if(r?.request!==order.request||(order.payment_source==="staff"&&(r.payment_source!=="staff"||r.method!==order.method))||r.total!==order.total||r.spent!==(order.redeem??0)||r.change!==order.paid-order.total||
+     if(r?.request!==order.request||(order.method===giftMethod&&(r.method!==giftMethod||r.paid!==0))||(order.payment_source==="staff"&&(r.payment_source!=="staff"||r.method!==order.method))||r.total!==order.total||r.spent!==(order.redeem??0)||r.change!==order.paid-order.total||
        r.lines?.length!==order.lines.length||!r.lines.every((x:{movement:string})=>x.movement))throw Error("Bukti belum terverifikasi.");
      localStorage.removeItem(storage);setPending(null);setRemoved(undefined);setCart([]);setStep(0);setCash("");setProof("");setConfirmed(false);clearRewards();setCustomer(null);setItems([]);setSearched(false);
-     setReceipt("Transaksi "+r.request+" · "+money(r.total)+" · Kembali "+money(r.change)+(r.balance!=null?" · Poin +"+r.earned+" / −"+r.spent+" · Saldo "+r.balance:""));
+     setReceipt("Transaksi "+r.request+" · "+money(r.total)+(r.method===giftMethod?" · Gratis, tanpa pembayaran":" · Kembali "+money(r.change))+(r.balance!=null?" · Poin +"+r.earned+" / −"+r.spent+" · Saldo "+r.balance:""));
    }));
  }
  const [full,setFull]=useState(false),[screenHint,hint]=useState("");
@@ -474,10 +477,11 @@ export default function Store(){
  </section>
  <section id="paymentPanel" tabIndex={-1}><h2>Pembayaran</h2>
  {!accepted&&!pending&&<button className="light reviewOrder" disabled={!cart.length||frozen} onClick={()=>navigate(2)}>Tinjau pesanan</button>}
- <fieldset style={{display:"contents"}} disabled={!accepted&&!pending}><div className="row methods">{methods.map(x=><button key={x} disabled={frozen} aria-pressed={method===x} onClick={()=>{setMethod(x);setCash("");setCashError("");setConfirmed(false);setProof("");}}>{x}</button>)}</div>
+ <fieldset style={{display:"contents"}} disabled={!accepted&&!pending}>{!giftPayment&&<div className="row methods">{methods.map(x=><button key={x} disabled={frozen} aria-pressed={method===x} onClick={()=>{setMethod(x);setCash("");setCashError("");setConfirmed(false);setProof("");}}>{x}</button>)}</div>}
  {breakdown}
  <div className="amountDue"><span>Total tagihan{saving>0&&!live&&<small>Simulasi</small>}</span><strong>{money(due)}</strong></div>
- {method==="Tunai"?<>
+ {giftPayment?<><p>Promo menutup seluruh tagihan. Tidak ada pembayaran.</p>
+ <label><input type="checkbox" disabled={frozen} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> Konfirmasi serahkan barang gratis</label></>:method==="Tunai"?<>
  <label htmlFor="cashReceived">Uang diterima</label>
  <input className="cash" id="cashReceived" aria-label="Uang diterima" type="text" inputMode="numeric" autoComplete="off" placeholder="Nominal tunai" value={rupiah(cash)} disabled={frozen}
    onPaste={e=>{
@@ -526,7 +530,7 @@ export default function Store(){
  </>}
  </fieldset>
  {accepted&&sample?.pilot&&<button type="button" className="light printSample" disabled={frozen} onClick={()=>window.print()}>Cetak · SIMULASI</button>}
- <button className="pay" onClick={()=>checkout()} disabled={!access.sales||busy||blocked||(!pending&&!ready)}>{!access.sales?"Penjualan belum aktif":pending?"Coba ulang request yang sama":"Selesaikan transaksi"}</button>
+ <button className="pay" onClick={()=>checkout()} disabled={!access.sales||busy||blocked||(!pending&&!ready)}>{!access.sales?"Penjualan belum aktif":pending?"Coba ulang request yang sama":gift?"Selesaikan nota gratis":"Selesaikan transaksi"}</button>
  </section></div></div>
  <footer className="dock"><div><small>{cart.reduce((n,r)=>n+r.count,0)} pcs · {saving&&!live?"Total simulasi":"Total"}</small><b>{money(due)}</b></div>
  <button onClick={()=>navigate(step===2?0:step+1)}>{["Keranjang","Lanjut bayar","Scan lagi"][step]}</button></footer></main></div>;
