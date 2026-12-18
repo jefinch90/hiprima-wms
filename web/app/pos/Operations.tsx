@@ -6,8 +6,8 @@ type Style={logo:boolean;bits?:string;header:string;footer:string};
 export type Desk={cashier_name?:string|null;store:string;manager:boolean;supervisor:boolean;shift:string|null;style:Style;sales:boolean;reversals:boolean};
 type Rack={location:string;qc:string;rack:string};
 type Detail={net?:number;discount?:number;movement:string;product:string;sku:string;color?:string;size?:string;qty:number;price:number;location:string;variant:string;rack:string;qc?:string;destination?:string};
-type Close={expected:number;float:number;net:Record<string,number>;counted:number;difference:number};
-export type Ticket=Partial<Close>&{receipt_no?:string;cashier_name?:string|null;gross?:number;promo?:{scope?:"sku"|"receipt";title:string;rev:number;saving:number};action:string;request:string;operator:string;time:string;style:Style;lines:Detail[];total:number;method:string;paid:number;change:number;kind?:string;delta:number;sale?:string;replacement?:Detail};
+type Close={debit_edc?:Record<string,number>;expected:number;float:number;net:Record<string,number>;counted:number;difference:number};
+export type Ticket=Partial<Close>&{edc_bank?:"BCA"|"BNI"|null;receipt_no?:string;cashier_name?:string|null;gross?:number;promo?:{scope?:"sku"|"receipt";title:string;rev:number;saving:number};action:string;request:string;operator:string;time:string;style:Style;lines:Detail[];total:number;method:string;paid:number;change:number;kind?:string;delta:number;sale?:string;replacement?:Detail};
 type Case={id:string;sale_id:string;kind:string;reason:string;mine:boolean;status:string;parts:Detail[];delta:number;method:string;replacement?:Detail};
 type Task={op:string;p:Record<string,unknown>&{request:string}};
 type Sample={method?:string;tender?:number|null;subtotal:number;saving:number;scope:string;total:number;linePromo:boolean;points:number;pilot:boolean;
@@ -125,7 +125,7 @@ function Paper({ticket,style,sample,original=false}:{ticket?:Ticket;style:Style;
  {ticket?.promo&&<div>{ticket.promo.scope==="sku"?"Total promo SKU":ticket.promo.scope==="receipt"?"Promo nota":"Promo"} {ticket.promo.title} v{ticket.promo.rev} {!ticket.kind&&<b>−{rp(ticket.promo.saving)}</b>}</div>}
  {ticket?.replacement&&<section>Pengganti <b>{ticket.replacement.sku} × {ticket.replacement.qty}</b>{rp(ticket.replacement.price*ticket.replacement.qty)}</section>}
  <hr/>{ticket?.kind?<b>{flow(ticket.delta)}</b>:<div className="grand">TOTAL <span>{rp(t.total)}</span></div>}
- <div>Metode pembayaran <span>{t.method==="Gratis"?"Gratis · tanpa pembayaran":t.method||"—"}</span></div>
+ <div>Metode pembayaran <span>{t.method==="Gratis"?"Gratis · tanpa pembayaran":(t.method||"—")+(t.method==="Debit"&&ticket?.edc_bank?" · EDC "+ticket.edc_bank:"")}</span></div>
  {t.method!=="Gratis"&&<>
  {!ticket?.kind&&<><div>Diterima <span>{rp(t.paid)}</span></div><div className="grand">KEMBALIAN <span>{rp(t.change)}</span></div></>}
  {t.method!=="Tunai"&&<small>Dicatat staf · bukan bukti settlement</small>}</>}<hr/><b>{style.footer}</b>
@@ -225,6 +225,8 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
  <p>{desk.shift?"Shift aktif · "+desk.shift:"Belum buka shift"} · Nominal non-tunai adalah catatan staf, bukan settlement.</p>
  {summary&&<><p>Modal {rp(summary.float)} · Kas seharusnya {rp(summary.expected)}</p>
  {Object.entries(summary.net).map(([k,v])=><div key={k} className="row">{k}<b>{rp(v)}</b></div>)}
+ {summary.debit_edc&&<div><small>Rincian Debit per mesin EDC</small>
+ {Object.entries(summary.debit_edc).map(([k,v])=><div key={k} className="row">{k==="Tidak tercatat"?"Debit lama · EDC tidak tercatat":"EDC "+k}<b>{rp(v)}</b></div>)}</div>}
  <label><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/> Saya sudah mencocokkan tiap metode dengan kas, merchant dan EDC</label></>}
  <label>{desk.shift?"Kas terhitung":"Modal awal"}<input inputMode="numeric" value={cash} disabled={!desk.sales||locked} onChange={e=>{setCash(e.target.value);setChecked(false);}}/></label>
  {validCash&&<p>{summary?"Selisih "+rp(Number(cash)-summary.expected):rp(Number(cash))}</p>}
@@ -234,7 +236,7 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
  <form className="historySearch" onSubmit={e=>{e.preventDefault();reset();void run(()=>load(tab,id.trim()));}}><input aria-label="Nomor struk atau ID lama" aria-describedby="historyHelp" placeholder="POS-STORE-YYYYMMDD-0001" maxLength={64} value={id} onChange={e=>setId(e.target.value)}/><button disabled={busy}>Cari</button></form>
  {!history.length&&<p>Belum ada hasil.</p>}
  {history.map(t=>t.action==="close"?<p key={t.request}>{when(t.time)} · Tutup shift · Kas {rp(t.counted!)} · Selisih {rp(t.difference!)} · {Object.entries(t.net!).map(([k,v])=>k+" "+rp(v)).join(" / ")}</p>:
- <button key={t.request} className="light" disabled={busy} onClick={()=>{reset();setTicket(t);if(desk.reversals)void run(async()=>setRacks(await rpc("racks",{}) as Rack[]));}}>{when(t.time)} · {t.kind??"Struk"} · {t.method} · {rp(t.total??t.delta)} {t.promo&&"· "+t.promo.title} · {t.receipt_no||t.request.slice(0,8)}</button>)}
+ <button key={t.request} className="light" disabled={busy} onClick={()=>{reset();setTicket(t);if(desk.reversals)void run(async()=>setRacks(await rpc("racks",{}) as Rack[]));}}>{when(t.time)} · {t.kind??"Struk"} · {t.method}{t.edc_bank?" · EDC "+t.edc_bank:""} · {rp(t.total??t.delta)} {t.promo&&"· "+t.promo.title} · {t.receipt_no||t.request.slice(0,8)}</button>)}
  {ticket?.action==="checkout"&&<fieldset disabled={locked||!desk.reversals||!desk.shift}>
  <h3>Ajukan koreksi · perlu supervisor lain</h3>
  <select aria-label="Jenis koreksi" value={kind} onChange={e=>setKind(e.target.value)}>{["Retur","Tukar","Void"].map(k=><option key={k}>{k}</option>)}</select>

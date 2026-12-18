@@ -13,7 +13,7 @@ type Customer={id:string;name:string;balance:number|null};
 type Choice="best"|"none"|{id:string;rev:number};
 type Option={id:string;rev:number;title:string;saving:number;scope:"sku"|"receipt"};
 type Allocation={variant:string;location:string;discount:number;net:number};
-type Order={choice?:Choice;promo?:object;shift:string|null;payment_source?:"staff";redeem:number;earn_step:number|null;redeem_value:number|null;request:string;store:string;lines:{variant:string;location:string;qty:number;price:number}[];total:number;method:string;paid:number;confirmed:boolean;evidence:string|null;customer:string|null};
+type Order={choice?:Choice;promo?:object;shift:string|null;payment_source?:"staff"|"staff_confirmed";edc_bank?:"BCA"|"BNI";redeem:number;earn_step:number|null;redeem_value:number|null;request:string;store:string;lines:{variant:string;location:string;qty:number;price:number}[];total:number;method:string;paid:number;confirmed:boolean;evidence:string|null;customer:string|null};
 const money=(n:number)=>"Rp"+n.toLocaleString("id-ID");
 const key=(r:Row)=>r.variant+":"+r.location;
 function stockText(qty:number,inCart:number){
@@ -43,8 +43,8 @@ function source(r:Row){
  return [name?.toLowerCase()!==code.toLowerCase()?name:null,"Rak "+code].filter(Boolean).join(" · ");
 }
 const details=(r:Row)=>[r.color,r.size,r.sku].filter(Boolean).join(" · ");
-const methods=["Tunai","QRIS","Debit","Kredit"];
-const validRef=(v:string)=>/^[A-Z0-9]{8,32}$/.test(v)&&/[A-Z]/.test(v)&&/\d/.test(v)&&!/\d{7}/.test(v);
+const methods=["Tunai","QRIS","Debit","Kredit","Transfer"];
+const banks=["BCA","BNI"] as const;
 const digits=(s:string)=>s.replace(/\D/g,"");
 const rupiah=(v:string)=>v?money(Number(v)):"";
 function caretAfter(value:string,n:number){
@@ -67,7 +67,7 @@ export default function Store(){
  const [cart,setCart]=useState<Line[]>([]),[pending,setPending]=useState<Order|null>(null);
  const [customer,setCustomer]=useState<Customer|null>(null),[phone,setPhone]=useState(""),[name,setName]=useState("");
  const [birthday,setBirthday]=useState(""),[consent,setConsent]=useState(false),[adding,setAdding]=useState(false);
- const [method,setMethod]=useState("Tunai"),[cash,setCash]=useState(""),[proof,setProof]=useState(""),[confirmed,setConfirmed]=useState(false);
+ const [method,setMethod]=useState("Tunai"),[cash,setCash]=useState(""),[edc,setEdc]=useState<""|"BCA"|"BNI">(""),[confirmed,setConfirmed]=useState(false);
  const [receipt,setReceipt]=useState("");
  const [completed,setCompleted]=useState<{owner:string;ticket:Ticket}>();
  const lastTicket=completed?.owner===identity?completed?.ticket:undefined;
@@ -153,7 +153,7 @@ export default function Store(){
  const staffEnabled=!!access?.sales&&!!access.staff_payments;
  const paymentReady=confirmed&&!!cart.length&&!invalidPoints&&(gift||(method==="Tunai"
    ?!!cash&&!cashError&&Number.isSafeInteger(paid)&&paid>=total
-   :staffEnabled&&total>0&&validRef(proof)));
+   :staffEnabled&&total>0&&(method!=="Debit"||!!edc)));
 
  const needsQuote=(access?.sales===false||live)&&access?.loyalty===false;
  const reviewKey=!pending&&!blocked&&cart.length&&!invalidPoints&&(!needsQuote||quote)&&cart.every(x=>x.count<=x.qty)
@@ -162,7 +162,7 @@ export default function Store(){
  useEffect(()=>{
    if(!cart.length){choose("none");requireChoice(false)}
    if(!pending&&!accepted){
-     accept("");setConfirmed(false);setProof("");setCash("");setCashError("");
+     accept("");setConfirmed(false);setEdc("");setCash("");setCashError("");
      if(step===2)setStep(1);
    }
  },[accepted,reviewKey,pending,step,cart.length]);
@@ -181,7 +181,7 @@ export default function Store(){
    <small>{scope}</small>
  </div>;
  function resetQuote(){
-   accept("");setTrial(null);setCash("");setCashError("");setConfirmed(false);setProof("");
+   accept("");setTrial(null);setCash("");setCashError("");setConfirmed(false);setEdc("");
  }
  function goPay(){
    showPanel("");setStep(2);
@@ -212,7 +212,7 @@ export default function Store(){
    const next=await rpc("access",{});
    if(next?.store!==access?.store)throw Error("Gudang berubah.");
    if(next.sales!==access?.sales||next.loyalty!==access?.loyalty||next.promo_live!==access?.promo_live){resetQuote();choose("none");requireChoice(false);}
-   if(next.shift!==access?.shift){setConfirmed(false);setProof("");}
+   if(next.shift!==access?.shift){setConfirmed(false);setEdc("");}
    setAccess(next);
  }
  function undo(){
@@ -305,7 +305,7 @@ export default function Store(){
  }
  function change(r:Row,delta:number){
    if(frozen)return;
-   setReceipt("");setConfirmed(false);setProof("");
+   setReceipt("");setConfirmed(false);setEdc("");
    const found=cart.find(x=>key(x)===key(r));
    if(found&&found.price!==r.price){setError("Harga berubah. Hapus baris lama dahulu.");return;}
    const count=(found?.count??0)+delta;
@@ -314,7 +314,7 @@ export default function Store(){
    setCart(prev=>found?prev.map(x=>key(x)===key(r)?{...x,count}:x).filter(x=>x.count>0):[...prev,{...r,count}]);
  }
  function clearRewards(){
-   setRedemption("");setOptIn(false);setConfirmed(false);setProof("");
+   setRedemption("");setOptIn(false);setConfirmed(false);setEdc("");
  }
  function join(){
    if(!customer||!optIn||!access?.loyalty||frozen)return;
@@ -338,19 +338,19 @@ export default function Store(){
      const prior=localStorage.getItem(storage);
      if(localStorage.getItem(storage+":ops")||prior!==(pending?JSON.stringify(pending):null))throw Error("Request berubah. Muat ulang.");
      const order=pending??{shift:access.shift,redeem,earn_step:access.earn_step,redeem_value:access.redeem_value,store:access.store,request:crypto.randomUUID(),...(live&&quote?{choice,promo:quote.stamp}:{}),total,paid:gift?0:paid,method:gift?giftMethod:method,confirmed,
-       ...(gift||method==="Tunai"?{}:{payment_source:"staff" as const}),customer:customer?.id??null,evidence:gift||method==="Tunai"?null:proof.trim(),
+       ...(gift||method==="Tunai"?{}:{payment_source:"staff_confirmed" as const,...(method==="Debit"&&edc?{edc_bank:edc}:{})}),customer:customer?.id??null,evidence:null,
        lines:cart.map(x=>({variant:x.variant,location:x.location,price:x.price,qty:x.count}))};
      localStorage.setItem(storage,JSON.stringify(order));setPending(order);
      const r=statusOnly?await rpc("status",{request:order.request,action:"checkout",payload:order}):await rpc("checkout",order).catch(e=>{
        if(e?.rollback&&live&&choice!=="best"&&e.message.startsWith("Promo berubah"))requireChoice(true);
        if(!pending&&e?.rollback&&localStorage.getItem(storage)===JSON.stringify(order)){
-         localStorage.removeItem(storage);setPending(null);setConfirmed(false);setProof("");accept("");reload(v=>v+1);
+         localStorage.removeItem(storage);setPending(null);setConfirmed(false);setEdc("");accept("");reload(v=>v+1);
        }
        throw e;
      });
-     if(r?.request!==order.request||(order.method===giftMethod&&(r.method!==giftMethod||r.paid!==0))||(order.payment_source==="staff"&&(r.payment_source!=="staff"||r.method!==order.method))||r.total!==order.total||r.spent!==(order.redeem??0)||r.change!==order.paid-order.total||
+     if(r?.request!==order.request||(order.method===giftMethod&&(r.method!==giftMethod||r.paid!==0))||(order.payment_source&&(r.payment_source!==order.payment_source||r.method!==order.method||(order.payment_source==="staff_confirmed"&&(r.edc_bank??null)!==(order.edc_bank??null))))||r.total!==order.total||r.spent!==(order.redeem??0)||r.change!==order.paid-order.total||
        r.lines?.length!==order.lines.length||!r.lines.every((x:{movement:string})=>x.movement))throw Error("Bukti belum terverifikasi.");
-     localStorage.removeItem(storage);setPending(null);setRemoved(undefined);setCart([]);setStep(0);setCash("");setProof("");setConfirmed(false);clearRewards();setCustomer(null);setItems([]);setSearched(false);
+     localStorage.removeItem(storage);setPending(null);setRemoved(undefined);setCart([]);setStep(0);setCash("");setEdc("");setConfirmed(false);clearRewards();setCustomer(null);setItems([]);setSearched(false);
      if(r.action==="checkout"&&r.time&&r.style)setCompleted({owner:identity,ticket:r as Ticket});
      setReceipt("Transaksi "+(r.receipt_no||r.request)+" · "+money(r.total)+(r.method===giftMethod?" · Gratis, tanpa pembayaran":" · Kembali "+money(r.change))+(r.balance!=null?" · Poin +"+r.earned+" / −"+r.spent+" · Saldo "+r.balance:""));
    }));
@@ -476,12 +476,12 @@ export default function Store(){
  {!access.loyalty?<p>Perolehan dan penukaran poin terkunci.</p>:!customer?<p>Pilih pelanggan untuk melihat saldo.</p>:!member?
  <><label><input type="checkbox" disabled={frozen} checked={optIn} onChange={e=>setOptIn(e.target.checked)}/> Pelanggan setuju menjadi anggota loyalty</label>
  <button disabled={!optIn||frozen} onClick={join}>Daftar anggota</button></>:
- <><label>Tukar poin · Maks. {limit}<input type="number" min={0} max={limit} disabled={frozen||!access.sales} value={redemption} onChange={e=>{setRedemption(e.target.value);setConfirmed(false);setProof("");}}/></label>
+ <><label>Tukar poin · Maks. {limit}<input type="number" min={0} max={limit} disabled={frozen||!access.sales} value={redemption} onChange={e=>{setRedemption(e.target.value);setConfirmed(false);setEdc("");}}/></label>
  {invalidPoints?<p role="alert">Jumlah poin tidak valid.</p>:<p>Potongan {money(discount)} · Estimasi +{Math.floor(total/(access.earn_step||Infinity))} poin setelah transaksi berhasil.</p>}</>}
  </section>
  <section id="paymentPanel" tabIndex={-1}><h2>Pembayaran</h2>
  {!accepted&&!pending&&<button className="light reviewOrder" disabled={!cart.length||frozen} onClick={()=>navigate(2)}>Tinjau pesanan</button>}
- <fieldset style={{display:"contents"}} disabled={!accepted&&!pending}>{!giftPayment&&<div className="row methods">{methods.map(x=><button key={x} disabled={frozen} aria-pressed={method===x} onClick={()=>{setMethod(x);setCash("");setCashError("");setConfirmed(false);setProof("");}}>{x}</button>)}</div>}
+ <fieldset style={{display:"contents"}} disabled={!accepted&&!pending}>{!giftPayment&&<div className="row methods">{methods.map(x=><button key={x} disabled={frozen} aria-pressed={method===x} onClick={()=>{setMethod(x);setCash("");setCashError("");setConfirmed(false);setEdc("");}}>{x}</button>)}</div>}
  {breakdown}
  <div className="amountDue"><span>Total tagihan{saving>0&&!live&&<small>Simulasi</small>}</span><strong>{money(due)}</strong></div>
  {giftPayment?<><p>Promo menutup seluruh tagihan. Tidak ada pembayaran.</p>
@@ -524,12 +524,11 @@ export default function Store(){
    <div className="change" data-short={paid<due} role="status"><span>{paid<due?"Kurang bayar":paid===due?"Bayar pas":"Kembalian"}</span><strong>{money(Math.abs(paid-due))}</strong></div>}
  {access.sales&&<label><input type="checkbox" disabled={frozen||!cash||paid<total||!cart.length} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> Tunai sudah diterima</label>}
  </>:<>
- <p>Periksa status berhasil dan nominal <b>{money(due)}</b> di {method==="QRIS"?"aplikasi merchant":"terminal EDC"}. POS hanya mencatat konfirmasi staf.</p>
- <label>Referensi transaksi
- <input disabled={frozen||!staffEnabled||!cart.length} value={proof} autoComplete="off" placeholder="ID transaksi merchant / EDC" onChange={e=>{setProof(e.target.value);setConfirmed(false);}}/></label>
- <p>Jangan masukkan nomor kartu, CVV, PIN, OTP atau data pribadi.</p>
- {proof&&!validRef(proof)&&<p role="alert">Referensi belum didukung. Gunakan ID asli 8–32 huruf kapital dan angka, maksimal 6 angka berurutan.</p>}
- <label><input type="checkbox" disabled={frozen||!staffEnabled||!validRef(proof)||!cart.length||total<=0} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> Saya sudah memeriksa bukti {method} berhasil sebesar {money(due)}.</label>
+ {method==="Debit"&&<fieldset className="mt-2"><legend>Pilih mesin EDC</legend><div className="row" role="group" aria-label="Mesin EDC Debit">
+ {banks.map(bank=><button type="button" className="light" key={bank} disabled={frozen||!staffEnabled} aria-pressed={edc===bank} onClick={()=>{setEdc(bank);setConfirmed(false);}}>EDC {bank}</button>)}
+ </div></fieldset>}
+ <p>{method==="Transfer"?<>Cek dana <b>{money(due)}</b> sudah masuk di rekening toko. Jangan mengandalkan screenshot pelanggan.</>:<>Periksa status berhasil dan nominal <b>{money(due)}</b> di {method==="QRIS"?"aplikasi merchant":method==="Debit"&&edc?"EDC "+edc:"terminal EDC"}.</>} POS hanya mencatat konfirmasi staf.</p>
+ <label><input type="checkbox" disabled={frozen||!staffEnabled||(method==="Debit"&&!edc)||!cart.length||total<=0} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> {method==="Transfer"?"Saya sudah memastikan dana masuk sebesar ":"Saya sudah memeriksa pembayaran "+method+" berhasil sebesar "}{money(due)}.</label>
  {!staffEnabled&&<p>Konfirmasi staf belum aktif.</p>}
  </>}
  </fieldset>

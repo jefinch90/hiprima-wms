@@ -33,8 +33,9 @@
 .hp-pos .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:white}
 .hp-pos .thumb img[hidden]{display:none}
 @media(max-width:480px){.hp-pos article.match{grid-template-columns:36px minmax(0,1fr)}.hp-pos article.match>div:last-child{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}}
-.hp-pos .methods{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.hp-pos .methods{display:grid;grid-template-columns:repeat(auto-fit,minmax(60px,1fr));gap:4px}
 .hp-pos .methods button{padding-inline:2px;font-size:13px}
+.hp-pos [aria-label="Mesin EDC Debit"] button[aria-pressed="true"]{color:#fff;background:#236551}
 .hp-pos .cash{font-size:19px;text-align:right;font-weight:650}
 .hp-pos .change{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;padding:12px;margin:6px 0;border-radius:10px;background:#174838;color:white;font-weight:650}
 .hp-pos .change[data-short=true]{background:#783514}
