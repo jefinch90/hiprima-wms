@@ -332,7 +332,8 @@ export default function Store(){
    finally{lock.current=false;setBusy(false);}
  }
  async function rpc(op:string,fields:object){
-   const r=await db.rpc("wms_pos_store_v1",{op,p:{store:access?.store,...fields}});
+   const p={store:access?.store,...fields};
+   const r=op==="report"?await db.rpc("wms_pos_store_report_v1",{p}):await db.rpc("wms_pos_store_v1",{op,p});
    if(r.error&&["P0001","P0002","23505","23514"].includes(r.error.code)&&r.error.message!=="Konflik request")
      throw Object.assign(Error(r.error.message?.startsWith("Promo berubah")?"Promo berubah. Pilih ulang dan tinjau pesanan.":"Ditolak server. Periksa akses, shift, stok dan bukti sebelum melanjutkan."),{rollback:true});
    if(r.error)throw Error(op==="create"?"Profil belum tersimpan. Cari nomor dahulu.":"Tidak dapat memverifikasi respons. Periksa akses dan koneksi.");

@@ -3,6 +3,7 @@ import {useState} from "react";
 import {createPortal} from "react-dom";
 
 type Style={logo:boolean;bits?:string;header:string;footer:string};
+import SalesReport from "./SalesReport";
 export type Desk={cashier_name?:string|null;store:string;manager:boolean;supervisor:boolean;shift:string|null;style:Style;sales:boolean;reversals:boolean};
 type Rack={location:string;qc:string;rack:string};
 type Detail={net?:number;discount?:number;movement:string;product:string;sku:string;color?:string;size?:string;qty:number;price:number;location:string;variant:string;rack:string;qc?:string;destination?:string};
@@ -191,6 +192,7 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
  {[
    ["Shift",desk.shift?"Shift aktif · Rekonsiliasi":"Modal awal dan tutup shift"],
    ["Riwayat","Cari transaksi dan cetak ulang"],
+   ...(desk.supervisor?[["Laporan penjualan","Omzet STORE dan ekspor detail"]]:[]),
    ["Persetujuan","Periksa pengajuan koreksi"],
    ["Struk",desk.manager?"Logo, header, footer dan cetak tes":"Pratinjau dan cetak tes"],
  ].map(([name,hint])=><button key={name} disabled={busy} onClick={()=>open(name)}>
@@ -201,7 +203,7 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
  <button disabled={busy} onClick={()=>send(task.op,{},"status")}>Cek status</button>
  <button disabled={busy} onClick={()=>send(task.op,{},"retry")}>Ulangi request sama</button></aside>}
  {!tab&&printable&&sample&&createPortal(<div className="posPrint"><Paper sample={sample} style={style}/></div>,document.body)}
- {tab&&tab!=="Lainnya"&&<section className="desk"><div className="row"><h2>{tab}</h2><button className="light" disabled={busy} onClick={()=>review?backToCart():open("Lainnya")}>{review?"Kembali edit":"← Lainnya"}</button></div>
+ {tab&&tab!=="Lainnya"&&<section className={tab==="Laporan penjualan"?"desk reportDesk":"desk"}><div className="row"><h2>{tab}</h2><button className="light" disabled={busy} onClick={()=>review?backToCart():open("Lainnya")}>{review?"Kembali edit":"← Lainnya"}</button></div>
  {tab==="Struk"&&<>
  {desk.manager&&<fieldset disabled={locked}>
  <label><input type="checkbox" checked={style.logo} onChange={e=>setStyle({...style,logo:e.target.checked})}/> Tampilkan logo</label>
@@ -246,15 +248,16 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
  <label>{desk.shift?"Kas terhitung":"Modal awal"}<input inputMode="numeric" value={cash} disabled={!desk.sales||locked} onChange={e=>{setCash(e.target.value);setChecked(false);}}/></label>
  {validCash&&<p>{summary?"Selisih "+rp(Number(cash)-summary.expected):rp(Number(cash))}</p>}
  <button disabled={locked||!desk.sales||!validCash||!!desk.shift&&(!checked||!summary)} onClick={()=>send(desk.shift?"close":"open",{cash:Number(cash),summary,confirmed:checked})}>{desk.shift?"Tutup shift":"Buka shift"}</button></>}
+ {tab==="Laporan penjualan"&&desk.supervisor&&<SalesReport rpc={p=>rpc("report",p)}/>}
  {tab==="Riwayat"&&<>
  <p id="historyHelp">Cari dengan nomor struk atau ID transaksi lama. Kosongkan untuk melihat 50 transaksi terbaru.</p>
  <form className="historySearch" onSubmit={e=>{e.preventDefault();reset();void run(()=>load(tab,id.trim()));}}><input aria-label="Nomor struk atau ID lama" aria-describedby="historyHelp" placeholder="POS-STORE-YYYYMMDD-0001" maxLength={64} value={id} onChange={e=>setId(e.target.value)}/><button disabled={busy}>Cari</button></form>
  {!history.length&&<p>Belum ada hasil.</p>}
  {history.map(t=>t.action==="close"?<p key={t.request}>{when(t.time)} · Tutup shift · Kas {rp(t.counted!)} · Selisih {rp(t.difference!)} · {Object.entries(t.net!).map(([k,v])=>k+" "+rp(v)).join(" / ")}</p>:
- <button key={t.request} className="light" disabled={busy} onClick={()=>{reset();setTicket(t);if(desk.reversals)void run(async()=>setRacks(await rpc("racks",{}) as Rack[]));}}>{when(t.time)} · {t.kind??"Struk"} · {t.method}{t.edc_bank?" · EDC "+t.edc_bank:""} · {rp(t.total??t.delta)} {t.promo&&"· "+t.promo.title} · {t.receipt_no||t.request.slice(0,8)}</button>)}
+ <button key={t.request} className="light" disabled={busy} onClick={()=>{reset();setKind("Retur");setTicket(t);if(desk.reversals)void run(async()=>setRacks(await rpc("racks",{}) as Rack[]));}}>{when(t.time)} · {t.kind??"Struk"} · {t.method}{t.edc_bank?" · EDC "+t.edc_bank:""} · {rp(t.total??t.delta)} {t.promo&&"· "+t.promo.title} · {t.receipt_no||t.request.slice(0,8)}</button>)}
  {ticket?.action==="checkout"&&<fieldset disabled={locked||!desk.reversals||!desk.shift}>
  <h3>Ajukan koreksi · perlu supervisor lain</h3>
- <select aria-label="Jenis koreksi" value={kind} onChange={e=>setKind(e.target.value)}>{["Retur","Tukar","Void"].map(k=><option key={k}>{k}</option>)}</select>
+ <select aria-label="Jenis koreksi" value={kind} onChange={e=>setKind(e.target.value)}>{(ticket.method==="Gratis"?["Retur","Void"]:["Retur","Tukar","Void"]).map(k=><option key={k}>{k}</option>)}</select>
  <select aria-label="Alasan" value={reason} onChange={e=>setReason(e.target.value)}>{["Ukuran","Kondisi","Salah transaksi","Berubah pikiran"].map(k=><option key={k}>{k}</option>)}</select>
  {kind==="Void"?<p>Seluruh struk kembali NORMAL ke rak asal. Hanya jika semua barang utuh.</p>:<>
  <select aria-label="Barang asal" value={index} onChange={e=>{setIndex(+e.target.value);setQty("1");setSwap(undefined);}}>{ticket.lines.map((l,i)=><option value={i} key={i}>{l.sku} · {l.rack} × {l.qty}</option>)}</select>
@@ -276,8 +279,8 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
  {c.mine&&c.status==="Disetujui"&&<button disabled={locked||!desk.shift} onClick={()=>{setChosen(c);setPhysical(false);setChecked(false);setEvidence("");}}>Periksa pelaksanaan</button>}
  </div></article>)}
  {chosen&&<fieldset disabled={locked||!desk.shift||!desk.reversals}><b>{chosen.sale_id} · {flow(chosen.delta)} · {chosen.method}</b>
- <p>Dana diproses di luar POS. Gunakan metode asal dan periksa bukti. Jangan masukkan data kartu atau data pribadi.</p>
- {!!chosen.delta&&chosen.method!=="Tunai"&&<input placeholder="Referensi eksternal" value={evidence} onChange={e=>{setEvidence(e.target.value);setChecked(false);}}/>}
+ <p>{chosen.method==="Gratis"?"Struk gratis. Tidak ada dana yang dikembalikan.":"Dana diproses di luar POS. Gunakan metode asal dan periksa bukti. Jangan masukkan data kartu atau data pribadi."}</p>
+ {!!chosen.delta&&chosen.method!=="Tunai"&&<input placeholder={chosen.method==="Transfer"?"Referensi transfer pengembalian":"Referensi eksternal"} value={evidence} onChange={e=>{setEvidence(e.target.value);setChecked(false);}}/>}
  <label><input type="checkbox" checked={physical} onChange={e=>setPhysical(e.target.checked)}/> Fisik, jumlah, QC dan rak sudah diperiksa</label>
  <label><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/> Saya memverifikasi selisih dan penyelesaian manual</label>
  <button disabled={!physical||!checked||!!chosen.delta&&chosen.method!=="Tunai"&&(!/^[A-Z0-9]{8,32}$/.test(evidence)||!/[A-Z]/.test(evidence)||!/[0-9]/.test(evidence)||/[0-9]{7}/.test(evidence))} onClick={()=>send("execute",{case:chosen.id,physical,confirmed:checked,delta:chosen.delta,evidence:evidence||null})}>Catat pelaksanaan</button></fieldset>}</>}

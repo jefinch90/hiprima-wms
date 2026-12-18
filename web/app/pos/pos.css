@@ -125,3 +125,18 @@
 .hp-pos .screenMode{margin-left:auto}@media(max-width:960px){.hp-pos .screenMode[aria-pressed=false]{display:none}}
 
 [data-pos-full="true"] > :not(main){display:none!important}
+
+.hp-pos .reportDesk{max-width:1040px}
+.hp-pos .posReportFilters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:8px}
+.hp-pos .posReportFilters label{margin:0;min-width:0}
+.hp-pos .posReportFilters :is(input,select){width:100%;box-sizing:border-box;margin:3px 0}
+.hp-pos .posReportFilters select{margin-left:0}
+.hp-pos .posReportMetrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin:12px 0}
+.hp-pos .posReportMetrics div{padding:10px;background:#e5f1e9;border-radius:10px}
+.hp-pos .posReportMetrics b{display:block}
+.hp-pos .posReportMethods{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.hp-pos .posReportMethods span{padding:4px 8px;background:#f4f8f5;border:1px solid var(--edge);border-radius:8px}
+.hp-pos .posReportScroll{overflow:auto;margin-top:8px}
+.hp-pos .posReport table{width:100%;border-collapse:collapse;text-align:left}
+.hp-pos .posReport :is(th,td){padding:8px;border-bottom:1px solid var(--edge);vertical-align:top}
+@media(max-width:660px){.hp-pos .posReportFilters{grid-template-columns:repeat(2,minmax(0,1fr))}.hp-pos .posReport table{min-width:660px}}
