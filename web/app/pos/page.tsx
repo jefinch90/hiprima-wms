@@ -3,7 +3,7 @@ import {useEffect,useMemo,useRef,useState} from "react";
 import Clearance from "./Clearance";
 import Sidebar from "@/components/Sidebar";
 import {createClient} from "@/utils/supabase/client";
-import {Operations,type Desk} from "./Operations";
+import {Operations,type Desk,type Ticket} from "./Operations";
 import "./pos.css";
 
 type Row={variant:string;location:string;sku:string;barcode:string|null;product:string;color:string;size:string;source:string;rack:string;qty:number;price:number};
@@ -69,6 +69,8 @@ export default function Store(){
  const [birthday,setBirthday]=useState(""),[consent,setConsent]=useState(false),[adding,setAdding]=useState(false);
  const [method,setMethod]=useState("Tunai"),[cash,setCash]=useState(""),[proof,setProof]=useState(""),[confirmed,setConfirmed]=useState(false);
  const [receipt,setReceipt]=useState("");
+ const [completed,setCompleted]=useState<{owner:string;ticket:Ticket}>();
+ const lastTicket=completed?.owner===identity?completed?.ticket:undefined;
  const [redemption,setRedemption]=useState(""),[optIn,setOptIn]=useState(false);
  const member=!!access?.loyalty&&customer?.balance!=null;
  const gross=cart.reduce((s,x)=>s+x.price*x.count,0);
@@ -349,7 +351,8 @@ export default function Store(){
      if(r?.request!==order.request||(order.method===giftMethod&&(r.method!==giftMethod||r.paid!==0))||(order.payment_source==="staff"&&(r.payment_source!=="staff"||r.method!==order.method))||r.total!==order.total||r.spent!==(order.redeem??0)||r.change!==order.paid-order.total||
        r.lines?.length!==order.lines.length||!r.lines.every((x:{movement:string})=>x.movement))throw Error("Bukti belum terverifikasi.");
      localStorage.removeItem(storage);setPending(null);setRemoved(undefined);setCart([]);setStep(0);setCash("");setProof("");setConfirmed(false);clearRewards();setCustomer(null);setItems([]);setSearched(false);
-     setReceipt("Transaksi "+r.request+" · "+money(r.total)+(r.method===giftMethod?" · Gratis, tanpa pembayaran":" · Kembali "+money(r.change))+(r.balance!=null?" · Poin +"+r.earned+" / −"+r.spent+" · Saldo "+r.balance:""));
+     if(r.action==="checkout"&&r.time&&r.style)setCompleted({owner:identity,ticket:r as Ticket});
+     setReceipt("Transaksi "+(r.receipt_no||r.request)+" · "+money(r.total)+(r.method===giftMethod?" · Gratis, tanpa pembayaran":" · Kembali "+money(r.change))+(r.balance!=null?" · Poin +"+r.earned+" / −"+r.spent+" · Saldo "+r.balance:""));
    }));
  }
  const [full,setFull]=useState(false),[screenHint,hint]=useState("");
@@ -376,16 +379,17 @@ export default function Store(){
  if(!access)return <div className="flex"><Sidebar/><main className="p-6" role="status">{error||"Memeriksa akses STORE…"}</main></div>;
  if(eventId)return <div className="flex min-h-screen" data-pos-full={full}><Sidebar/><Clearance key={identity+eventId} id={eventId} store={access.store} identity={identity} toggle={toggleScreen} full={full}/></div>;
  return <div className="flex min-h-screen" data-pos-full={full}><Sidebar/><main className="hp-pos" data-step={step} data-tools={!!panel}>
- <header><div><h1>Kasir Store</h1><small>Gudang Offline Store</small></div>
+ <header><div><h1>Kasir Store</h1><small>Gudang Offline Store</small>
+ <p className="mt-1 text-sm break-words">Kasir: <b>{access.cashier_name||"Nama akun belum diisi"}</b> · {access.shift?"Shift aktif":"Belum buka shift"}</p></div>
  <button className="screenMode light" type="button" aria-pressed={full} onClick={toggleScreen}>{full?"Keluar layar penuh":"Layar penuh"}</button>
  <button className="more" aria-expanded={!!panel} disabled={busy} onClick={()=>showPanel(panel?"":"Lainnya")}>{panel?"← Ke kasir":"Lainnya ⋯"}</button></header>
  {screenHint&&<p role="status">{screenHint}</p>}
  {!access.sales&&<p className="banner pilot"><b>Pilot · Penjualan terkunci</b> · Stok tidak dipesan.</p>}
- <Operations printable={accepted&&!!sample?.pilot} sample={sample} continuePayment={continuePayment} backToCart={backToCart} issue={promoIssue} tab={panel} setTab={showPanel} key={identity} desk={access} storage={storage} busy={busy} pending={!!pending} refresh={refresh} run={run} rpc={rpc} block={setBlocked}/>
+ <Operations lastTicket={lastTicket} printable={accepted&&!!sample?.pilot} sample={sample} continuePayment={continuePayment} backToCart={backToCart} issue={promoIssue} tab={panel} setTab={showPanel} key={identity} desk={access} storage={storage} busy={busy} pending={!!pending} refresh={refresh} run={run} rpc={rpc} block={setBlocked}/>
  <nav className="steps">{["Produk","Keranjang","Bayar"].map((label,n)=><button key={label} aria-pressed={step===n} onClick={()=>navigate(n)}>{label}</button>)}</nav>
  {!panel&&access.sales&&!access.shift&&<p className="banner">Buka shift di Lainnya → Shift.</p>}
  {pending&&<p role="alert"><button disabled={busy} onClick={()=>checkout(true)}>Cek status</button>Permintaan tertunda · {money(pending.total)}. Jangan buat ulang. Periksa bersama admin sebelum mencoba kembali.</p>}
- {error&&<p role="alert">{error}</p>}{receipt&&<p role="status">{receipt}</p>}
+ {error&&<p role="alert">{error}</p>}{receipt&&<p role="status">{receipt}</p>}{lastTicket&&<button type="button" className="light" onClick={()=>showPanel("Struk transaksi")}>Lihat struk terakhir</button>}
  <div className="panels"><section>
  <h2>Scan atau cari produk</h2>
  <form onSubmit={e=>{e.preventDefault();if(!query.trim()||frozen)return;const token=++serial.current;setSearchMessage("");void run(async()=>{

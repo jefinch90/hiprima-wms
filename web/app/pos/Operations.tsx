@@ -3,18 +3,20 @@ import {useState} from "react";
 import {createPortal} from "react-dom";
 
 type Style={logo:boolean;bits?:string;header:string;footer:string};
-export type Desk={store:string;manager:boolean;supervisor:boolean;shift:string|null;style:Style;sales:boolean;reversals:boolean};
+export type Desk={cashier_name?:string|null;store:string;manager:boolean;supervisor:boolean;shift:string|null;style:Style;sales:boolean;reversals:boolean};
 type Rack={location:string;qc:string;rack:string};
 type Detail={net?:number;discount?:number;movement:string;product:string;sku:string;color?:string;size?:string;qty:number;price:number;location:string;variant:string;rack:string;qc?:string;destination?:string};
 type Close={expected:number;float:number;net:Record<string,number>;counted:number;difference:number};
-type Ticket=Partial<Close>&{gross?:number;promo?:{scope?:"sku"|"receipt";title:string;rev:number;saving:number};action:string;request:string;operator:string;time:string;style:Style;lines:Detail[];total:number;method:string;paid:number;change:number;kind?:string;delta:number;sale?:string;replacement?:Detail};
+export type Ticket=Partial<Close>&{receipt_no?:string;cashier_name?:string|null;gross?:number;promo?:{scope?:"sku"|"receipt";title:string;rev:number;saving:number};action:string;request:string;operator:string;time:string;style:Style;lines:Detail[];total:number;method:string;paid:number;change:number;kind?:string;delta:number;sale?:string;replacement?:Detail};
 type Case={id:string;sale_id:string;kind:string;reason:string;mine:boolean;status:string;parts:Detail[];delta:number;method:string;replacement?:Detail};
 type Task={op:string;p:Record<string,unknown>&{request:string}};
 type Sample={method?:string;tender?:number|null;subtotal:number;saving:number;scope:string;total:number;linePromo:boolean;points:number;pilot:boolean;
  lines:Pick<Detail,"product"|"sku"|"color"|"size"|"qty"|"price"|"rack"|"discount">[]};
-type Props={printable:boolean;continuePayment:()=>void;backToCart:()=>void;issue:string;sample?:Sample;tab:string;setTab:(name:string)=>void;desk:Desk;busy:boolean;pending:boolean;storage:string;refresh:()=>Promise<void>;run:(job:()=>Promise<unknown>)=>Promise<void>;rpc:(op:string,p:object)=>Promise<unknown>;block:(b:boolean)=>void};
+type Props={lastTicket?:Ticket;printable:boolean;continuePayment:()=>void;backToCart:()=>void;issue:string;sample?:Sample;tab:string;setTab:(name:string)=>void;desk:Desk;busy:boolean;pending:boolean;storage:string;refresh:()=>Promise<void>;run:(job:()=>Promise<unknown>)=>Promise<void>;rpc:(op:string,p:object)=>Promise<unknown>;block:(b:boolean)=>void};
 const rp=(v:number)=>"Rp"+v.toLocaleString("id-ID");
 const when=(time:string)=>new Date(time).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"});
+const trxDate=new Intl.DateTimeFormat("id-ID",{timeZone:"Asia/Jakarta",day:"2-digit",month:"2-digit",year:"numeric"});
+const trxTime=new Intl.DateTimeFormat("id-ID",{timeZone:"Asia/Jakarta",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
 const flow=(n:number)=>n<0?"Pengembalian "+rp(-n):n>0?"Tambahan "+rp(n):"Tanpa selisih";
 // Only a fixed 256 × 96 one-bit raster crosses the RPC boundary. No source file or metadata.
 function dimensions(v:DataView,mime:string){
@@ -92,7 +94,7 @@ function Mark({bits}:{bits?:string}){
  }}/>;
 }
 
-function Paper({ticket,style,sample}:{ticket?:Ticket;style:Style;sample?:Sample}){
+function Paper({ticket,style,sample,original=false}:{ticket?:Ticket;style:Style;sample?:Sample;original?:boolean}){
  if(!ticket&&sample)return <div className="thermal58">
    {style.logo&&<Mark bits={style.bits}/>}<b>{style.header}</b>
    <b>{sample.pilot?"SIMULASI / BUKAN BUKTI BAYAR":"TINJAU PESANAN / BELUM DIBAYAR"}</b><hr/>
@@ -108,12 +110,14 @@ function Paper({ticket,style,sample}:{ticket?:Ticket;style:Style;sample?:Sample}
    {sample.tender!=null&&<><div>Uang simulasi <span>{rp(sample.tender)}</span></div>
    <div>{sample.tender<sample.total?"Kurang bayar":"Kembalian"} <b>{rp(Math.abs(sample.tender-sample.total))}</b></div></>}
  </div>;
- const t=ticket??{request:"DEMO-0001",operator:"Kasir Demo",time:"2026-12-16T07:30:00Z",lines:[{product:"Shenna Skirt",color:"Khaki",size:"One Size",sku:"R19-KHAKI",qty:1,price:295000}],method:"Tunai",paid:300000,total:295000,change:5000};
+ const t=ticket??{request:"DEMO-0001",receipt_no:"CONTOH-0001",cashier_name:"Kasir Demo",operator:"Kasir Demo",time:"2026-12-16T07:30:00Z",lines:[{product:"Shenna Skirt",color:"Khaki",size:"One Size",sku:"R19-KHAKI",qty:1,price:295000}],method:"Tunai",paid:300000,total:295000,change:5000};
  return <div className="thermal58">
  {style.logo&&<Mark key={style.bits?"custom":"word"} bits={style.bits}/>}<b>{style.header}</b>
- <b>{ticket?"SALINAN · "+(ticket.kind??"PENJUALAN"):"SIMULASI / BUKAN BUKTI BAYAR"}</b>
- <hr/>Struk <b>{t.request}</b>{ticket?.sale&&<>Asal {ticket.sale}</>}
- <div>Tanggal <span>{when(t.time)} WIB</span></div><div>Kasir <span>{t.operator}</span></div><hr/>
+ <b>{ticket?(original?"STRUK PENJUALAN":"SALINAN · "+(ticket.kind??"PENJUALAN")):"SIMULASI / BUKAN BUKTI BAYAR"}</b>
+ <hr/>No. struk <b>{t.receipt_no||t.request}</b>{ticket?.sale&&<>Asal {ticket.sale}</>}
+ <div>Tanggal <span>{trxDate.format(new Date(t.time))}</span></div>
+ <div>Jam <span>{trxTime.format(new Date(t.time))} WIB</span></div>
+ <div>{t.cashier_name?"Kasir":"Kode kasir"} <span>{t.cashier_name||t.operator||"—"}</span></div><hr/>
  {t.lines.map((l,i)=><section key={i}><b>{l.product}</b>{[l.color,l.size,l.sku].filter(Boolean).join(" / ")}
  <div>{l.qty} × {rp(l.price)} <b>{rp(ticket?.promo?.scope&&!ticket.kind?l.price*l.qty:("net" in l&&typeof l.net==="number")?l.net:l.price*l.qty)}</b></div>
  {ticket?.promo?.scope==="sku"&&!ticket.kind&&"discount" in l&&!!l.discount&&<><div>Promo SKU · {ticket.promo.title} <b>−{rp(l.discount)}</b></div><div>Neto <b>{rp(l.price*l.qty-l.discount)}</b></div></>}</section>)}
@@ -121,13 +125,13 @@ function Paper({ticket,style,sample}:{ticket?:Ticket;style:Style;sample?:Sample}
  {ticket?.promo&&<div>{ticket.promo.scope==="sku"?"Total promo SKU":ticket.promo.scope==="receipt"?"Promo nota":"Promo"} {ticket.promo.title} v{ticket.promo.rev} {!ticket.kind&&<b>−{rp(ticket.promo.saving)}</b>}</div>}
  {ticket?.replacement&&<section>Pengganti <b>{ticket.replacement.sku} × {ticket.replacement.qty}</b>{rp(ticket.replacement.price*ticket.replacement.qty)}</section>}
  <hr/>{ticket?.kind?<b>{flow(ticket.delta)}</b>:<div className="grand">TOTAL <span>{rp(t.total)}</span></div>}
- {t.method==="Gratis"?<p>Gratis · tanpa pembayaran</p>:<>
- <div>Metode <span>{t.method}</span></div>
+ <div>Metode pembayaran <span>{t.method==="Gratis"?"Gratis · tanpa pembayaran":t.method||"—"}</span></div>
+ {t.method!=="Gratis"&&<>
  {!ticket?.kind&&<><div>Diterima <span>{rp(t.paid)}</span></div><div className="grand">KEMBALIAN <span>{rp(t.change)}</span></div></>}
  {t.method!=="Tunai"&&<small>Dicatat staf · bukan bukti settlement</small>}</>}<hr/><b>{style.footer}</b>
  {!ticket&&<b>CONTOH CETAK · 58 mm</b>}</div>;
 }
-export function Operations({printable,continuePayment,backToCart,issue,sample,tab,setTab,desk,busy,pending,storage,refresh,run,rpc,block}:Props){
+export function Operations({lastTicket,printable,continuePayment,backToCart,issue,sample,tab,setTab,desk,busy,pending,storage,refresh,run,rpc,block}:Props){
  const [encoding,setEncoding]=useState(false),[logoError,setLogoError]=useState("");
  const [style,setStyle]=useState(desk.style),[note,setNote]=useState("");
  const [cash,setCash]=useState(""),[summary,setSummary]=useState<Close>(),[checked,setChecked]=useState(false);
@@ -173,9 +177,10 @@ export function Operations({printable,continuePayment,backToCart,issue,sample,ta
    }));
  }
  const review=tab==="Tinjau pesanan";
- const reprint=tab==="Riwayat"?ticket:undefined;
+ const original=tab==="Struk transaksi";
+ const reprint=original?lastTicket:tab==="Riwayat"?ticket:undefined;
  const preview=tab==="Struk"||!!reprint||(review&&!!sample);
- const paper=preview?<Paper sample={review&&sample?{...sample,method:undefined,tender:null}:undefined} ticket={reprint} style={reprint?.style??style}/>:null;
+ const paper=preview?<Paper sample={review&&sample?{...sample,method:undefined,tender:null}:undefined} ticket={reprint} original={original} style={reprint?.style??style}/>:null;
  const validCash=/^\d{1,12}$/.test(cash);
  return <>
  {tab==="Lainnya"&&<section className="desk tools"><h2>Lainnya</h2>
@@ -215,7 +220,7 @@ export function Operations({printable,continuePayment,backToCart,issue,sample,ta
  {preview&&<div className="paperPreview">{paper}</div>}
  {review&&(!sample?<p role="alert">{issue}</p>:<button className="continuePay" disabled={busy||pending} onClick={continuePayment}>Lanjut ke pembayaran</button>)}
  {preview&&!review&&<>{createPortal(<div className="posPrint">{paper}</div>,document.body)}
- <button disabled={encoding} onClick={()=>window.print()}>{reprint?"Cetak ulang":"Cetak tes · SIMULASI"}</button></>}
+ <button disabled={encoding} onClick={()=>window.print()}>{reprint?(original?"Cetak struk":"Cetak ulang"):"Cetak tes · SIMULASI"}</button></>}
  {tab==="Shift"&&<>
  <p>{desk.shift?"Shift aktif · "+desk.shift:"Belum buka shift"} · Nominal non-tunai adalah catatan staf, bukan settlement.</p>
  {summary&&<><p>Modal {rp(summary.float)} · Kas seharusnya {rp(summary.expected)}</p>
@@ -225,11 +230,11 @@ export function Operations({printable,continuePayment,backToCart,issue,sample,ta
  {validCash&&<p>{summary?"Selisih "+rp(Number(cash)-summary.expected):rp(Number(cash))}</p>}
  <button disabled={locked||!desk.sales||!validCash||!!desk.shift&&(!checked||!summary)} onClick={()=>send(desk.shift?"close":"open",{cash:Number(cash),summary,confirmed:checked})}>{desk.shift?"Tutup shift":"Buka shift"}</button></>}
  {tab==="Riwayat"&&<>
- <p id="historyHelp">Kosongkan untuk melihat 50 transaksi terbaru.</p>
- <form className="historySearch" onSubmit={e=>{e.preventDefault();reset();void run(()=>load(tab,id.trim()));}}><input aria-label="ID struk" aria-describedby="historyHelp" placeholder="ID struk lengkap" value={id} onChange={e=>setId(e.target.value)}/><button disabled={busy}>Cari</button></form>
+ <p id="historyHelp">Cari dengan nomor struk atau ID transaksi lama. Kosongkan untuk melihat 50 transaksi terbaru.</p>
+ <form className="historySearch" onSubmit={e=>{e.preventDefault();reset();void run(()=>load(tab,id.trim()));}}><input aria-label="Nomor struk atau ID lama" aria-describedby="historyHelp" placeholder="POS-STORE-YYYYMMDD-0001" maxLength={64} value={id} onChange={e=>setId(e.target.value)}/><button disabled={busy}>Cari</button></form>
  {!history.length&&<p>Belum ada hasil.</p>}
  {history.map(t=>t.action==="close"?<p key={t.request}>{when(t.time)} · Tutup shift · Kas {rp(t.counted!)} · Selisih {rp(t.difference!)} · {Object.entries(t.net!).map(([k,v])=>k+" "+rp(v)).join(" / ")}</p>:
- <button key={t.request} className="light" disabled={busy} onClick={()=>{reset();setTicket(t);if(desk.reversals)void run(async()=>setRacks(await rpc("racks",{}) as Rack[]));}}>{when(t.time)} · {t.kind??"Struk"} · {t.method} · {rp(t.total??t.delta)} {t.promo&&"· "+t.promo.title} · {t.request.slice(0,8)}</button>)}
+ <button key={t.request} className="light" disabled={busy} onClick={()=>{reset();setTicket(t);if(desk.reversals)void run(async()=>setRacks(await rpc("racks",{}) as Rack[]));}}>{when(t.time)} · {t.kind??"Struk"} · {t.method} · {rp(t.total??t.delta)} {t.promo&&"· "+t.promo.title} · {t.receipt_no||t.request.slice(0,8)}</button>)}
  {ticket?.action==="checkout"&&<fieldset disabled={locked||!desk.reversals||!desk.shift}>
  <h3>Ajukan koreksi · perlu supervisor lain</h3>
  <select aria-label="Jenis koreksi" value={kind} onChange={e=>setKind(e.target.value)}>{["Retur","Tukar","Void"].map(k=><option key={k}>{k}</option>)}</select>
