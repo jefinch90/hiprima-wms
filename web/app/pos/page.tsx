@@ -99,7 +99,7 @@ export default function Store(){
    if(!name&&step===0)refocus.current=true;
  }
  const [reselect,requireChoice]=useState(false);
- const [choice,choose]=useState<Choice>("best");
+ const [choice,choose]=useState<Choice>("none");
  const [retry,reload]=useState(0);
  const [hppBlock,setHppBlock]=useState("");
  const [reviewed,accept]=useState("");
@@ -155,7 +155,7 @@ export default function Store(){
   ?JSON.stringify([identity,access?.sales,live,access?.shift,cart.map(x=>[key(x),x.count,x.price]),customer?.id,redeem,discount,quote?.stamp]):"";
  const accepted=!!reviewKey&&reviewed===reviewKey;
  useEffect(()=>{
-   if(!cart.length){choose("best");requireChoice(false)}
+   if(!cart.length){choose("none");requireChoice(false)}
    if(!pending&&!accepted){
      accept("");setConfirmed(false);setProof("");setCash("");setCashError("");
      if(step===2)setStep(1);
@@ -206,7 +206,7 @@ export default function Store(){
  async function refresh(){
    const next=await rpc("access",{});
    if(next?.store!==access?.store)throw Error("Gudang berubah.");
-   if(next.sales!==access?.sales||next.loyalty!==access?.loyalty||next.promo_live!==access?.promo_live){resetQuote();if(choice==="none")choose("best");}
+   if(next.sales!==access?.sales||next.loyalty!==access?.loyalty||next.promo_live!==access?.promo_live){resetQuote();choose("none");requireChoice(false);}
    if(next.shift!==access?.shift){setConfirmed(false);setProof("");}
    setAccess(next);
  }
@@ -306,7 +306,6 @@ export default function Store(){
    const count=(found?.count??0)+delta;
    if((delta>0&&count>Math.min(r.qty,9999))||(!found&&cart.length>=100)){setError("Batas jumlah tercapai.");return;}
    accept("");if(trial)resetQuote();
-   if(choice==="none")choose("best");
    setCart(prev=>found?prev.map(x=>key(x)===key(r)?{...x,count}:x).filter(x=>x.count>0):[...prev,{...r,count}]);
  }
  function clearRewards(){
@@ -444,13 +443,13 @@ export default function Store(){
  <select aria-label="Promo tersedia" disabled={frozen} value={stale?"stale":typeof choice==="string"?choice:choice.id}
    onChange={e=>{
      const option=response.options.find(x=>x.id===e.target.value);
-     resetQuote();reload(v=>v+1);requireChoice(false);choose(option?{id:option.id,rev:option.rev}:"best");
+     resetQuote();reload(v=>v+1);requireChoice(false);choose(option?{id:option.id,rev:option.rev}:"none");
    }}>
    {stale&&<option disabled value="stale">Pilih ulang promo</option>}
-   {response.options.map((x,i)=><option key={x.id} value={i===0&&choice==="best"?"best":x.id}>{i===0?"Rekomendasi · ":""}{x.scope==="sku"?"SKU":"Nota"} · {x.title} −{money(x.saving)}</option>)}
-   {!response.options.length&&<option value="best">Lanjut tanpa promo</option>}
+   <option value="none">Tanpa promo</option>
+   {response.options.map((x,i)=><option key={x.id} value={x.id}>{i===0?"Rekomendasi · ":""}{x.scope==="sku"?"SKU":"Nota"} · {x.title} −{money(x.saving)}</option>)}
  </select></label></div>}
- {canSimulate&&!quote&&<p role="alert">{promoIssue} {!response&&<button className="light" onClick={()=>{requireChoice(false);choose("best");reload(v=>v+1);}}>Cek ulang</button>}
+ {canSimulate&&!quote&&<p role="alert">{promoIssue} {!response&&<button className="light" onClick={()=>{requireChoice(false);choose("none");reload(v=>v+1);}}>Cek ulang</button>}
  {hppLocked&&<button className="light" disabled={frozen} onClick={()=>{resetQuote();requireChoice(false);choose("none");}}>Lanjut tanpa promo</button>}</p>}
  {quote&&eventId&&<small>Harga Event diterapkan · Tanpa diskon tambahan.</small>}
  {quote&&!saving&&!eventId&&<small>{choice==="none"?"Harga normal · tanpa promo":"Tidak ada promo yang sesuai."}</small>}
