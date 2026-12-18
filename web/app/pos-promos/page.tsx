@@ -7,12 +7,12 @@ import {format,type Product} from "./pricing";
 import Sidebar from "@/components/Sidebar";
 import {createClient} from "@/utils/supabase/client";
 
-const unavailable="Promo pilot tidak tersedia untuk akun atau penugasan STORE ini.";
+const unavailable="Manajemen Promo tidak tersedia untuk akun atau penugasan STORE ini.";
 const empty={title:"",kind:"sku",formula:"discount",min_qty:"1",pack:"2",bonus:"1",unit:"%",amount:"",minimum:"0",maximum:"",threshold:"0",starts:"",ends:""};
 type Terms=typeof empty;
 type Choice={id:string;label:string};
 type Row=Terms&{gift_kind:string;gifts:string[];rewards:Choice[]|null;components:Record<string,number>;margin:number|null;choices:Choice[]|null;targets:string[];id:string;rev:number;state:string;phase:string;mine:boolean;review:boolean;author_role:string};
-type Board={boss:boolean;manager:boolean;store:string;rows:Row[]};
+type Board={boss:boolean;manager:boolean;store:string;rows:Row[];regular_sales?:boolean;regular_promo_live?:boolean};
 const phases:Record<string,string>={draft:"Draf",submitted:"Menunggu",approved:"Disetujui",rejected:"Ditolak",scheduled:"Terjadwal",active:"Aktif di simulasi",expired:"Kedaluwarsa"};
 const btn="rounded-lg bg-emerald-900 text-white px-4 py-3 disabled:opacity-50";
 export default function Promotions(){
@@ -156,7 +156,7 @@ function PromoEditor({actor}:{actor:string}){
    const p={store:board.store,...(["grant","revoke"].includes(op)?{person,granted:op==="grant"}:{}),...(row?{id:row.id,rev:row.rev}:{}),...(["create","edit"].includes(op)?{terms:{...terms,maximum:terms.maximum||"9007199254740991",targets:choices.map(x=>x.id),gift_kind:giftKind,gifts:gifts.map(x=>x.id),components:mixed?Object.fromEntries(choices.map(x=>[x.id,Number(parts[x.id]??1)])):{}}}:{})};
    const {error}=await db.rpc("wms_pos_promo_pilot",{op:["grant","revoke"].includes(op)?"assign":op,p});
    if(error)throw Error();
-   assign("");if(op==="create"||op==="edit")edit();setNotice("Perubahan pilot tersimpan.");
+   assign("");if(op==="create"||op==="edit")edit();setNotice("Perubahan promo tersimpan.");
   }catch{setNotice(giftKind!=="same"?"Periksa target beli dan hadiah. SKU dan kategori tidak boleh beririsan. Periksa jadwal dan versi.":"Periksa syarat, target, jadwal dan versi terbaru sebelum mencoba lagi.");}
   finally{await load();saving.current=false;setBusy(false)}
  }
@@ -188,7 +188,7 @@ function PromoEditor({actor}:{actor:string}){
  const preview=eligible>=Number(terms.min_qty)&&gross>=Number(terms.threshold)&&cut>=Number(terms.minimum)?cut:0;
  return <div className="flex min-h-screen bg-stone-50"><Sidebar/><main className="hp-promo p-4 mx-auto max-w-7xl min-w-0 flex-1">
  <h1 className="font-bold text-2xl"><Tags className="inline mr-2" size={23}/>Manajemen Promo · STORE</h1>
- <p>Hanya pilot. Satu promo dengan hemat terbesar. Tidak mengubah harga jual.</p>
+ <p>{board?.regular_sales?(board.regular_promo_live?"POS Reguler aktif. Hanya promo disetujui yang bisa dipakai.":"Penjualan reguler aktif. Promo masih OFF; draf tetap bisa disiapkan."):"Hanya pilot. Satu promo dengan hemat terbesar."} Harga master tidak berubah.</p>
  <p role="status" className="my-3 font-semibold">{notice||(!board?"Memeriksa akses STORE…":"")}</p>
  {board&&<>
  <nav className="flex flex-wrap gap-2 border-b my-4">{[{id:"regular",label:"Promo Reguler",Icon:Percent},{id:"event",label:"Harga Event",Icon:CalendarDays},{id:"approval",label:"Persetujuan",Icon:ClipboardCheck}].map(({id,label,Icon})=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)} className={`flex items-center gap-2 px-4 py-3 ${tab===id?"border-b-2 border-emerald-800 text-emerald-900 font-semibold":"text-slate-600"}`}><Icon size={17}/>{label}</button>)}</nav>
@@ -244,13 +244,13 @@ function PromoEditor({actor}:{actor:string}){
  </fieldset></form><aside className="bg-white rounded-xl p-4 shadow-sm lg:sticky lg:top-4"><h2 className="font-bold"><Calculator size={18} className="inline mr-2"/>Ringkasan Promo</h2><p className="mt-3 text-slate-600">{choices.length} target terpilih</p><p className="mt-2 text-2xl font-bold text-emerald-800">{formula==="special"&&Number(terms.amount)>0?"Rp"+format(terms.amount):enough?"Rp"+format(String(gross-preview)):"—"}</p><small>{formula==="special"?"Harga per unit":"Neto simulasi"}</small><p className="mt-3 text-sm">Harga master tidak berubah.</p></aside></div></div><div hidden={tab!=="approval"}>
  <h2 className="mt-6 font-bold">Persetujuan promo reguler · WIB</h2>
  {board.rows.map(r=><article key={r.id} className="bg-white rounded-xl shadow-sm p-4 mt-3 break-words">
- <strong>{r.title} · {phases[r.phase]}</strong>
+ <strong>{r.title} · {r.phase==="active"&&board.regular_sales?(board.regular_promo_live?"Aktif":"Jadwal siap · promo OFF"):phases[r.phase]??r.phase}</strong>
  <p>{r.mine?"Saya":r.author_role.replaceAll("_"," ")} · v{r.rev} · {r.kind==="cart"?"Keranjang":r.kind+" "+(r.choices??[]).map(x=>x.label+(r.components[x.id]?" × "+r.components[x.id]:"")).join(", ")}</p>
  <p>{r.formula==="gift"?"Beli "+r.pack+" gratis "+r.bonus+" "+(r.gift_kind==="same"?"SKU sama":r.gift_kind+" "+(r.rewards??[]).map(x=>x.label).join(", ")):r.formula==="bundle"?"Bundel "+(Object.keys(r.components).length?"kombinasi":r.pack)+" = Rp"+r.amount:r.formula+" "+r.amount+" "+r.unit} · Min. {r.min_qty} unit · Belanja min. Rp{r.threshold} · Potongan Rp{r.minimum}–{Number(r.maximum)===Number.MAX_SAFE_INTEGER?"tanpa batas":"Rp"+format(String(r.maximum))}</p>
  {board.boss&&<p>Margin minimum konservatif per unit · {r.margin==null?"HPP belum valid":"Rp"+r.margin.toLocaleString("id-ID")}</p>}
  <p>{r.starts.replace("T"," ")} – {r.ends.replace("T"," ")}</p>
  <fieldset disabled={busy} className="mt-2 flex flex-wrap gap-2">
- {r.mine&&r.state!=="submitted"&&<button className={btn} onClick={()=>{edit(r);setTab("regular")}}>Ubah</button>}
+ {r.mine&&r.state!=="submitted"&&!(board.regular_sales&&r.state==="approved")&&<button className={btn} onClick={()=>{edit(r);setTab("regular")}}>Ubah</button>}
  {r.mine&&r.state==="draft"&&r.phase!=="expired"&&<button className={btn} onClick={()=>act("submit",r)}><Send size={16} className="inline mr-2"/>Ajukan</button>}
  {board.manager&&r.state==="approved"&&<button className="border rounded px-3" onClick={()=>act("deactivate",r)}>Nonaktifkan</button>}
  {r.review&&(!r.gifts.length||r.gifts.length===r.rewards?.length)&&(r.kind==="cart"||r.targets.length===r.choices?.length)&&<><button className={btn} onClick={()=>act("approve",r)}>Setujui</button><button className="px-4 border rounded-lg" onClick={()=>act("reject",r)}>Tolak</button></>}
