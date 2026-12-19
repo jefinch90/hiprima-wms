@@ -112,8 +112,8 @@ export default function SkuMappingExcelImport({
       .maybeSingle();
 
     if (error || !data?.is_active ||
-      !["owner", "admin"].includes(String(data.role))) {
-      throw new Error("Akses import hanya untuk Owner/Admin aktif.");
+      !["owner","admin","operational_manager","sales_coordinator"].includes(String(data.role))) {
+      throw new Error("Akses impor SKU Mapping ditolak.");
     }
   }
 

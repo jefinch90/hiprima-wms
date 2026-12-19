@@ -10,6 +10,7 @@ type ReviewStatus = "pending" | "verified" | "rejected";
 type Category = "fashion" | "non_fashion" | "unclassified";
 
 type AliasRow = {
+  updated_at: string;
   id: string;
   iseller_sku: string;
   source_product_name: string | null;
@@ -88,7 +89,7 @@ export default function SkuMappingPage() {
     const { data, error } = await supabase
       .from("iseller_sku_aliases")
       .select(
-        "id,iseller_sku,source_product_name,source_product_type,audit_units_30d,candidate_variant_id,variant_id,category,review_status,notes,reviewed_at"
+        "id,iseller_sku,source_product_name,source_product_type,audit_units_30d,candidate_variant_id,variant_id,category,review_status,notes,reviewed_at,updated_at"
       )
       .order("audit_units_30d", { ascending: false })
       .limit(1000);
@@ -124,7 +125,7 @@ export default function SkuMappingPage() {
         setCanManage(
           Boolean(
             data?.is_active &&
-            (data.role === "owner" || data.role === "admin")
+            ["owner","admin","operational_manager","sales_coordinator"].includes(String(data.role))
           )
         );
       }
@@ -312,7 +313,7 @@ export default function SkuMappingPage() {
 
       // Selalu simpan perubahan sebagai Pending dahulu.
       // Perubahan pada mapping Verified wajib diverifikasi ulang.
-      const { error: draftError } = await supabase
+      const { data: saved, error: draftError } = await supabase
         .from("iseller_sku_aliases")
         .update({
           category: draftCategory,
@@ -320,21 +321,28 @@ export default function SkuMappingPage() {
           notes: draftNotes.trim() || null,
           review_status: "pending",
         })
-        .eq("id", selected.id);
+        .eq("id", selected.id)
+        .eq("updated_at",selected.updated_at)
+        .select("id,updated_at")
+        .maybeSingle();
 
       if (draftError) throw new Error(draftError.message);
+      if (!saved) throw new Error("Data berubah atau akses edit tidak tersedia. Muat ulang sebelum menyimpan.");
 
       if (verify) {
         // Aktivasi setelah data varian dan kategori tersimpan.
-        const { error: verifyError } = await supabase
+        const { data: verified, error: verifyError } = await supabase
           .from("iseller_sku_aliases")
           .update({ review_status: "verified" })
-          .eq("id", selected.id);
+          .eq("id", selected.id)
+          .eq("updated_at",saved.updated_at)
+          .select("id,review_status")
+          .maybeSingle();
 
-        if (verifyError) {
+        if (verifyError || verified?.review_status!=="verified") {
           throw new Error(
             "Draft tersimpan, tetapi verifikasi gagal: " +
-            verifyError.message
+            (verifyError?.message??"data berubah, muat ulang sebelum verifikasi")
           );
         }
       }
@@ -806,8 +814,7 @@ export default function SkuMappingPage() {
 
                     {!canManage && (
                       <p className="text-xs text-amber-700">
-                        Hanya Owner dan Admin aktif yang
-                        dapat mengubah SKU Mapping.
+                        Akun ini tidak memiliki akses untuk mengubah mapping SKU.
                       </p>
                     )}
 

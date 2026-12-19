@@ -552,9 +552,9 @@ export default function HistoricalSalesAudit({
       if (
         profileError ||
         !profile?.is_active ||
-        !["owner","admin"].includes(String(profile.role))
+        !["owner","admin","operational_manager","sales_coordinator"].includes(String(profile.role))
       ) {
-        throw new Error("Audit hanya untuk Owner/Admin aktif.");
+        throw new Error("Akses Audit Impor ditolak.");
       }
 
       setProgress("Memeriksa daftar batch histori...");
