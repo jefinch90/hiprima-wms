@@ -22,6 +22,7 @@ const trxTime=new Intl.DateTimeFormat("id-ID",{timeZone:"Asia/Jakarta",hour:"2-d
 const shiftDate=new Intl.DateTimeFormat("id-ID",{timeZone:"Asia/Jakarta",day:"numeric",month:"short"});
 const shiftTime=new Intl.DateTimeFormat("id-ID",{timeZone:"Asia/Jakarta",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
 const flow=(n:number)=>n<0?"Pengembalian "+rp(-n):n>0?"Tambahan "+rp(n):"Tanpa selisih";
+const safeRefundRef=(v:string)=>!v.trim()||(/^[A-Z0-9 -]{1,32}$/.test(v.trim().toUpperCase())&&!/[0-9]{7}/.test(v.replace(/[ -]/g,"")));
 const activeCorrection=(t:Ticket)=>t.correction?.status==="Menunggu"||t.correction?.status==="Disetujui";
 const remainingQty=(t:Ticket,l:Detail)=>Math.max(0,Number(t.remaining?.[l.movement]??0));
 const remainingTotal=(t:Ticket)=>t.lines.reduce((n,l)=>n+remainingQty(t,l),0);
@@ -198,7 +199,7 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
        setNote("Pengajuan "+String(t.p.kind)+" berhasil. Menunggu persetujuan supervisor.");
        setTab("Riwayat");setHistory([]);await load("Riwayat",id.trim());await refresh();
      }else if(["approve","decline","execute"].includes(t.op)){
-       setNote(t.op==="approve"?"Pengajuan berhasil disetujui. Pelaksanaan belum diproses.":t.op==="decline"?"Pengajuan berhasil ditolak.":"Pelaksanaan koreksi berhasil dicatat.");
+       setFocusedCase(null);setNote(t.op==="approve"?"Pengajuan berhasil disetujui. Pelaksanaan belum diproses.":t.op==="decline"?"Pengajuan berhasil ditolak.":"Pelaksanaan koreksi berhasil dicatat.");
        setTab("Persetujuan");setCases([]);await load("Persetujuan");await refresh();
      }else{
        setTab("");setNote("Tercatat · "+t.p.request+(result.difference!=null?" · Selisih "+rp(result.difference):""));await refresh();
@@ -223,7 +224,7 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
  ].filter(([name])=>!desk.correction_only||name==="Persetujuan").map(([name,hint])=><button key={name} disabled={busy} onClick={()=>open(name)}>
    <span><b>{name}</b><small>{hint}</small></span><span aria-hidden="true">›</span>
  </button>)}</section>}
- {note&&<p role="status" className={note.startsWith("Pengajuan ")?"correctionSuccess":undefined}>{note}</p>}
+ {note&&<p role="status" className={note.startsWith("Pengajuan ")||note.startsWith("Pelaksanaan koreksi berhasil")?"correctionSuccess":undefined}>{note}</p>}
  {task&&<aside className="banner">Tertunda · {task.op} · {task.p.request}
  <button disabled={busy} onClick={()=>send(task.op,{},"status")}>Cek status</button>
  <button disabled={busy} onClick={()=>send(task.op,{},"retry")}>Ulangi request sama</button></aside>}
@@ -326,15 +327,19 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
  <div className="approvalBottom"><div className="approvalMoney"><small>{c.delta<0?"Pengembalian":c.delta>0?"Tambahan":"Tanpa selisih"}</small><strong>{rp(Math.abs(c.delta))}</strong><span>{c.method}{c.edc_bank?" · EDC "+c.edc_bank:""}</span></div>
  {desk.supervisor&&desk.reversals&&!c.mine&&c.status==="Menunggu"&&<div className="approvalActions"><button className="light" disabled={locked} onClick={()=>decide("decline")}>Tolak</button><button disabled={locked} onClick={()=>decide("approve")}>Setujui</button></div>}
  {c.mine&&c.status==="Menunggu"&&<small>Perlu supervisor lain</small>}
- {!desk.correction_only&&c.mine&&c.status==="Disetujui"&&<button disabled={locked||!desk.shift} onClick={()=>{setChosen(c);setPhysical(false);setChecked(false);setEvidence("");}}>Periksa pelaksanaan</button>}
+ {!desk.correction_only&&c.mine&&c.status==="Disetujui"&&<button disabled={locked||!desk.shift} aria-expanded={chosen?.id===c.id} onClick={()=>{setChosen(chosen?.id===c.id?undefined:c);setPhysical(false);setChecked(false);setEvidence("");}}> {chosen?.id===c.id?"Tutup":"Periksa pelaksanaan"}</button>}
  </div><details className="approvalDetails"><summary>Detail referensi</summary><p>ID pengajuan: {c.id}</p><p>ID transaksi: {c.sale_id}</p></details>
+ {chosen?.id===c.id&&c.mine&&c.status==="Disetujui"&&!desk.correction_only&&<fieldset className="correctionExecute" disabled={locked||!desk.shift||!desk.reversals}>
+ <legend>Pelaksanaan koreksi</legend>
+ <div className="executeReceipt"><b>{receipt}</b><strong>{flow(c.delta)}</strong><small>{c.method}{c.edc_bank?" · EDC "+c.edc_bank:""}</small></div>
+ <p>{c.delta===0?"Tidak ada dana yang perlu diproses.":"Proses dana di luar POS melalui metode pembayaran asal. Simpan bukti asli."}</p>
+ <label><input type="checkbox" checked={physical} onChange={e=>setPhysical(e.target.checked)}/> Barang, jumlah, QC dan rak sudah diperiksa</label>
+ <label><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/> {c.delta<0?"Pengembalian dana sudah berhasil":c.delta>0?"Pembayaran tambahan sudah berhasil":"Tidak ada selisih pembayaran"}</label>
+ {!!c.delta&&c.method!=="Tunai"&&<details><summary>Nomor bukti (opsional)</summary><label>Nomor bukti asli, jika ada<input maxLength={32} placeholder="Boleh kosong" value={evidence} onChange={e=>{setEvidence(e.target.value);setChecked(false);}}/></label><small>Jangan masukkan nomor kartu, rekening atau data pribadi.</small>{!safeRefundRef(evidence)&&<p role="alert">Gunakan angka, huruf, spasi atau tanda hubung; tanpa deretan 7 angka atau lebih. Boleh dikosongkan.</p>}</details>}
+ <button disabled={!physical||!checked||!safeRefundRef(evidence)} onClick={()=>send("execute",{case:c.id,physical,confirmed:checked,delta:c.delta,evidence:evidence.trim()||null})}>Catat pelaksanaan</button>
+ </fieldset>}
  </article>;})}
- {chosen&&<fieldset disabled={locked||!desk.shift||!desk.reversals}><b>{chosen.sale_id} · {flow(chosen.delta)} · {chosen.method}</b>
- <p>{chosen.method==="Gratis"?"Struk gratis. Tidak ada dana yang dikembalikan.":"Dana diproses di luar POS. Gunakan metode asal dan periksa bukti. Jangan masukkan data kartu atau data pribadi."}</p>
- {!!chosen.delta&&chosen.method!=="Tunai"&&<input placeholder={chosen.method==="Transfer"?"Referensi transfer pengembalian":"Referensi eksternal"} value={evidence} onChange={e=>{setEvidence(e.target.value);setChecked(false);}}/>}
- <label><input type="checkbox" checked={physical} onChange={e=>setPhysical(e.target.checked)}/> Fisik, jumlah, QC dan rak sudah diperiksa</label>
- <label><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/> Saya memverifikasi selisih dan penyelesaian manual</label>
- <button disabled={!physical||!checked||!!chosen.delta&&chosen.method!=="Tunai"&&(!/^[A-Z0-9]{8,32}$/.test(evidence)||!/[A-Z]/.test(evidence)||!/[0-9]/.test(evidence)||/[0-9]{7}/.test(evidence))} onClick={()=>send("execute",{case:chosen.id,physical,confirmed:checked,delta:chosen.delta,evidence:evidence||null})}>Catat pelaksanaan</button></fieldset>}</>}
+</>}
  </section>}</>;
 }
 

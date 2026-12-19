@@ -188,3 +188,12 @@
 .hp-pos .correctionHistoryGroup .correctionHistoryLink{display:block;text-align:left;width:100%;margin:0;padding:8px 12px;min-height:44px;border-top:1px solid var(--edge);border-radius:0;font-weight:600}
 .hp-pos .correctionHistoryGroup .correctionHistoryLink:focus-visible{outline:2px solid #0a8588;outline-offset:-3px}
 .hp-pos .approvalFocused{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 12px;background:#eaf3ee;border-radius:8px;margin:10px 0}
+
+.hp-pos .desk fieldset.correctionExecute{margin:14px 0 0;padding:12px;border:1px solid #97c7b8;border-radius:10px;background:#f5faf7}
+.hp-pos .correctionExecute legend{font-weight:700;padding:0 6px;color:#205d49}
+.hp-pos .executeReceipt{display:grid;gap:3px;border-bottom:1px solid var(--edge);padding-bottom:9px;margin-bottom:7px;overflow-wrap:anywhere}
+.hp-pos .executeReceipt strong{font-size:20px;color:#205d49}
+.hp-pos .correctionExecute label{margin:9px 0}
+.hp-pos .correctionExecute details{margin:10px 0}
+.hp-pos .correctionExecute details summary{cursor:pointer;color:#205d49;font-weight:600}
+.hp-pos .correctionExecute button{margin-top:8px}
