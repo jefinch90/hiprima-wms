@@ -207,3 +207,18 @@
 .hp-pos .receiptSuccessActions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
 .hp-pos .receiptSuccessActions button{width:100%;min-height:48px;margin:0;font-weight:700}
 .hp-pos .receiptSuccessActions button:only-child{grid-column:1/-1}
+
+.hp-pos .historyCardGroup{border:1px solid transparent;border-radius:12px;padding:0;margin:8px 0}
+.hp-pos .historyCardGroup.isSelected{border-color:#236551;padding:5px}
+.hp-pos .historyCardStatic{background:#e3efe7;border-color:#d6e4da;color:#205d49;margin:0}
+.hp-pos .historyCardStatic.isCorrection{background:#fff6ea;border-color:#e9c99a;color:#784d18}
+.hp-pos .historyCardActions{display:flex;gap:8px;width:100%;flex-wrap:wrap;margin-top:6px}
+.hp-pos .historyCardActions button{flex:1;min-width:110px;margin:0}
+.hp-pos .historyCardActions button.light{background:#fff;border:1px solid var(--edge)}
+.hp-pos .desk fieldset.correctionRequestForm{background:#f7fbf8;border:1px solid #97c7b8;border-radius:10px;margin:8px 0 0;padding:12px}
+.hp-pos .correctionRequestForm legend{color:#205d49;font-weight:700;padding:0 4px}
+.hp-pos .correctionRequestTarget{display:grid;gap:4px;overflow-wrap:anywhere;border-bottom:1px solid var(--edge);padding-bottom:8px}
+.hp-pos .correctionRequestItems{font-size:13px;margin:6px 0 10px}
+.hp-pos .historyInlinePreview{margin:8px 0 2px}
+.hp-pos .desk article.historyCardGroup{display:block;text-align:left}
+.hp-pos article.historyCardGroup>div:last-child{text-align:left}

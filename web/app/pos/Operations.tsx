@@ -155,7 +155,7 @@ export function Operations({newTransaction,lastTicket,printable,continuePayment,
  const [cash,setCash]=useState(""),[summary,setSummary]=useState<Close>(),[checked,setChecked]=useState(false);
  const [copyShift,setCopyShift]=useState("");
  const shiftOpened=summary?.opened?new Date(summary.opened):null;
- const [history,setHistory]=useState<Ticket[]>([]),[ticket,setTicket]=useState<Ticket>(),[id,setId]=useState("");
+ const [history,setHistory]=useState<Ticket[]>([]),[ticket,setTicket]=useState<Ticket>(),[previewTicket,setPreviewTicket]=useState<Ticket>(),[id,setId]=useState("");
  const [focusedCase,setFocusedCase]=useState<{id:string;receipt:string}|null>(null);
  const [cases,setCases]=useState<Case[]>([]),[racks,setRacks]=useState<Rack[]>([]),[chosen,setChosen]=useState<Case>();
  const [kind,setKind]=useState("Retur"),[reason,setReason]=useState("Ukuran"),[index,setIndex]=useState(0),[qty,setQty]=useState("1"),[dest,setDest]=useState("");
@@ -168,7 +168,7 @@ export function Operations({newTransaction,lastTicket,printable,continuePayment,
  const locked=busy||pending||!!task;
  const line=ticket?.lines?.[index],rack=racks.find(r=>r.location===dest);
  function reset(){
-   setCopyShift("");setChosen(undefined);setChecked(false);setPhysical(false);setEvidence("");setSwap(undefined);setIndex(0);setQty("1");setDest("");setTicket(undefined);setSummary(undefined);setCash("");setOptions([]);setQuery("");
+   setCopyShift("");setChosen(undefined);setChecked(false);setPhysical(false);setEvidence("");setSwap(undefined);setIndex(0);setQty("1");setDest("");setTicket(undefined);setPreviewTicket(undefined);setRacks([]);setSummary(undefined);setCash("");setOptions([]);setQuery("");
  }
  async function load(name:string,filter=""){
    if(name==="Riwayat")setHistory(await rpc("history",{id:filter}) as Ticket[]);
@@ -215,7 +215,7 @@ export function Operations({newTransaction,lastTicket,printable,continuePayment,
  }
  const review=tab==="Tinjau pesanan";
  const original=tab==="Struk transaksi";
- const reprint=original?lastTicket:tab==="Riwayat"?ticket:undefined;
+ const reprint=original?lastTicket:tab==="Riwayat"?previewTicket:undefined;
  const preview=tab==="Struk"||!!reprint||(review&&!!sample);
  const paper=preview?<Paper sample={review&&sample?{...sample,method:undefined,tender:null}:undefined} ticket={reprint} original={original} style={reprint?.style??style}/>:null;
  const validCash=/^\d{1,12}$/.test(cash);
@@ -257,10 +257,10 @@ export function Operations({newTransaction,lastTicket,printable,continuePayment,
  <label>Footer<input value={style.footer} maxLength={100} onChange={e=>setStyle({...style,footer:e.target.value})}/></label>
  <button disabled={encoding||!style.header.trim()} onClick={()=>send("settings",{style})}>Simpan pengaturan STORE</button></fieldset>}
  <p>Hanya piksel monokrom yang disimpan. Pilih printer 58 mm di dialog perangkat. Matikan header dan footer browser.</p></>}
- {preview&&<div className="paperPreview">{paper}</div>}
+ {preview&&tab!=="Riwayat"&&<div className="paperPreview">{paper}</div>}
  {review&&(!sample?<p role="alert">{issue}</p>:<button className="continuePay" disabled={busy||pending} onClick={continuePayment}>Lanjut ke pembayaran</button>)}
  {preview&&!review&&<>{createPortal(<div className="posPrint">{paper}</div>,document.body)}
- {!original&&<button disabled={encoding} onClick={()=>window.print()}>{reprint?"Cetak ulang":"Cetak tes · SIMULASI"}</button>}</>}
+ {!original&&tab!=="Riwayat"&&<button disabled={encoding} onClick={()=>window.print()}>{reprint?"Cetak ulang":"Cetak tes · SIMULASI"}</button>}</>}
  {tab==="Shift"&&<>
  <div className="my-3 rounded-xl bg-emerald-50 p-3">
   <p className="font-bold">{desk.shift?"● Shift aktif":"Belum buka shift"}</p>
@@ -287,20 +287,29 @@ export function Operations({newTransaction,lastTicket,printable,continuePayment,
  <p id="historyHelp">Cari nomor struk asal atau ID transaksi. Koreksi terkait ikut ditampilkan. Kosongkan untuk melihat 50 transaksi terbaru.</p>
  <form className="historySearch" onSubmit={e=>{e.preventDefault();reset();void run(()=>load(tab,id.trim()));}}><input aria-label="Nomor struk atau ID lama" aria-describedby="historyHelp" placeholder="POS-STORE-YYYYMMDD-0001" maxLength={64} value={id} onChange={e=>setId(e.target.value)}/><button disabled={busy}>Cari</button></form>
  {!history.length&&<p>Belum ada hasil.</p>}
- {history.map(t=>t.action==="close"?<p key={t.request}>{when(t.time)} · Tutup shift · Kas {rp(t.counted!)} · Selisih {rp(t.difference!)} · {Object.entries(t.net!).map(([k,v])=>k+" "+rp(v)).join(" / ")}</p>:
- <div key={t.request} className="correctionHistoryGroup"><button className={"light correctionHistoryCard"+(t.action==="execute"?" isCorrection":"")} disabled={busy} onClick={()=>{reset();setKind("Retur");setTicket(t);const first=t.lines?.findIndex(l=>remainingQty(t,l)>0)??-1;setIndex(Math.max(0,first));if(desk.reversals&&t.remaining&&!activeCorrection(t)&&remainingTotal(t)>0)void run(async()=>setRacks(await rpc("racks",{}) as Rack[]));}}>
- <span className="correctionHistoryHead"><b>{t.action==="execute"?(t.original_receipt_no||"Struk lama · "+(t.sale??t.request).slice(0,8)):t.receipt_no||t.request.slice(0,8)}</b><b>{t.action==="execute"?flow(t.delta):rp(t.total??t.delta)}</b></span>
+ {history.map(t=>{
+ if(t.action==="close")return <p key={t.request}>{when(t.time)} · Tutup shift · Kas {rp(t.counted!)} · Selisih {rp(t.difference!)} · {Object.entries(t.net!).map(([k,v])=>k+" "+rp(v)).join(" / ")}</p>;
+ const receiptNo=t.action==="execute"?(t.original_receipt_no||"Struk lama · "+(t.sale??t.request).slice(0,8)):t.receipt_no||t.request.slice(0,8);
+ const eligible=t.action==="checkout"&&!!t.remaining&&!activeCorrection(t)&&remainingTotal(t)>0;
+ const selected=ticket?.request===t.request;
+ const inspecting=previewTicket?.request===t.request;
+ return <article key={t.request} className={"correctionHistoryGroup historyCardGroup"+(selected||inspecting?" isSelected":"")}>
+ <div className={"correctionHistoryCard historyCardStatic"+(t.action==="execute"?" isCorrection":"")}>
+ <span className="correctionHistoryHead"><b>{receiptNo}</b><b>{t.action==="execute"?flow(t.delta):rp(t.total??t.delta)}</b></span>
  {t.action==="execute"&&<span className="correctionBadge executed">{t.kind||"Koreksi"} · selesai</span>}
  <small>{when(t.time)} · {t.method}{t.edc_bank?" · EDC "+t.edc_bank:""}{t.promo&&" · "+t.promo.title}</small>
  {t.action==="checkout"&&<span className={"correctionBadge "+correctionLabel(t).tone}>{correctionLabel(t).text}</span>}
- </button>
- {t.action==="checkout"&&activeCorrection(t)&&t.correction&&<button type="button" className="light correctionHistoryLink" aria-label={"Lihat pengajuan "+(t.receipt_no||t.request.slice(0,8))} disabled={locked} onClick={()=>open("Persetujuan",{id:t.correction!.id,receipt:t.receipt_no||t.request.slice(0,8)})}>Lihat pengajuan ›</button>}
- </div>)}
- {ticket?.action==="checkout"&&<p className={"correctionBadge "+correctionLabel(ticket).tone}>{correctionLabel(ticket).text}</p>}
- {ticket?.action==="checkout"&&activeCorrection(ticket)&&<div><p>Pengajuan sudah tercatat. Tidak perlu ajukan lagi.</p><button className="light" disabled={busy||pending} onClick={()=>open("Persetujuan",{id:ticket.correction!.id,receipt:ticket.receipt_no||ticket.request.slice(0,8)})}>Lihat pengajuan</button></div>}
- {ticket?.action==="checkout"&&ticket.remaining&&!activeCorrection(ticket)&&remainingTotal(ticket)===0&&<p>Seluruh barang pada struk ini sudah dikoreksi.</p>}
- {ticket?.action==="checkout"&&ticket.remaining&&!activeCorrection(ticket)&&remainingTotal(ticket)>0&&<fieldset disabled={locked||!desk.reversals||!desk.shift}>
- <h3>Ajukan koreksi · perlu supervisor lain</h3>
+ <div className="historyCardActions">
+ <button type="button" className="light" aria-label={"Lihat struk "+receiptNo} aria-expanded={inspecting} disabled={busy||pending} onClick={()=>{reset();if(!inspecting)setPreviewTicket(t);}}>{inspecting?"Tutup struk":"Lihat struk"}</button>
+ {eligible&&<button type="button" aria-label={"Ajukan koreksi "+receiptNo} aria-expanded={selected} disabled={locked||!desk.reversals||!desk.shift} onClick={()=>{reset();if(selected)return;setKind("Retur");setReason("Ukuran");setTicket(t);const first=t.lines.findIndex(l=>remainingQty(t,l)>0);setIndex(Math.max(0,first));void run(async()=>setRacks(await rpc("racks",{}) as Rack[]));}}>{selected?"Tutup koreksi":"Ajukan koreksi"}</button>}
+ {t.action==="checkout"&&activeCorrection(t)&&t.correction&&<button type="button" className="light correctionHistoryLink" aria-label={"Lihat pengajuan "+receiptNo} disabled={locked} onClick={()=>open("Persetujuan",{id:t.correction!.id,receipt:receiptNo})}>Lihat pengajuan ›</button>}
+ </div>
+ </div>
+ {inspecting&&<div className="historyInlinePreview"><div className="paperPreview">{paper}</div><button type="button" disabled={busy||encoding} onClick={()=>window.print()}>Cetak ulang</button></div>}
+ {ticket?.request===t.request&&eligible&&<fieldset className="correctionRequestForm" disabled={locked||!desk.reversals||!desk.shift}>
+ <legend>Ajukan koreksi · perlu supervisor lain</legend>
+ <div className="correctionRequestTarget"><b>Struk terpilih: {receiptNo}</b><strong>{rp(t.total)} · {t.method}{t.edc_bank?" EDC "+t.edc_bank:""}</strong></div>
+ <div className="correctionRequestItems">{t.lines.map(l=><p key={l.movement}>{l.sku} × {l.qty} · {l.rack}</p>)}</div>
  <select aria-label="Jenis koreksi" value={kind} onChange={e=>setKind(e.target.value)}>{(ticket.method==="Gratis"?["Retur","Void"]:["Retur","Tukar","Void"]).filter(k=>k!=="Void"||ticket.lines.every(l=>remainingQty(ticket,l)===l.qty)).map(k=><option key={k}>{k}</option>)}</select>
  <select aria-label="Alasan" value={reason} onChange={e=>setReason(e.target.value)}>{["Ukuran","Kondisi","Salah transaksi","Berubah pikiran"].map(k=><option key={k}>{k}</option>)}</select>
  {kind==="Void"?<p>Seluruh struk kembali NORMAL ke rak asal. Hanya jika semua barang utuh.</p>:<>
@@ -311,8 +320,10 @@ export function Operations({newTransaction,lastTicket,printable,continuePayment,
  {options.map(x=><button key={x.variant+x.location} aria-pressed={swap===x} disabled={x.variant===line?.variant||x.qty<Number(qty)} onClick={()=>setSwap(x)}>{x.sku} · {x.rack} · {rp(x.price)}</button>)}
  {swap&&line&&<p>{flow((swap.price-line.price)*Number(qty))}</p>}</>}
  </>}
- <button disabled={kind!=="Void"&&(!line||!rack||!/^\d+$/.test(qty)||+qty<1||+qty>remainingQty(ticket,line)||kind==="Tukar"&&(!swap||swap.qty<+qty))} onClick={()=>send("request",{sale:ticket.request,kind,reason,parts:[{movement:line?.movement,qty:+qty,location:dest,qc:rack?.qc}],replacement:kind==="Tukar"?swap:null})}>Ajukan {kind}</button>
- </fieldset>}</>}
+ <button disabled={kind!=="Void"&&(!line||!rack||!/^\d+$/.test(qty)||+qty<1||+qty>remainingQty(ticket,line)||kind==="Tukar"&&(!swap||swap.qty<+qty))} onClick={()=>send("request",{sale:t.request,kind,reason,parts:[{movement:line?.movement,qty:+qty,location:dest,qc:rack?.qc}],replacement:kind==="Tukar"?swap:null})}>Ajukan {kind}</button>
+ </fieldset>}
+ </article>;})}</>}
+
  {tab==="Persetujuan"&&<>
  <div className="approvalIntro">
  <div className="approvalIntroTitle"><b>Tinjau pengajuan koreksi</b><span className="correctionBadge pending">{cases.filter(c=>c.status==="Menunggu").length} menunggu</span>{cases.some(c=>c.status==="Disetujui")&&<span className="correctionBadge approved">{cases.filter(c=>c.status==="Disetujui").length} disetujui</span>}</div>
