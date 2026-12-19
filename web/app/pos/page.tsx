@@ -43,7 +43,7 @@ function stockText(qty:number,inCart:number){
  if(inCart===qty)return inCart+" pcs di keranjang · tidak bisa tambah lagi";
  return (inCart?inCart+" pcs di keranjang · ":"")+"Bisa tambah "+(qty-inCart)+" pcs";
 }
-function rankMatches(q:string,rows:Row[],extra:Row[]){
+function rankMatches(q:string,rows:Row[],extra:Row[],regular:boolean){
  const term=q.toUpperCase(),family=term+"-";
  const matches=new Map(rows.map(r=>[key(r),r]));
  for(const r of extra){
@@ -56,12 +56,22 @@ function rankMatches(q:string,rows:Row[],extra:Row[]){
    if(sku.startsWith(family))return 2;
    return sku.startsWith(term)?3:4;
  }
- return [...matches.values()].sort((a,b)=>rank(a)-rank(b));
+ return [...matches.values()].sort((a,b)=>rank(a)-rank(b)||
+   (regular?Number(isDisplayRack(a))-Number(isDisplayRack(b)):0));
 }
-function source(r:Row){
+const displayRackPattern=/^D1-T(?:0[1-9]|1[0-8])$/i;
+const storeRackPattern=/^S2-R[0-9]{2}-[A-Z]$/i;
+function isDisplayRack(r:Row){
+ return displayRackPattern.test(r.rack?.trim()??"");
+}
+function source(r:Row,regular=true){
  const code=r.rack?.trim(),name=r.source?.trim();
  if(!code)return name||"Rak belum diketahui";
- return [name?.toLowerCase()!==code.toLowerCase()?name:null,"Rak "+code].filter(Boolean).join(" · ");
+ if(!regular)return [name?.toLowerCase()!==code.toLowerCase()?name:null,"Rak "+code].filter(Boolean).join(" · ");
+ if(isDisplayRack(r))return "Display Lt. 1 · "+code.toUpperCase();
+ const standard=name?.split(" / ",1)[0];
+ if(standard&&storeRackPattern.test(standard))return "Gudang Lt. 2 · "+standard.toUpperCase();
+ return name&&name.toLowerCase()!==code.toLowerCase()?name:"Rak "+code;
 }
 const details=(r:Row)=>[r.color,r.size,r.sku].filter(Boolean).join(" · ");
 const methods=["Tunai","QRIS","Debit","Kredit","Transfer"];
@@ -194,7 +204,7 @@ export default function Store(){
  const linePromo=quote?.scope==="sku";
  const allocation=(x:Line)=>linePromo?quote?.allocation.find(a=>a.variant===x.variant&&a.location===x.location)?.discount??0:0;
  const sample=reviewKey?{method:gift?giftMethod:method,tender:!gift&&method==="Tunai"&&cash&&!cashError?paid:null,subtotal:gross,saving,scope,linePromo,points:discount,total:due,pilot:access?.sales===false,
-   lines:cart.map(x=>({product:x.product,sku:x.sku,color:x.color,size:x.size,qty:x.count,price:x.price,rack:source(x),discount:allocation(x)}))}:undefined;
+   lines:cart.map(x=>({product:x.product,sku:x.sku,color:x.color,size:x.size,qty:x.count,price:x.price,rack:source(x,!eventId),discount:allocation(x)}))}:undefined;
  const hppLocked=live&&!!requestKey&&hppBlock===requestKey;
  const promoIssue=hppLocked?"Promo tidak bisa dipakai karena ada SKU tanpa riwayat HPP valid. Konfirmasi harga normal ke pelanggan sebelum lanjut.":stale?"Promo tidak berlaku lagi. Pilih ulang di keranjang.":"Harga dan promo belum terverifikasi.";
  const breakdown=saving>0&&<div className="breakdown">
@@ -484,7 +494,7 @@ export default function Store(){
      try{extra=await rpc("search",{q:q+"-"});}catch{ /* Keep the original capped result. */ }
    }
    if(token!==serial.current)return;
-   const matches=rankMatches(q,rows,extra);
+   const matches=rankMatches(q,rows,extra,!eventId);
    setItems(matches);setSearched(true);
    if(trial&&cart.some(line=>matches.some(r=>key(r)===key(line)&&(r.qty<line.count||r.price!==line.price))))resetQuote();
    setCart(prev=>prev.map(line=>{
@@ -493,7 +503,7 @@ export default function Store(){
    }));
    // Search includes substring matches and caps at 60. Auto-add only a singleton.
    const r=rows[0];
-   if(rows.length===1&&r.barcode===query&&query===q&&r.variant&&r.location&&r.rack?.trim()&&Number.isSafeInteger(r.qty)&&r.qty>0&&Number.isSafeInteger(r.price)&&r.price>0){
+   if(rows.length===1&&(eventId||!isDisplayRack(r))&&r.barcode===query&&query===q&&r.variant&&r.location&&r.rack?.trim()&&Number.isSafeInteger(r.qty)&&r.qty>0&&Number.isSafeInteger(r.price)&&r.price>0){
      change(r,1);
    }
    }catch{if(token===serial.current)setSearchMessage(eventId?"Periksa periode, persetujuan, stok dan akses event.":"Pencarian gagal. Periksa kata kunci dan koneksi.")}
@@ -504,13 +514,13 @@ export default function Store(){
  }}>Reset</button></form>{searchMessage&&<p role="alert">{searchMessage}</p>}
  <p>{eventId?"Simulasi harga event · Pilih QC dan rak fisik. Tanpa diskon tambahan.":"Stok NORMAL · Pilih rak sesuai sumber fisik."}</p>
  {items.length>=60&&<p role="status">Hasil dibatasi. Ketik SKU lebih lengkap untuk mencari varian lain.</p>}
- {!items.length&&<div className="empty">{searched?"Tidak ada varian siap jual. Cek SKU, stok dan harga.":eventId?"Scan lalu pilih kondisi dan rak.":"Tekan Enter setelah scan. Barcode unik langsung masuk keranjang."}</div>}
+ {!items.length&&<div className="empty">{searched?"Tidak ada varian siap jual. Cek SKU, stok dan harga.":eventId?"Scan lalu pilih kondisi dan rak.":"Tekan Enter setelah scan. Untuk stok display, pilih rak fisik."}</div>}
  {items.map(r=>{
    const inCart=cart.find(x=>key(x)===key(r))?.count??0;
    const left=Math.max(0,r.qty-inCart);
    return <article key={key(r)} className="match">
      <SearchPhoto key={JSON.stringify(photos[r.variant]||null)} photo={photos[r.variant]}/>
-     <div><b>{r.product}</b><p>{details(r)}</p><small><b>{source(r)}</b>{stockText(r.qty,inCart)}</small></div>
+     <div><b>{r.product}</b><p>{details(r)}</p><small><b>{source(r,!eventId)}</b>{stockText(r.qty,inCart)}</small></div>
      <div><b>{money(r.price)}</b><button disabled={frozen||!left} onClick={()=>{change(r,1);scan.current?.focus();scan.current?.select();}}>+ Keranjang</button></div>
    </article>;
  })}
@@ -518,10 +528,10 @@ export default function Store(){
  <div className="billTop"><div><small>Total tagihan{saving&&!live?" · Simulasi":""}</small><b>{money(due)}</b></div>
  <button onClick={()=>navigate(2)}>Bayar ↓</button></div>
  <section className="cartPanel">
- {removed&&<div className="banner">{removed.sku} · {source(removed)} × {removed.count} dihapus <button disabled={frozen} onClick={undo}>Urungkan</button></div>}
+ {removed&&<div className="banner">{removed.sku} · {source(removed,!eventId)} × {removed.count} dihapus <button disabled={frozen} onClick={undo}>Urungkan</button></div>}
  <h2>Keranjang <small>{cart.reduce((n,r)=>n+r.count,0)} pcs</small></h2>
  {!cart.length&&<p>Belum ada barang.</p>}
- {cart.map(r=><article key={key(r)}><div><b>{r.product}</b><p>{details(r)}</p><small><b>{source(r)}</b>{stockText(r.qty,r.count)}</small><br/>{money(r.price*r.count)}
+ {cart.map(r=><article key={key(r)}><div><b>{r.product}</b><p>{details(r)}</p><small><b>{source(r,!eventId)}</b>{stockText(r.qty,r.count)}</small><br/>{money(r.price*r.count)}
  {allocation(r)>0&&<small> · Diskon SKU −{money(allocation(r))} · Neto {money(r.price*r.count-allocation(r))}</small>}</div><div><div className="row"><button disabled={frozen} onClick={()=>change(r,-1)}>−</button>{r.count}<button disabled={frozen||r.count>=r.qty} onClick={()=>change(r,1)}>+</button></div><button className="remove" disabled={frozen} onClick={()=>{setRemoved(r);change(r,-r.count);if(window.matchMedia("(min-width:961px)").matches)document.querySelector(".hp-pos .rail")?.scrollTo(0,0);}}>Hapus</button></div></article>)}
  {canSimulate&&response&&(response.options.length>0||stale)&&<div className="trial"><label>Promo tersedia
  <select aria-label="Promo tersedia" disabled={frozen} value={stale?"stale":typeof choice==="string"?choice:choice.id}
