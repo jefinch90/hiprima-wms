@@ -54,13 +54,29 @@ const guideName='Panduan Pengisian';
 async function template(){
  const Excel=await import('exceljs');const book=new Excel.Workbook();
  const guide=book.addWorksheet(guideName),sheet=book.addWorksheet('Harga');
- const shade=(row:Row)=>{row.font={bold:true,color:{argb:'FFFFFFFF'}};row.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF165247'}};row.alignment={vertical:'middle',wrapText:true};row.height=26;};
- guide.columns=[{width:24},{width:18},{width:20},{width:28}];
+ const shade=(row:Row,section=false)=>{
+  row.height=section?28:25;
+  // Style only four actual cells, never the entire Excel row.
+  for(let col=1;col<=4;col++){
+   const cell=row.getCell(col);
+   cell.font={name:'Calibri',size:section?12:11,bold:true,color:{argb:'FF263B37'}};
+   cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:section?'FFD9E9E2':'FFEAF2EE'}};
+   cell.alignment={vertical:'middle',horizontal:section||col===1?'left':'center',indent:section||col===1?1:0,wrapText:true};
+   cell.border={bottom:{style:'thin',color:{argb:'FFB9CCC3'}},...(section?{}:{right:{style:'thin',color:{argb:'FFD4E0DA'}}})};
+  }
+ };
+ guide.columns=[{width:24},{width:18},{width:20},{width:28}];guide.views=[{showGridLines:false}];
  function info(title:string,body:string,height=42){
   const row=guide.addRow([title,body]);guide.mergeCells(row.number,2,row.number,4);
-  row.getCell(1).font={bold:true,color:{argb:'FF165247'}};row.alignment={vertical:'middle',wrapText:true};row.height=height;
+  row.height=height;
+  row.getCell(1).font={name:'Calibri',bold:true,color:{argb:'FF263B37'}};
+  row.getCell(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFF4F7F5'}};
+  for(let col=1;col<=4;col++){
+   const cell=row.getCell(col);cell.alignment={vertical:'middle',wrapText:true,indent:1};
+   cell.border={bottom:{style:'thin',color:{argb:'FFE2E8E4'}}};
+  }
  }
- function band(title:string){const row=guide.addRow([title]);guide.mergeCells(row.number,1,row.number,4);shade(row);}
+ function band(title:string){const row=guide.addRow([title]);guide.mergeCells(row.number,1,row.number,4);shade(row,true);}
  band('HI.PRIMA | Panduan Pengisian Harga Event');
  info('Mulai di tab Harga','Isi data mulai baris 2. Satu baris untuk satu SKU dan satu kondisi. Jangan mengubah header.',42);
  info('SKU','Salin SKU varian persis dari WMS (warna dan ukuran). Jangan memakai nama produk atau kode model saja.',42);
@@ -71,12 +87,15 @@ async function template(){
  info('Jumlah barang','Tidak perlu diisi di file harga. Jumlah dan lokasi stok dicatat melalui Smart Transfer.',42);
  band('CONTOH SAJA — JANGAN SALIN TANPA MEMERIKSA SKU DAN HARGA');
  shade(guide.addRow(headers));
- guide.addRows([['CONTOH-SKU-01','NORMAL',100000,'YA'],['CONTOH-SKU-01','DEFECT',75000,'YA']]);
+ for(const row of guide.addRows([['CONTOH-SKU-01','NORMAL',100000,'YA'],['CONTOH-SKU-01','DEFECT',75000,'YA']])){
+  row.height=22;
+  for(let col=1;col<=4;col++){const cell=row.getCell(col);cell.alignment={vertical:'middle',horizontal:col===1?'left':col===3?'right':'center',indent:col===1?1:0};cell.border={bottom:{style:'thin',color:{argb:'FFE2E8E4'}},right:{style:'thin',color:{argb:'FFE2E8E4'}}};}
+ }
  band('CARA IMPOR');
  info('1. Simpan','Simpan workbook sebagai .xlsx. Pertahankan kedua tab. Jangan menambah kolom atau sheet.',42);
  info('2. Impor','WMS → Manajemen Promo → Harga Event → Import Excel. Pilih file ini. Tab panduan otomatis diabaikan.',42);
  info('3. Periksa','Validasi daftar, pastikan SKU, QC dan harga benar, lalu ajukan harga untuk persetujuan. Aktivasi event terpisah.',48);
- sheet.addRow(headers);sheet.columns.forEach(c=>c.width=22);sheet.getColumn(1).numFmt='@';shade(sheet.getRow(1));sheet.views=[{state:'frozen',ySplit:1}];
+ sheet.addRow(headers);sheet.columns=[{width:28},{width:18},{width:20},{width:20}];sheet.properties.defaultRowHeight=19;sheet.getColumn(1).numFmt='@';shade(sheet.getRow(1));sheet.views=[{state:'frozen',ySplit:1}];
  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([await book.xlsx.writeBuffer() as ArrayBuffer]));link.download='Harga_Event.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000)
 }
 async function readBook(file:File){
