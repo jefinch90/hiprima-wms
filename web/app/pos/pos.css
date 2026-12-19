@@ -200,3 +200,10 @@
 
 .hp-pos .desk .correctionHistoryCard.isCorrection{background:#fff6ea;border-color:#e9c99a;color:#784d18}
 .hp-pos .correctionBadge.executed{background:#f8e5ca;color:#784d18}
+
+.hp-pos .receiptSuccessDesk .receiptSuccessHead{text-align:center;background:#e0f2e7;color:#205d49;padding:14px;border-radius:12px;display:grid;gap:5px;overflow-wrap:anywhere}
+.hp-pos .receiptSuccessHead h2{font-size:22px;margin:0}
+.hp-pos .receiptSuccessHead strong{font-size:20px}
+.hp-pos .receiptSuccessActions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.hp-pos .receiptSuccessActions button{width:100%;min-height:48px;margin:0;font-weight:700}
+.hp-pos .receiptSuccessActions button:only-child{grid-column:1/-1}

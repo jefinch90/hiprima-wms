@@ -296,6 +296,11 @@ export default function Store(){
  function resetQuote(){
    accept("");setTrial(null);setCash("");setCashError("");setConfirmed(false);setEdc("");
  }
+ function newTransaction(){
+   if(busy||pending||armed||blocked||cart.length)return;
+   setReceipt("");setQuery("");setItems([]);setSearched(false);setMethod("Tunai");
+   setStep(0);showPanel("");
+ }
  function goPay(){
    showPanel("");setStep(2);
    requestAnimationFrame(()=>{
@@ -612,7 +617,10 @@ export default function Store(){
      if(r?.request!==order.request||(order.method===giftMethod&&(r.method!==giftMethod||r.paid!==0))||(order.payment_source&&(r.payment_source!==order.payment_source||r.method!==order.method||(order.payment_source==="staff_confirmed"&&(r.edc_bank??null)!==(order.edc_bank??null))))||r.total!==order.total||r.spent!==(order.redeem??0)||r.change!==order.paid-order.total||
        r.lines?.length!==order.lines.length||!r.lines.every((x:{movement:string})=>x.movement))throw Error("Bukti belum terverifikasi.");
      localStorage.removeItem(storage);localStorage.removeItem(storage+":prepared");setJournal(false);setCanRetryPending(false);setPending(null);setArmed(null);setRemoved(undefined);setCart([]);setStep(0);setCash("");setEdc("");setConfirmed(false);chooseGuest(false);setGuest(false);setItems([]);setSearched(false);
-     if(r.action==="checkout"&&r.time&&r.style)setCompleted({owner:identity,ticket:r as Ticket});
+     if(r.action==="checkout"&&r.time&&r.style){
+       setCompleted({owner:identity,ticket:r as Ticket});
+       showPanel("Struk transaksi");
+     }else{setCompleted(undefined);showPanel("");}
      setReceipt("Transaksi "+(r.receipt_no||r.request)+" · "+money(r.total)+(r.method===giftMethod?" · Gratis, tanpa pembayaran":" · Kembali "+money(r.change))+(r.balance!=null?" · Poin +"+r.earned+" / −"+r.spent+" · Saldo "+r.balance:""));
    }));
  }
@@ -651,10 +659,10 @@ export default function Store(){
  <header><div><h1>Kasir Store</h1><small>Gudang Offline Store</small>
  <p className="mt-1 text-sm break-words">Kasir: <b>{access.cashier_name||"Nama akun belum diisi"}</b> · {access.shift?"Shift aktif":"Belum buka shift"}</p></div>
  <button className="screenMode light" type="button" aria-pressed={full} onClick={toggleScreen}>{full?"Keluar layar penuh":"Layar penuh"}</button>
- <button className="more" aria-expanded={!!panel} disabled={busy} onClick={()=>showPanel(panel?"":"Lainnya")}>{panel?"← Ke kasir":"Lainnya ⋯"}</button></header>
+ {panel!=="Struk transaksi"&&<button className="more" aria-expanded={!!panel} disabled={busy} onClick={()=>showPanel(panel?"":"Lainnya")}>{panel?"← Ke kasir":"Lainnya ⋯"}</button>}</header>
  {screenHint&&<p role="status">{screenHint}</p>}
  {!access.sales&&<p className="banner pilot"><b>Pilot · Penjualan terkunci</b> · Stok tidak dipesan.</p>}
- <Operations lastTicket={lastTicket} printable={accepted&&!!sample?.pilot} sample={sample} continuePayment={continuePayment} backToCart={backToCart} issue={promoIssue} tab={panel} setTab={showPanel} key={identity} desk={access} storage={storage} busy={busy} pending={!!pending||!!armed} refresh={refresh} run={run} rpc={rpc} block={setBlocked}/>
+ <Operations newTransaction={newTransaction} lastTicket={lastTicket} printable={accepted&&!!sample?.pilot} sample={sample} continuePayment={continuePayment} backToCart={backToCart} issue={promoIssue} tab={panel} setTab={showPanel} key={identity} desk={access} storage={storage} busy={busy} pending={!!pending||!!armed} refresh={refresh} run={run} rpc={rpc} block={setBlocked}/>
  {!pending&&!armed&&<nav className="steps">{["Produk","Keranjang","Bayar"].map((label,n)=><button key={label} aria-pressed={step===n} onClick={()=>navigate(n)}>{label}</button>)}</nav>}
  {!panel&&access.sales&&!access.shift&&<p className="banner">Buka shift di Lainnya → Shift.</p>}
  {panel==="Pembatalan tertunda"&&access.supervisor&&!access.correction_only&&<div className="desk" aria-label="Antrean pembatalan">
@@ -695,7 +703,7 @@ export default function Store(){
      <button type="button" disabled={cancelReason.trim().length<5} onClick={sendCancel}>Ajukan ke supervisor</button>
    </fieldset>}
  </div>}
- {error&&<p role="alert">{error}</p>}{receipt&&<p role="status">{receipt}</p>}{lastTicket&&<button type="button" className="light" onClick={()=>showPanel("Struk transaksi")}>Lihat struk terakhir</button>}
+ {error&&<p role="alert">{error}</p>}{receipt&&panel!=="Struk transaksi"&&<p role="status">{receipt}</p>}{lastTicket&&!pending&&!armed&&!cart.length&&!panel&&<button type="button" className="light" onClick={()=>showPanel("Struk transaksi")}>Lihat struk terakhir</button>}
  {!pending&&!armed&&<div className="panels"><section>
  {access.crm&&<div className="crmStart" aria-label="Pelanggan">
  <div className="crmTitle"><h2>Pelanggan</h2><small>{customer?.name??(guest?"Tamu":"Opsional")}</small></div>

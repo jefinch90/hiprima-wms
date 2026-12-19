@@ -14,7 +14,7 @@ type Case={id:string;sale_id:string;receipt_no?:string|null;requested?:string;sa
 type Task={op:string;p:Record<string,unknown>&{request:string}};
 type Sample={method?:string;tender?:number|null;subtotal:number;saving:number;scope:string;total:number;linePromo:boolean;points:number;pilot:boolean;
  lines:Pick<Detail,"product"|"sku"|"color"|"size"|"qty"|"price"|"rack"|"discount">[]};
-type Props={lastTicket?:Ticket;printable:boolean;continuePayment:()=>void;backToCart:()=>void;issue:string;sample?:Sample;tab:string;setTab:(name:string)=>void;desk:Desk;busy:boolean;pending:boolean;storage:string;refresh:()=>Promise<void>;run:(job:()=>Promise<unknown>)=>Promise<void>;rpc:(op:string,p:object)=>Promise<unknown>;block:(b:boolean)=>void};
+type Props={newTransaction?:()=>void;lastTicket?:Ticket;printable:boolean;continuePayment:()=>void;backToCart:()=>void;issue:string;sample?:Sample;tab:string;setTab:(name:string)=>void;desk:Desk;busy:boolean;pending:boolean;storage:string;refresh:()=>Promise<void>;run:(job:()=>Promise<unknown>)=>Promise<void>;rpc:(op:string,p:object)=>Promise<unknown>;block:(b:boolean)=>void};
 const rp=(v:number)=>"Rp"+v.toLocaleString("id-ID");
 const when=(time:string)=>new Date(time).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"});
 const trxDate=new Intl.DateTimeFormat("id-ID",{timeZone:"Asia/Jakarta",day:"2-digit",month:"2-digit",year:"numeric"});
@@ -149,7 +149,7 @@ function Paper({ticket,style,sample,original=false}:{ticket?:Ticket;style:Style;
  {t.method!=="Tunai"&&<small>Dicatat staf · bukan bukti settlement</small>}</>}<hr/><b>{style.footer}</b>
  {!ticket&&<b>CONTOH CETAK · 58 mm</b>}</div>;
 }
-export function Operations({lastTicket,printable,continuePayment,backToCart,issue,sample,tab,setTab,desk,busy,pending,storage,refresh,run,rpc,block}:Props){
+export function Operations({newTransaction,lastTicket,printable,continuePayment,backToCart,issue,sample,tab,setTab,desk,busy,pending,storage,refresh,run,rpc,block}:Props){
  const [encoding,setEncoding]=useState(false),[logoError,setLogoError]=useState("");
  const [style,setStyle]=useState(desk.style),[note,setNote]=useState("");
  const [cash,setCash]=useState(""),[summary,setSummary]=useState<Close>(),[checked,setChecked]=useState(false);
@@ -236,7 +236,8 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
  <button disabled={busy} onClick={()=>send(task.op,{},"status")}>Cek status</button>
  <button disabled={busy} onClick={()=>send(task.op,{},"retry")}>Ulangi request sama</button></aside>}
  {!tab&&printable&&sample&&createPortal(<div className="posPrint"><Paper sample={sample} style={style}/></div>,document.body)}
- {tab&&tab!=="Lainnya"&&<section className={tab==="Laporan penjualan"?"desk reportDesk":"desk"}><div className="row"><h2>{tab}</h2><button className="light" disabled={busy} onClick={()=>review?backToCart():open("Lainnya")}>{review?"Kembali edit":"← Lainnya"}</button></div>
+ {tab&&tab!=="Lainnya"&&<section className={tab==="Laporan penjualan"?"desk reportDesk":original?"desk receiptSuccessDesk":"desk"}>{original?<div className="receiptSuccessHead" role="status"><h2>{lastTicket?"Transaksi berhasil":"Struk belum tersedia"}</h2>{lastTicket&&<><b>{lastTicket.receipt_no||lastTicket.request}</b><strong>{rp(lastTicket.total)} · {lastTicket.method}{lastTicket.edc_bank?" EDC "+lastTicket.edc_bank:""}</strong></>}</div>:<div className="row"><h2>{tab}</h2><button className="light" disabled={busy} onClick={()=>review?backToCart():open("Lainnya")}>{review?"Kembali edit":"← Lainnya"}</button></div>}
+ {original&&<div className="receiptSuccessActions">{lastTicket&&<button type="button" disabled={busy||pending||encoding} onClick={()=>window.print()}>Cetak struk</button>}<button type="button" className="light" disabled={busy||pending||!!task} onClick={()=>newTransaction?newTransaction():setTab("")}>Transaksi baru</button></div>}
  {tab==="Struk"&&<>
  {desk.manager&&<fieldset disabled={locked}>
  <label><input type="checkbox" checked={style.logo} onChange={e=>setStyle({...style,logo:e.target.checked})}/> Tampilkan logo</label>
@@ -259,7 +260,7 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
  {preview&&<div className="paperPreview">{paper}</div>}
  {review&&(!sample?<p role="alert">{issue}</p>:<button className="continuePay" disabled={busy||pending} onClick={continuePayment}>Lanjut ke pembayaran</button>)}
  {preview&&!review&&<>{createPortal(<div className="posPrint">{paper}</div>,document.body)}
- <button disabled={encoding} onClick={()=>window.print()}>{reprint?(original?"Cetak struk":"Cetak ulang"):"Cetak tes · SIMULASI"}</button></>}
+ {!original&&<button disabled={encoding} onClick={()=>window.print()}>{reprint?"Cetak ulang":"Cetak tes · SIMULASI"}</button>}</>}
  {tab==="Shift"&&<>
  <div className="my-3 rounded-xl bg-emerald-50 p-3">
   <p className="font-bold">{desk.shift?"● Shift aktif":"Belum buka shift"}</p>
