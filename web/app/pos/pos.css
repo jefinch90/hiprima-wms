@@ -197,3 +197,6 @@
 .hp-pos .correctionExecute details{margin:10px 0}
 .hp-pos .correctionExecute details summary{cursor:pointer;color:#205d49;font-weight:600}
 .hp-pos .correctionExecute button{margin-top:8px}
+
+.hp-pos .desk .correctionHistoryCard.isCorrection{background:#fff6ea;border-color:#e9c99a;color:#784d18}
+.hp-pos .correctionBadge.executed{background:#f8e5ca;color:#784d18}

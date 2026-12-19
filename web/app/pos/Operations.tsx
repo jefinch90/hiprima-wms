@@ -9,7 +9,7 @@ type Rack={location:string;qc:string;rack:string};
 type Detail={net?:number;discount?:number;movement:string;product:string;sku:string;color?:string;size?:string;qty:number;price:number;location:string;variant:string;rack:string;qc?:string;destination?:string};
 type Close={opened?:string;debit_edc?:Record<string,number>;expected:number;float:number;net:Record<string,number>;counted:number;difference:number};
 type CorrectionStatus={id:string;kind:string;status:"Menunggu"|"Disetujui"|"Ditolak"|"Selesai"};
-export type Ticket=Partial<Close>&{correction?:CorrectionStatus|null;remaining?:Record<string,number>;edc_bank?:"BCA"|"BNI"|null;receipt_no?:string;cashier_name?:string|null;gross?:number;promo?:{scope?:"sku"|"receipt";title:string;rev:number;saving:number};action:string;request:string;operator:string;time:string;style:Style;lines:Detail[];total:number;method:string;paid:number;change:number;kind?:string;delta:number;sale?:string;replacement?:Detail};
+export type Ticket=Partial<Close>&{correction?:CorrectionStatus|null;remaining?:Record<string,number>;edc_bank?:"BCA"|"BNI"|null;receipt_no?:string;original_receipt_no?:string|null;cashier_name?:string|null;gross?:number;promo?:{scope?:"sku"|"receipt";title:string;rev:number;saving:number};action:string;request:string;operator:string;time:string;style:Style;lines:Detail[];total:number;method:string;paid:number;change:number;kind?:string;delta:number;sale?:string;replacement?:Detail};
 type Case={id:string;sale_id:string;receipt_no?:string|null;requested?:string;sale_time?:string|null;requester_name?:string|null;edc_bank?:"BCA"|"BNI"|null;kind:string;reason:string;mine:boolean;status:string;parts:Detail[];delta:number;method:string;replacement?:Detail};
 type Task={op:string;p:Record<string,unknown>&{request:string}};
 type Sample={method?:string;tender?:number|null;subtotal:number;saving:number;scope:string;total:number;linePromo:boolean;points:number;pilot:boolean;
@@ -132,7 +132,7 @@ function Paper({ticket,style,sample,original=false}:{ticket?:Ticket;style:Style;
  return <div className="thermal58">
  {style.logo&&<Mark key={style.bits?"custom":"word"} bits={style.bits}/>}<b>{style.header}</b>
  <b>{ticket?(original?"STRUK PENJUALAN":"SALINAN · "+(ticket.kind??"PENJUALAN")):"SIMULASI / BUKAN BUKTI BAYAR"}</b>
- <hr/>No. struk <b>{t.receipt_no||t.request}</b>{ticket?.sale&&<>Asal {ticket.sale}</>}
+ <hr/>{ticket?.action==="execute"?"ID koreksi":"No. struk"} <b>{t.receipt_no||t.request}</b>{ticket?.sale&&<>Struk asal <b>{ticket.original_receipt_no||ticket.sale}</b></>}
  <div>Tanggal <span>{trxDate.format(new Date(t.time))}</span></div>
  <div>Jam <span>{trxTime.format(new Date(t.time))} WIB</span></div>
  <div>{t.cashier_name?"Kasir":"Kode kasir"} <span>{t.cashier_name||t.operator||"—"}</span></div><hr/>
@@ -276,12 +276,13 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
  <button disabled={locked||!desk.sales||!validCash||!!desk.shift&&(!checked||!summary)} onClick={()=>send(desk.shift?"close":"open",{cash:Number(cash),summary,confirmed:checked})}>{desk.shift?"Tutup shift":"Buka shift"}</button></>}
  {tab==="Laporan penjualan"&&desk.supervisor&&<SalesReport rpc={p=>rpc("report",p)}/>}
  {tab==="Riwayat"&&<>
- <p id="historyHelp">Cari dengan nomor struk atau ID transaksi lama. Kosongkan untuk melihat 50 transaksi terbaru.</p>
+ <p id="historyHelp">Cari nomor struk asal atau ID transaksi. Koreksi terkait ikut ditampilkan. Kosongkan untuk melihat 50 transaksi terbaru.</p>
  <form className="historySearch" onSubmit={e=>{e.preventDefault();reset();void run(()=>load(tab,id.trim()));}}><input aria-label="Nomor struk atau ID lama" aria-describedby="historyHelp" placeholder="POS-STORE-YYYYMMDD-0001" maxLength={64} value={id} onChange={e=>setId(e.target.value)}/><button disabled={busy}>Cari</button></form>
  {!history.length&&<p>Belum ada hasil.</p>}
  {history.map(t=>t.action==="close"?<p key={t.request}>{when(t.time)} · Tutup shift · Kas {rp(t.counted!)} · Selisih {rp(t.difference!)} · {Object.entries(t.net!).map(([k,v])=>k+" "+rp(v)).join(" / ")}</p>:
- <div key={t.request} className="correctionHistoryGroup"><button className="light correctionHistoryCard" disabled={busy} onClick={()=>{reset();setKind("Retur");setTicket(t);const first=t.lines?.findIndex(l=>remainingQty(t,l)>0)??-1;setIndex(Math.max(0,first));if(desk.reversals&&t.remaining&&!activeCorrection(t)&&remainingTotal(t)>0)void run(async()=>setRacks(await rpc("racks",{}) as Rack[]));}}>
- <span className="correctionHistoryHead"><b>{t.receipt_no||t.request.slice(0,8)}</b><b>{rp(t.total??t.delta)}</b></span>
+ <div key={t.request} className="correctionHistoryGroup"><button className={"light correctionHistoryCard"+(t.action==="execute"?" isCorrection":"")} disabled={busy} onClick={()=>{reset();setKind("Retur");setTicket(t);const first=t.lines?.findIndex(l=>remainingQty(t,l)>0)??-1;setIndex(Math.max(0,first));if(desk.reversals&&t.remaining&&!activeCorrection(t)&&remainingTotal(t)>0)void run(async()=>setRacks(await rpc("racks",{}) as Rack[]));}}>
+ <span className="correctionHistoryHead"><b>{t.action==="execute"?(t.original_receipt_no||"Struk lama · "+(t.sale??t.request).slice(0,8)):t.receipt_no||t.request.slice(0,8)}</b><b>{t.action==="execute"?flow(t.delta):rp(t.total??t.delta)}</b></span>
+ {t.action==="execute"&&<span className="correctionBadge executed">{t.kind||"Koreksi"} · selesai</span>}
  <small>{when(t.time)} · {t.method}{t.edc_bank?" · EDC "+t.edc_bank:""}{t.promo&&" · "+t.promo.title}</small>
  {t.action==="checkout"&&<span className={"correctionBadge "+correctionLabel(t).tone}>{correctionLabel(t).text}</span>}
  </button>
