@@ -238,3 +238,9 @@
 .posCameraTools button{flex:1;min-height:40px;border:1px solid #c7d8cf;border-radius:9px;background:#e5f1e9;color:#205d49;font-weight:600}
 .posCameraDialog p{margin:10px 0 5px;font-size:14px}
 .posCameraDialog small{font-size:12px;color:#536d61}
+
+/* Riwayat: distinguish voided original sales from refund entries. */
+.hp-pos .historyCardGroup.isVoided{background:#eceff1}
+.hp-pos .historyCardStatic.isVoided{background:#eceff1;border-color:#d4d9dd;color:#3e4a53}
+.hp-pos .historyCardStatic.isVoided small{color:#4d5860}
+.hp-pos .correctionBadge.voided{background:#d9dfe3;color:#36434d}

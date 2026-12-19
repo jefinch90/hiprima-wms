@@ -291,14 +291,15 @@ export function Operations({newTransaction,lastTicket,printable,continuePayment,
  if(t.action==="close")return <p key={t.request}>{when(t.time)} · Tutup shift · Kas {rp(t.counted!)} · Selisih {rp(t.difference!)} · {Object.entries(t.net!).map(([k,v])=>k+" "+rp(v)).join(" / ")}</p>;
  const receiptNo=t.action==="execute"?(t.original_receipt_no||"Struk lama · "+(t.sale??t.request).slice(0,8)):t.receipt_no||t.request.slice(0,8);
  const eligible=t.action==="checkout"&&!!t.remaining&&!activeCorrection(t)&&remainingTotal(t)>0;
+ const voided=t.action==="checkout"&&t.correction?.kind==="Void"&&t.correction.status==="Selesai";
  const selected=ticket?.request===t.request;
  const inspecting=previewTicket?.request===t.request;
- return <article key={t.request} className={"correctionHistoryGroup historyCardGroup"+(selected||inspecting?" isSelected":"")}>
- <div className={"correctionHistoryCard historyCardStatic"+(t.action==="execute"?" isCorrection":"")}>
+ return <article key={t.request} className={"correctionHistoryGroup historyCardGroup"+(voided?" isVoided":"")+(selected||inspecting?" isSelected":"")}>
+ <div className={"correctionHistoryCard historyCardStatic"+(t.action==="execute"?" isCorrection":voided?" isVoided":"")}>
  <span className="correctionHistoryHead"><b>{receiptNo}</b><b>{t.action==="execute"?flow(t.delta):rp(t.total??t.delta)}</b></span>
  {t.action==="execute"&&<span className="correctionBadge executed">{t.kind||"Koreksi"} · selesai</span>}
  <small>{when(t.time)} · {t.method}{t.edc_bank?" · EDC "+t.edc_bank:""}{t.promo&&" · "+t.promo.title}</small>
- {t.action==="checkout"&&<span className={"correctionBadge "+correctionLabel(t).tone}>{correctionLabel(t).text}</span>}
+ {t.action==="checkout"&&<span className={"correctionBadge "+(voided?"voided":correctionLabel(t).tone)}>{voided?"Dibatalkan · Void selesai":correctionLabel(t).text}</span>}
  <div className="historyCardActions">
  <button type="button" className="light" aria-label={"Lihat struk "+receiptNo} aria-expanded={inspecting} disabled={busy||pending} onClick={()=>{reset();if(!inspecting)setPreviewTicket(t);}}>{inspecting?"Tutup struk":"Lihat struk"}</button>
  {eligible&&<button type="button" aria-label={"Ajukan koreksi "+receiptNo} aria-expanded={selected} disabled={locked||!desk.reversals||!desk.shift} onClick={()=>{reset();if(selected)return;setKind("Retur");setReason("Ukuran");setTicket(t);const first=t.lines.findIndex(l=>remainingQty(t,l)>0);setIndex(Math.max(0,first));void run(async()=>setRacks(await rpc("racks",{}) as Rack[]));}}>{selected?"Tutup koreksi":"Ajukan koreksi"}</button>}
