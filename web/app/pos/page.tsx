@@ -31,6 +31,17 @@ function photoPath(raw:unknown){
  return p&&p.length<300&&!p.startsWith("/")&&!p.includes(":")&&!p.includes("\\")&&!p.split("/").some(v=>v===".."||v==="."||!v)?p:"";
 }
 type Access=Desk&{sc_correction?:boolean;promo_live?:boolean;staff_payments?:boolean;store:string;sales:boolean;crm:boolean;loyalty:boolean;earn_step:number|null;redeem_value:number|null};
+// Persist only a safe menu name for this browser tab, account, warehouse and mode.
+// Never persist a payment review, receipt preview, form, or approval checkbox.
+const panelKey=(id:string,desk:Desk)=>"pos-menu-v1:"+id+(desk.correction_only?":supervisor":":store");
+function canResumePanel(name:string,desk:Desk){
+ if(desk.correction_only)return name==="Lainnya"||name==="Persetujuan";
+ if(name==="Laporan penjualan"||name==="Pembatalan tertunda")return desk.supervisor;
+ return ["Lainnya","Riwayat","Persetujuan","Shift","Struk"].includes(name);
+}
+function readPanel(id:string,desk:Desk){
+ try{const saved=sessionStorage.getItem(panelKey(id,desk))??"";return canResumePanel(saved,desk)?saved:"";}catch{return "";}
+}
 type CancelRow={request_id:string;method:string;edc:string|null;amount:number;reason:string;cashier:string;submitted_at:string};
 type Customer={id:string;name:string;balance:number|null};
 type Choice="best"|"none"|{id:string;rev:number};
@@ -134,6 +145,7 @@ export default function Store(){
    requestAnimationFrame(()=>{if(document.activeElement===el)el.setSelectionRange(pos,pos);});
  }
  const [panel,setPanel]=useState("");
+ const resumeCancel=useRef(false);
  const [cancelForm,setCancelForm]=useState(false),[cancelReason,setCancelReason]=useState("");
  const [cancelWaiting,setCancelWaiting]=useState(false),[cancelRequest,setCancelRequest]=useState("");
  const [cancelRows,setCancelRows]=useState<CancelRow[]>([]),[cancelTarget,setCancelTarget]=useState<CancelRow>();
@@ -141,6 +153,9 @@ export default function Store(){
  const [cancelLoaded,setCancelLoaded]=useState(false);
  function showPanel(name:string){
    setPanel(name);
+   if(identity&&access&&!eventId){
+     try{const k=panelKey(identity,access);if(canResumePanel(name,access))sessionStorage.setItem(k,name);else sessionStorage.removeItem(k);}catch{/* Storage unavailable: navigation remains functional. */}
+   }
    window.scrollTo(0,0);
    if(!name&&step===0)refocus.current=true;
  }
@@ -440,7 +455,11 @@ export default function Store(){
          else throw Error();
        }
      }
-     setBlocked(!!localStorage.getItem("pos-v1:"+id+":ops"));setIdentity(id);setAccess(a.data);
+     const checkoutPending=!a.data.correction_only&&!!localStorage.getItem("pos-v1:"+id);
+     const resumed=!params.has("event")&&!checkoutPending?readPanel(id,a.data):"";
+     // A recovered checkout always owns the main screen until verified.
+     resumeCancel.current=resumed==="Pembatalan tertunda";
+     setPanel(resumed);setBlocked(!!localStorage.getItem("pos-v1:"+id+":ops"));setIdentity(id);setAccess(a.data);
    })().catch(()=>{if(live)setError("POS terkunci. Periksa login, izin STORE dan koneksi.");});
    const {data}=db.auth.onAuthStateChange((event,session)=>{
      if(event==="SIGNED_OUT"||event==="USER_UPDATED"||(actor&&session?.user.id&&session.user.id!==actor)){
@@ -534,6 +553,10 @@ export default function Store(){
      throw Error("Permintaan mungkin masih diproses. Cek status sebelum melanjutkan.");
    }));
  }
+ useEffect(()=>{
+   if(!resumeCancel.current||!identity||!access||panel!=="Pembatalan tertunda"||!access.supervisor||access.correction_only)return;
+   resumeCancel.current=false;void run(readCancelQueue);
+ },[identity,access,panel]);
  async function readCancelQueue(){
    const rows=await cancelRpc("queue",{});
    if(!Array.isArray(rows))throw Error("Daftar pembatalan belum terverifikasi.");

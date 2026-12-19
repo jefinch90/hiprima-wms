@@ -1,5 +1,5 @@
 "use client";
-import {useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 
 type Style={logo:boolean;bits?:string;header:string;footer:string};
@@ -175,6 +175,13 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
    if(name==="Persetujuan")setCases(await rpc("queue",{}) as Case[]);
    if(name==="Shift"&&desk.shift)setSummary(await rpc("summary",{shift:desk.shift}) as Close);
  }
+ // Initial mount may resume a safe submenu. Load fresh data, never a stale form.
+ const resumedLoaded=useRef(false);
+ useEffect(()=>{
+   if(resumedLoaded.current)return;
+   resumedLoaded.current=true;
+   if(["Riwayat","Persetujuan","Shift"].includes(tab))void run(()=>load(tab));
+ },[tab]);
  function open(name:string,focus?:{id:string;receipt:string}){
    reset();setFocusedCase(name==="Persetujuan"?focus??null:null);setNote("");setTab(name);setCases([]);setHistory([]);setId("");
    if(name!=="Lainnya")void run(async()=>{await refresh();await load(name);});
