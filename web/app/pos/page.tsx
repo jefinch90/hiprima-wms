@@ -468,6 +468,8 @@ export default function Store(){
    }
    if(r.error&&["request","approve","decline","execute"].includes(op)&&r.error.code==="22P02")
      throw Object.assign(Error("Data koreksi tidak dapat dibaca. Tidak ada perubahan dari percobaan ini. Hubungi supervisor."),{rollback:true});
+   if(r.error&&op==="request"&&r.error.message==="Pengajuan koreksi masih aktif. Buka Riwayat atau Persetujuan.")
+     throw Object.assign(Error(r.error.message),{rollback:true});
    if(r.error&&["P0001","P0002","23505","23514"].includes(r.error.code)&&r.error.message!=="Konflik request")
      throw Object.assign(Error(r.error.message?.startsWith("Promo berubah")?"Promo berubah. Pilih ulang dan tinjau pesanan.":"Ditolak server. Periksa akses, shift, stok dan bukti sebelum melanjutkan."),{rollback:true});
    if(r.error)throw Error(op==="create"?"Profil belum tersimpan. Cari nomor dahulu.":"Tidak dapat memverifikasi respons. Periksa akses dan koneksi.");

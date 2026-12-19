@@ -155,3 +155,13 @@
 .hp-pos .stockHint{display:block;margin-top:.35rem}
 .hp-pos .cartPanel article.cartSku{display:block}
 .hp-pos .cartRack{display:flex;justify-content:space-between;gap:.75rem;margin-top:.4rem;align-items:center}
+
+.hp-pos .correctionHistoryCard{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:5px;width:100%;margin:6px 0;padding:12px;border:1px solid var(--edge)}
+.hp-pos .correctionHistoryHead{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;width:100%}
+.hp-pos .correctionHistoryCard small{font-weight:500;font-size:12px}
+.hp-pos .correctionBadge{display:inline-block;border-radius:6px;padding:4px 8px;font-size:12px;font-weight:700;background:#eef2f5;color:#43535d}
+.hp-pos .correctionBadge.pending{background:#fff1cc;color:#815500}
+.hp-pos .correctionBadge.approved{background:#e0edff;color:#174c82}
+.hp-pos .correctionBadge.done,.hp-pos .correctionSuccess{background:#dff3e7;color:#176344}
+.hp-pos .correctionBadge.rejected{background:#ffe4dd;color:#a33b2c}
+.hp-pos .correctionSuccess{padding:12px;border-radius:8px;font-weight:600}

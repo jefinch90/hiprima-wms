@@ -8,7 +8,8 @@ export type Desk={cashier_name?:string|null;store:string;manager:boolean;supervi
 type Rack={location:string;qc:string;rack:string};
 type Detail={net?:number;discount?:number;movement:string;product:string;sku:string;color?:string;size?:string;qty:number;price:number;location:string;variant:string;rack:string;qc?:string;destination?:string};
 type Close={opened?:string;debit_edc?:Record<string,number>;expected:number;float:number;net:Record<string,number>;counted:number;difference:number};
-export type Ticket=Partial<Close>&{edc_bank?:"BCA"|"BNI"|null;receipt_no?:string;cashier_name?:string|null;gross?:number;promo?:{scope?:"sku"|"receipt";title:string;rev:number;saving:number};action:string;request:string;operator:string;time:string;style:Style;lines:Detail[];total:number;method:string;paid:number;change:number;kind?:string;delta:number;sale?:string;replacement?:Detail};
+type CorrectionStatus={id:string;kind:string;status:"Menunggu"|"Disetujui"|"Ditolak"|"Selesai"};
+export type Ticket=Partial<Close>&{correction?:CorrectionStatus|null;remaining?:Record<string,number>;edc_bank?:"BCA"|"BNI"|null;receipt_no?:string;cashier_name?:string|null;gross?:number;promo?:{scope?:"sku"|"receipt";title:string;rev:number;saving:number};action:string;request:string;operator:string;time:string;style:Style;lines:Detail[];total:number;method:string;paid:number;change:number;kind?:string;delta:number;sale?:string;replacement?:Detail};
 type Case={id:string;sale_id:string;kind:string;reason:string;mine:boolean;status:string;parts:Detail[];delta:number;method:string;replacement?:Detail};
 type Task={op:string;p:Record<string,unknown>&{request:string}};
 type Sample={method?:string;tender?:number|null;subtotal:number;saving:number;scope:string;total:number;linePromo:boolean;points:number;pilot:boolean;
@@ -21,6 +22,19 @@ const trxTime=new Intl.DateTimeFormat("id-ID",{timeZone:"Asia/Jakarta",hour:"2-d
 const shiftDate=new Intl.DateTimeFormat("id-ID",{timeZone:"Asia/Jakarta",day:"numeric",month:"short"});
 const shiftTime=new Intl.DateTimeFormat("id-ID",{timeZone:"Asia/Jakarta",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
 const flow=(n:number)=>n<0?"Pengembalian "+rp(-n):n>0?"Tambahan "+rp(n):"Tanpa selisih";
+const activeCorrection=(t:Ticket)=>t.correction?.status==="Menunggu"||t.correction?.status==="Disetujui";
+const remainingQty=(t:Ticket,l:Detail)=>Math.max(0,Number(t.remaining?.[l.movement]??0));
+const remainingTotal=(t:Ticket)=>t.lines.reduce((n,l)=>n+remainingQty(t,l),0);
+function correctionLabel(t:Ticket){
+ if(!t.remaining)return {text:"Status koreksi belum tersedia",tone:"neutral"};
+ const c=t.correction;
+ if(!c)return {text:"Belum ada koreksi",tone:"neutral"};
+ if(c.status==="Menunggu")return {text:c.kind+" · Menunggu persetujuan",tone:"pending"};
+ if(c.status==="Disetujui")return {text:c.kind+" · Disetujui, belum diproses",tone:"approved"};
+ if(c.status==="Ditolak")return {text:c.kind+" · Ditolak",tone:"rejected"};
+ return {text:c.kind+" selesai"+(remainingTotal(t)>0?" · Sisa "+remainingTotal(t)+" pcs":""),tone:"done"};
+}
+
 // Only a fixed 256 × 96 one-bit raster crosses the RPC boundary. No source file or metadata.
 function dimensions(v:DataView,mime:string){
  const u=(n:number)=>v.getUint8(n),be=(n:number)=>v.getUint16(n),tag=(n:number)=>v.getUint32(n);
@@ -178,7 +192,13 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
        throw e;
      })) as {request?:string;action?:string;difference?:number};
      if(result?.request!==t.p.request||result.action!==t.op)throw Error("Status belum pasti. Jangan buat ulang.");
-     localStorage.removeItem(key);setTask(null);block(false);reset();setTab("");setNote("Tercatat · "+t.p.request+(result.difference!=null?" · Selisih "+rp(result.difference):""));await refresh();
+     localStorage.removeItem(key);setTask(null);block(false);reset();
+     if(t.op==="request"){
+       setNote("Pengajuan "+String(t.p.kind)+" berhasil. Menunggu persetujuan supervisor.");
+       setTab("Riwayat");setHistory([]);await load("Riwayat",id.trim());await refresh();
+     }else{
+       setTab("");setNote("Tercatat · "+t.p.request+(result.difference!=null?" · Selisih "+rp(result.difference):""));await refresh();
+     }
    }));
  }
  const review=tab==="Tinjau pesanan";
@@ -199,7 +219,7 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
  ].filter(([name])=>!desk.correction_only||name==="Persetujuan").map(([name,hint])=><button key={name} disabled={busy} onClick={()=>open(name)}>
    <span><b>{name}</b><small>{hint}</small></span><span aria-hidden="true">›</span>
  </button>)}</section>}
- {note&&<p role="status">{note}</p>}
+ {note&&<p role="status" className={note.startsWith("Pengajuan ")?"correctionSuccess":undefined}>{note}</p>}
  {task&&<aside className="banner">Tertunda · {task.op} · {task.p.request}
  <button disabled={busy} onClick={()=>send(task.op,{},"status")}>Cek status</button>
  <button disabled={busy} onClick={()=>send(task.op,{},"retry")}>Ulangi request sama</button></aside>}
@@ -255,20 +275,28 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
  <form className="historySearch" onSubmit={e=>{e.preventDefault();reset();void run(()=>load(tab,id.trim()));}}><input aria-label="Nomor struk atau ID lama" aria-describedby="historyHelp" placeholder="POS-STORE-YYYYMMDD-0001" maxLength={64} value={id} onChange={e=>setId(e.target.value)}/><button disabled={busy}>Cari</button></form>
  {!history.length&&<p>Belum ada hasil.</p>}
  {history.map(t=>t.action==="close"?<p key={t.request}>{when(t.time)} · Tutup shift · Kas {rp(t.counted!)} · Selisih {rp(t.difference!)} · {Object.entries(t.net!).map(([k,v])=>k+" "+rp(v)).join(" / ")}</p>:
- <button key={t.request} className="light" disabled={busy} onClick={()=>{reset();setKind("Retur");setTicket(t);if(desk.reversals)void run(async()=>setRacks(await rpc("racks",{}) as Rack[]));}}>{when(t.time)} · {t.kind??"Struk"} · {t.method}{t.edc_bank?" · EDC "+t.edc_bank:""} · {rp(t.total??t.delta)} {t.promo&&"· "+t.promo.title} · {t.receipt_no||t.request.slice(0,8)}</button>)}
- {ticket?.action==="checkout"&&<fieldset disabled={locked||!desk.reversals||!desk.shift}>
+ <button key={t.request} className="light correctionHistoryCard" disabled={busy} onClick={()=>{reset();setKind("Retur");setTicket(t);const first=t.lines?.findIndex(l=>remainingQty(t,l)>0)??-1;setIndex(Math.max(0,first));if(desk.reversals&&t.remaining&&!activeCorrection(t)&&remainingTotal(t)>0)void run(async()=>setRacks(await rpc("racks",{}) as Rack[]));}}>
+ <span className="correctionHistoryHead"><b>{t.receipt_no||t.request.slice(0,8)}</b><b>{rp(t.total??t.delta)}</b></span>
+ <small>{when(t.time)} · {t.method}{t.edc_bank?" · EDC "+t.edc_bank:""}{t.promo&&" · "+t.promo.title}</small>
+ {t.action==="checkout"&&<span className={"correctionBadge "+correctionLabel(t).tone}>{correctionLabel(t).text}</span>}
+ {t.action==="checkout"&&activeCorrection(t)&&<small>Lihat pengajuan ›</small>}
+ </button>)}
+ {ticket?.action==="checkout"&&<p className={"correctionBadge "+correctionLabel(ticket).tone}>{correctionLabel(ticket).text}</p>}
+ {ticket?.action==="checkout"&&activeCorrection(ticket)&&<div><p>Pengajuan sudah tercatat. Tidak perlu ajukan lagi.</p><button className="light" disabled={busy||pending} onClick={()=>open("Persetujuan")}>Lihat pengajuan</button></div>}
+ {ticket?.action==="checkout"&&ticket.remaining&&!activeCorrection(ticket)&&remainingTotal(ticket)===0&&<p>Seluruh barang pada struk ini sudah dikoreksi.</p>}
+ {ticket?.action==="checkout"&&ticket.remaining&&!activeCorrection(ticket)&&remainingTotal(ticket)>0&&<fieldset disabled={locked||!desk.reversals||!desk.shift}>
  <h3>Ajukan koreksi · perlu supervisor lain</h3>
- <select aria-label="Jenis koreksi" value={kind} onChange={e=>setKind(e.target.value)}>{(ticket.method==="Gratis"?["Retur","Void"]:["Retur","Tukar","Void"]).map(k=><option key={k}>{k}</option>)}</select>
+ <select aria-label="Jenis koreksi" value={kind} onChange={e=>setKind(e.target.value)}>{(ticket.method==="Gratis"?["Retur","Void"]:["Retur","Tukar","Void"]).filter(k=>k!=="Void"||ticket.lines.every(l=>remainingQty(ticket,l)===l.qty)).map(k=><option key={k}>{k}</option>)}</select>
  <select aria-label="Alasan" value={reason} onChange={e=>setReason(e.target.value)}>{["Ukuran","Kondisi","Salah transaksi","Berubah pikiran"].map(k=><option key={k}>{k}</option>)}</select>
  {kind==="Void"?<p>Seluruh struk kembali NORMAL ke rak asal. Hanya jika semua barang utuh.</p>:<>
- <select aria-label="Barang asal" value={index} onChange={e=>{setIndex(+e.target.value);setQty("1");setSwap(undefined);}}>{ticket.lines.map((l,i)=><option value={i} key={i}>{l.sku} · {l.rack} × {l.qty}</option>)}</select>
+ <select aria-label="Barang asal" value={index} onChange={e=>{setIndex(+e.target.value);setQty("1");setSwap(undefined);}}>{ticket.lines.map((l,i)=><option value={i} key={i} disabled={remainingQty(ticket,l)===0}>{l.sku} · {l.rack} · sisa {remainingQty(ticket,l)} pcs</option>)}</select>
  <label>Jumlah<input inputMode="numeric" value={qty} onChange={e=>setQty(e.target.value)}/></label>
  <select aria-label="QC dan rak" value={dest} onChange={e=>setDest(e.target.value)}><option value="">Pilih QC dan rak fisik</option>{racks.map(r=><option key={r.location} value={r.location}>{r.qc} · Rak {r.rack}</option>)}</select>
  {kind==="Tukar"&&<><form onSubmit={e=>{e.preventDefault();setSwap(undefined);void run(async()=>setOptions(await rpc("search",{q:query}) as Detail[]));}}><input value={query} onChange={e=>{setQuery(e.target.value);setSwap(undefined);setOptions([]);}} placeholder="SKU pengganti"/><button>Cari</button></form>
  {options.map(x=><button key={x.variant+x.location} aria-pressed={swap===x} disabled={x.variant===line?.variant||x.qty<Number(qty)} onClick={()=>setSwap(x)}>{x.sku} · {x.rack} · {rp(x.price)}</button>)}
  {swap&&line&&<p>{flow((swap.price-line.price)*Number(qty))}</p>}</>}
  </>}
- <button disabled={kind!=="Void"&&(!line||!rack||!/^\d+$/.test(qty)||+qty<1||+qty>line.qty||kind==="Tukar"&&(!swap||swap.qty<+qty))} onClick={()=>send("request",{sale:ticket.request,kind,reason,parts:[{movement:line?.movement,qty:+qty,location:dest,qc:rack?.qc}],replacement:kind==="Tukar"?swap:null})}>Ajukan {kind}</button>
+ <button disabled={kind!=="Void"&&(!line||!rack||!/^\d+$/.test(qty)||+qty<1||+qty>remainingQty(ticket,line)||kind==="Tukar"&&(!swap||swap.qty<+qty))} onClick={()=>send("request",{sale:ticket.request,kind,reason,parts:[{movement:line?.movement,qty:+qty,location:dest,qc:rack?.qc}],replacement:kind==="Tukar"?swap:null})}>Ajukan {kind}</button>
  </fieldset>}</>}
  {tab==="Persetujuan"&&<>
  {!cases.length&&<p>Tidak ada pengajuan aktif.</p>}
