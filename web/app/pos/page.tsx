@@ -632,6 +632,9 @@ export default function Store(){
  </select></label></div>}
  {canSimulate&&!quote&&<p role="alert">{promoIssue} {!response&&<button className="light" onClick={()=>{requireChoice(false);choose("none");reload(v=>v+1);}}>Cek ulang</button>}
  {hppLocked&&<button className="light" disabled={frozen} onClick={()=>{resetQuote();requireChoice(false);choose("none");}}>Lanjut tanpa promo</button>}</p>}
+ {quote?.scope==="receipt"&&quote.saving>0&&cart.some(r=>
+    quote.allocation.some(x=>x.variant===r.variant&&x.location===r.location&&x.discount===0))&&
+   <small role="status">Sebagian barang tidak ikut diskon nota. Lihat potongan tiap barang di keranjang.</small>}
  {quote&&eventId&&<small>Harga Event diterapkan · Tanpa diskon tambahan.</small>}
  {quote&&!saving&&!eventId&&<small>{choice==="none"?"Harga normal · tanpa promo":"Tidak ada promo yang sesuai."}</small>}
  {breakdown}

@@ -12,7 +12,7 @@ const unavailable="Manajemen Promo tidak tersedia untuk akun atau penugasan STOR
 const empty={title:"",kind:"sku",formula:"discount",min_qty:"1",pack:"2",bonus:"1",unit:"%",amount:"",minimum:"0",maximum:"",threshold:"0",starts:"",ends:""};
 type Terms=typeof empty;
 type Choice={id:string;label:string;product_id?:string;product_name?:string;product_code?:string;color?:string;size?:string;exact_sku?:boolean};
-type Row=Terms&{hpp_issue?:{count:number;skus:string[]}|null;needs_reapproval?:boolean;gift_kind:string;gifts:string[];rewards:Choice[]|null;components:Record<string,number>;margin:number|null;choices:Choice[]|null;targets:string[];id:string;rev:number;state:string;phase:string;mine:boolean;review:boolean;author_role:string};
+type Row=Terms&{scope_snapshot?:boolean;partial_hpp?:boolean;hpp_issue?:{count:number;skus:string[]}|null;needs_reapproval?:boolean;gift_kind:string;gifts:string[];rewards:Choice[]|null;components:Record<string,number>;margin:number|null;choices:Choice[]|null;targets:string[];id:string;rev:number;state:string;phase:string;mine:boolean;review:boolean;author_role:string};
 type Board={owner?:boolean;boss:boolean;manager:boolean;store:string;rows:Row[];regular_sales?:boolean;regular_promo_live?:boolean};
 const phases:Record<string,string>={draft:"Draf",submitted:"Menunggu",approved:"Disetujui",rejected:"Ditolak",scheduled:"Terjadwal",active:"Aktif di simulasi",expired:"Kedaluwarsa"};
 const btn="rounded-lg bg-emerald-900 text-white px-4 py-3 disabled:opacity-50";
@@ -328,7 +328,8 @@ function PromoEditor({actor}:{actor:string}){
  <p>{r.mine?"Saya":r.author_role.replaceAll("_"," ")} · v{r.rev} · {r.kind==="cart"?"Keranjang":r.kind+" "+(r.choices??[]).map(x=>x.label+(r.components[x.id]?" × "+r.components[x.id]:"")).join(", ")}</p>
  <p>{r.formula==="gift"?"Beli "+r.pack+" gratis "+r.bonus+" "+(r.gift_kind==="same"?"SKU sama":r.gift_kind+" "+(r.rewards??[]).map(x=>x.label).join(", ")):r.formula==="bundle"?"Bundel "+(Object.keys(r.components).length?"kombinasi":r.pack)+" = Rp"+r.amount:r.formula+" "+r.amount+" "+r.unit}{Number(r.min_qty)>1?" · Min. "+r.min_qty+" pcs":""}{Number(r.threshold)>0?" · Belanja min. Rp"+format(String(r.threshold)):""}{Number(r.minimum)>0?" · Min. potongan Rp"+format(String(r.minimum)):""}{Number(r.maximum)<Number.MAX_SAFE_INTEGER?" · Maks. potongan Rp"+format(String(r.maximum)):""}</p>
  {board.boss&&<p>Margin minimum konservatif per unit · {r.margin==null?"HPP belum valid":"Rp"+r.margin.toLocaleString("id-ID")}</p>}
- {r.hpp_issue&&<p className="text-amber-800" role="status">Riwayat HPP belum valid: {r.hpp_issue.skus.join(", ")}{r.hpp_issue.count>r.hpp_issue.skus.length?" dan "+(r.hpp_issue.count-r.hpp_issue.skus.length)+" SKU lain":""}. Lengkapi di Master Product &amp; SKU sebelum menyetujui.</p>}
+ {r.hpp_issue&&<p className="text-amber-800" role="status">Riwayat HPP belum valid: {r.hpp_issue.skus.join(", ")}{r.hpp_issue.count>r.hpp_issue.skus.length?" dan "+(r.hpp_issue.count-r.hpp_issue.skus.length)+" SKU lain":""}. {r.partial_hpp&&(r.scope_snapshot||r.state!=="approved")?"SKU ini tidak ikut cakupan diskon sampai HPP valid dan revisi promo disetujui.":"Lengkapi di Master Product & SKU sebelum menyetujui."}</p>}
+ {r.scope_snapshot&&<p className="text-slate-600">Cakupan dikunci saat terbit. SKU baru, HPP tidak valid, atau harga/HPP berubah tidak ikut diskon. GIFT hanya berlaku jika semua barang di nota lolos.</p>}
  {r.needs_reapproval&&<p className="text-amber-800" role="status">Harga, HPP, atau cakupan berubah setelah persetujuan. Promo tidak dipakai; nonaktifkan versi ini, lalu ajukan kembali untuk persetujuan baru.</p>}
  <p>{r.starts.replace("T"," ")} · {r.ends===noEnd?"Tanpa tanggal berakhir":"Berakhir "+r.ends.replace("T"," ")}</p>
  {r.ends===noEnd&&r.kind==="cart"&&["discount","clearance"].includes(r.formula)&&r.unit==="%"&&Number(r.amount)===100&&
@@ -336,10 +337,10 @@ function PromoEditor({actor}:{actor:string}){
  {rowStatus?.id===r.id&&<p role={rowStatus.ok?"status":"alert"} className={rowStatus.ok?"text-emerald-900":"text-red-700"}>{rowStatus.text}</p>}
  <fieldset disabled={busy} className="mt-2 flex flex-wrap gap-2">
  {r.mine&&r.state!=="submitted"&&!(board.regular_sales&&r.state==="approved")&&<button className={btn} onClick={()=>{edit(r);setTab("regular")}}>Ubah</button>}
- {board.boss&&r.mine&&r.state==="draft"&&r.phase!=="expired"&&r.margin!=null&&!r.hpp_issue&&<button className={btn} onClick={()=>act("publish",r)}>Terbitkan</button>}
+ {board.boss&&r.mine&&r.state==="draft"&&r.phase!=="expired"&&r.margin!=null&&(!r.hpp_issue||r.partial_hpp)&&<button className={btn} onClick={()=>act("publish",r)}>Terbitkan</button>}
  {r.mine&&r.state==="draft"&&r.phase!=="expired"&&<button className={btn} onClick={()=>act("submit",r)}><Send size={16} className="inline mr-2"/>Ajukan</button>}
  {board.manager&&r.state==="approved"&&<button className="border rounded px-3" onClick={()=>act("deactivate",r)}>Nonaktifkan</button>}
- {r.review&&(!r.gifts.length||r.gifts.length===r.rewards?.length)&&(r.kind==="cart"||r.targets.length===r.choices?.length)&&<><button className={btn} disabled={!!r.hpp_issue} onClick={()=>act("approve",r)}>Setujui</button><button className="px-4 border rounded-lg" onClick={()=>act("reject",r)}>Tolak</button></>}
+ {r.review&&(!r.gifts.length||r.gifts.length===r.rewards?.length)&&(r.kind==="cart"||r.targets.length===r.choices?.length)&&<><button className={btn} disabled={!!r.hpp_issue&&!r.partial_hpp} onClick={()=>act("approve",r)}>Setujui</button><button className="px-4 border rounded-lg" onClick={()=>act("reject",r)}>Tolak</button></>}
  </fieldset></article>)}</div></>}
  </main></div>
 }
