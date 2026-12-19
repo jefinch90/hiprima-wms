@@ -30,7 +30,7 @@ function photoPath(raw:unknown){
  const p=raw.trim();
  return p&&p.length<300&&!p.startsWith("/")&&!p.includes(":")&&!p.includes("\\")&&!p.split("/").some(v=>v===".."||v==="."||!v)?p:"";
 }
-type Access=Desk&{promo_live?:boolean;staff_payments?:boolean;store:string;sales:boolean;crm:boolean;loyalty:boolean;earn_step:number|null;redeem_value:number|null};
+type Access=Desk&{sc_correction?:boolean;promo_live?:boolean;staff_payments?:boolean;store:string;sales:boolean;crm:boolean;loyalty:boolean;earn_step:number|null;redeem_value:number|null};
 type CancelRow={request_id:string;method:string;edc:string|null;amount:number;reason:string;cashier:string;submitted_at:string};
 type Customer={id:string;name:string;balance:number|null};
 type Choice="best"|"none"|{id:string;rev:number};
@@ -352,8 +352,9 @@ export default function Store(){
      const {data}=await db.auth.getUser();
      if(!data.user)throw Error();
      actor=data.user.id;
-     let a=await db.rpc("wms_pos_store_v1",{op:"access",p:{}});
-     if(a.error?.code==="P0001")a=await db.rpc("wms_pos_store_supervisor_v1",{op:"access",p:{}});
+     const corrections=new URLSearchParams(window.location.search).get("persetujuan")==="1";
+     let a=await db.rpc(corrections?"wms_pos_store_supervisor_v1":"wms_pos_store_v1",{op:"access",p:{}});
+     if(!corrections&&a.error?.code==="P0001")a=await db.rpc("wms_pos_store_supervisor_v1",{op:"access",p:{}});
      if(!live)return;
      if(a.error||!a.data?.store)throw Error();
      const id=data.user.id+":"+a.data.store;
@@ -600,6 +601,7 @@ export default function Store(){
  </fieldset>}
  </>}
  </div>}
+ {access.sc_correction&&<a className="light reviewOrder" href="/pos/?persetujuan=1">Persetujuan Koreksi STORE</a>}
  <h2>Scan atau cari produk</h2>
  <form onSubmit={e=>{e.preventDefault();if(!query.trim()||frozen)return;const token=++serial.current;setSearchMessage("");void run(async()=>{
    if(token!==serial.current)return;try{

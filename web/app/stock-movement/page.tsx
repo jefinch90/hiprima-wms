@@ -49,6 +49,7 @@ type AppRole =
   | "admin"
   | "warehouse_manager"
   | "operational_manager"
+  | "sales_coordinator"
   | "warehouse_staff"
   | "viewer";
 
@@ -108,6 +109,7 @@ function isAppRole(value: string): value is AppRole {
     "admin",
     "warehouse_manager",
     "operational_manager",
+    "sales_coordinator",
     "warehouse_staff",
     "viewer",
   ].includes(value);
@@ -154,6 +156,7 @@ function ScopedPage({
     getSearchQuerySnapshot,
     () => "",
   );
+  const [storeWrite,setStoreWrite]=useState(false);
   const [userRole, setUserRole] = useState<AppRole | null>(null);
   const [phase, setPhase] = useState<RuntimePhase | null>(null);
   const [goLiveAt, setGoLiveAt] = useState<string | null>(null);
@@ -167,6 +170,12 @@ function ScopedPage({
   const [searchDirty, setSearchDirty] = useState(false);
   const [searchSubmitted, setSearchSubmitted] = useState(false);
   const [typeInput, setTypeInput] = useState("");
+  useEffect(()=>{
+    const key=location.pathname.split("/").filter(Boolean).at(-1)?.replaceAll("-","_")??"";
+    if(Object.prototype.hasOwnProperty.call(movementLabels,key)||key==="adjustment"){
+      setTypeInput(key);setFilters(old=>({...old,type:key}));
+    }
+  },[]);
   const [referenceInput, setReferenceInput] = useState("");
   const [channelInput, setChannelInput] = useState("");
   const [dateFromInput, setDateFromInput] = useState("");
@@ -201,10 +210,14 @@ function ScopedPage({
       if (!isAppRole(profile.role)) {
         throw Error("Role akun WMS tidak dikenali.");
       }
+      if(["sales_coordinator","operational_manager"].includes(profile.role)){
+        const grant=await supabase.rpc("wms_sc_my_store");
+        setStoreWrite(!grant.error&&grant.data===true);
+      }
       setUserRole(profile.role);
 
       const { data: runtimeData, error: runtimeError } =
-        await supabase.rpc("wms_control_state");
+        profile.role==="sales_coordinator" ? await supabase.rpc("wms_scom_read_v1",{op:"runtime",wh:warehouseId||null}) : await supabase.rpc("wms_control_state");
       if (runtimeError) throw Error(runtimeError.message);
 
       const runtime = runtimeData as { phase?: RuntimePhase } | null;
@@ -220,7 +233,7 @@ function ScopedPage({
 
       let activationTime: string | null = null;
       if (runtime.phase === "LIVE") {
-        const { data, error } = await supabase.rpc(
+        const { data, error } = profile.role==="sales_coordinator" ? {data:runtimeData.activation,error:null} : await supabase.rpc(
           "wms_stock_movement_go_live_at",
         );
         if (error) {
@@ -245,7 +258,7 @@ function ScopedPage({
         let restart = false;
 
         while (expectedCount === null || offset < expectedCount) {
-          const { data, error } = await supabase.rpc(
+          const { data, error } = profile.role==="sales_coordinator" ? await supabase.rpc("wms_scom_read_v1",{op:"movement",wh:warehouseId||null,start_row:offset}) : await supabase.rpc(
             "wms_stock_movements_scoped",
             {
               p_warehouse_id: warehouseId || null,
@@ -396,7 +409,7 @@ function ScopedPage({
       return (
         (!searchTerm || searchableText.includes(searchTerm)) &&
         (!effectiveFilters.type ||
-          movement.movement_type === effectiveFilters.type) &&
+          (effectiveFilters.type==="adjustment" && movement.movement_type.startsWith("adjustment_")) || movement.movement_type === effectiveFilters.type) &&
         (!referenceTerm ||
           (movement.reference_no ?? "")
             .toLocaleLowerCase("id-ID")
@@ -422,7 +435,7 @@ function ScopedPage({
     userRole === "owner" ||
     userRole === "admin" ||
     userRole === "warehouse_manager" ||
-    userRole === "operational_manager" ||
+    storeWrite ||
     userRole === "warehouse_staff";
   const canAdjustment =
     userRole === "owner" ||
@@ -517,7 +530,14 @@ function ScopedPage({
                 ) : undefined
               }
             >
-              {canWarehouseTransaction && (
+              {(userRole==="sales_coordinator"||userRole==="operational_manager")&&<nav aria-label="Riwayat per jenis" className="flex flex-wrap gap-3 text-sm">
+                 {Object.entries(movementLabels).filter(([key])=>!["opening","adjustment_out"].includes(key)).map(([key,label])=>{
+                   const adjust=key==="adjustment_in";
+                   if(storeWrite&&!adjust)return null;
+                   return <a key={key} className="underline" href={location.pathname.split("/stock-movement")[0]+"/stock-movement/"+(adjust?"adjustment":key.replaceAll("_","-"))+"/"}>{adjust?"Penyesuaian":label} · riwayat</a>
+                 })}
+                </nav>}
+                {canWarehouseTransaction && (
                 <nav
                   aria-label="Aksi pergerakan stok"
                   className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-7"
@@ -679,6 +699,7 @@ function ScopedPage({
                     className="h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900"
                   >
                     <option value="">Semua Jenis Transaksi</option>
+                    {typeInput==="adjustment"&&<option value="adjustment">Penyesuaian</option>}
                     {Object.entries(movementLabels).map(([type, label]) => (
                       <option key={type} value={type}>
                         {label}

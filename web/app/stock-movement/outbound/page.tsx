@@ -108,9 +108,10 @@ export default function SmartOutbound(){
  const dateNeedsReview=transactionDate!==currentDay;
  useEffect(()=>{if(hydrated&&!pending&&!busy&&!lines.length)setTransactionDate(currentDay);},[currentDay,hydrated,pending,busy,lines.length]);
  useEffect(()=>{if(dateNeedsReview)setReview(null);},[dateNeedsReview]);
- const allowed=["owner","admin","warehouse_manager","operational_manager","warehouse_staff"].includes(control.role??"");
+ const allowed=["owner","admin","warehouse_manager","operational_manager","sales_coordinator","warehouse_staff"].includes(control.role??"");
+ const storeOnly=["sales_coordinator","operational_manager"].includes(control.role??"");
  const scope=type==="sale"?route(channel):warehouse;
- const ready=allowed&&hydrated&&online&&backendReady===true&&(type!=="sale"||!!channel)&&!!control.warehouses?.some(w=>w.key===scope&&w.is_active&&w.can_operate);
+ const ready=allowed&&(!storeOnly||scope==="STORE")&&hydrated&&online&&backendReady===true&&(type!=="sale"||!!channel)&&!!control.warehouses?.some(w=>w.key===scope&&w.is_active&&w.can_operate);
 
  useEffect(()=>{const sync=()=>{setOnline(navigator.onLine);if(!navigator.onLine)setReview(null);};sync();window.addEventListener("online",sync);window.addEventListener("offline",sync);return()=>{window.removeEventListener("online",sync);window.removeEventListener("offline",sync);};},[]);
  useEffect(()=>{if(busy||!ready||pending||!focusManualQty.current)return;const el=document.getElementById("v66-out-"+focusManualQty.current);if(el instanceof HTMLInputElement&&!el.disabled){focusManualQty.current=null;el.focus();el.select();}},[busy,ready,pending,lines]);
@@ -135,7 +136,7 @@ export default function SmartOutbound(){
  },[db]);
  useEffect(()=>{let active=true;void(async()=>{
   try{
-   await refresh();if(!active)return;
+   const initial=await refresh();if(!active)return;
    const {data:auth,error:authError}=await db.auth.getUser();
    if(authError||!auth.user)throw Error("Sesi login tidak dapat diverifikasi");
    if(!active)return;
@@ -149,6 +150,9 @@ export default function SmartOutbound(){
     setPending(saved);
    }
    const rawDraft=localStorage.getItem(localDraftKey);
+   if(!rawDraft&&!rawPending&&["sales_coordinator","operational_manager"].includes(initial.role??"")){
+     setChannel("Offline Store");setWarehouse("STORE");
+   }
    if(rawDraft){
     const draft=JSON.parse(rawDraft) as Draft;
     if(draft.project!=="hiprima-wms"||draft.account_id!==auth.user.id)throw Error("Draft tidak sesuai akun atau project");
@@ -288,7 +292,7 @@ export default function SmartOutbound(){
  <fieldset disabled={busy||!!pending} className="outbound-form grid min-w-0 gap-3 print:hidden disabled:opacity-80">
  <section className={section+" outbound-document"}><h2 className="text-lg font-bold">01 · Informasi transaksi</h2><div className="outbound-fields mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
   <label>Jenis transaksi<select className={field} disabled={lines.length>0} value={type} onChange={e=>{setType(e.target.value);clearSearch();}}><optgroup label="PENJUALAN">{TYPES.filter(([v])=>v==="sale").map(([v,l])=><option key={v} value={v}>{l}</option>)}</optgroup><optgroup label="NON-SALE">{TYPES.filter(([v])=>v!=="sale").map(([v,l])=><option key={v} value={v}>{l}</option>)}</optgroup></select></label>
-  {type==="sale"?<label>Channel penjualan<select className={field} disabled={lines.length>0} value={channel} onChange={e=>{setChannel(e.target.value);clearSearch();}}><option value="">Pilih channel dahulu</option>{CHANNELS.map(c=><option key={c}>{c}</option>)}</select></label>:<label>Gudang asal<select className={field} disabled={lines.length>0} value={warehouse} onChange={e=>{setWarehouse(e.target.value);clearSearch();}}><option value="UTAMA">Gudang Utama</option><option value="STORE">Gudang Offline Store</option></select></label>}
+  {type==="sale"?<label>Channel penjualan<select className={field} disabled={lines.length>0} value={channel} onChange={e=>{setChannel(e.target.value);clearSearch();}}><option value="">Pilih channel dahulu</option>{CHANNELS.filter(c=>!storeOnly||c==="Offline Store"||c===channel).map(c=><option key={c}>{c}</option>)}</select></label>:<label>Gudang asal<select className={field} disabled={lines.length>0} value={warehouse} onChange={e=>{setWarehouse(e.target.value);clearSearch();}}>{(!storeOnly||warehouse==="UTAMA")&&<option disabled={storeOnly} value="UTAMA">Gudang Utama</option>}<option value="STORE">Gudang Offline Store</option></select></label>}
   {type==="sale"&&<div>Gudang asal (otomatis)<div className="mt-1 rounded-xl bg-teal-50 px-3 py-2.5 text-sm font-semibold text-teal-900">{type!=="sale"||channel?wh(scope):"Pilih channel dahulu"}</div></div>}
   <label>Tanggal transaksi (WIB)<input className={field+" wms-date-readonly"} aria-label="Tanggal transaksi WIB" value={displayDate(pending?.payload[0]?.transaction_date??transactionDate)} readOnly/></label>
  </div>{type!=="sale"&&<p className="mt-2 text-xs text-slate-600">Non-Sale · mengurangi stok tanpa pencatatan penjualan.</p>}{dateNeedsReview&&lines.length>0&&!pending&&<div role="alert" className="wms-date-warning"><span>Tanggal draft berbeda dari hari ini. Jangan ubah jika barang sebenarnya keluar pada tanggal lama; hubungi Admin.</span><button type="button" className={secondary} onClick={()=>{if(window.confirm("Barang benar-benar keluar hari ini (WIB)? Tanggal draft akan diperbarui dan pemeriksaan diulang.")){setTransactionDate(wibDate());setReview(null);}}}>Gunakan tanggal hari ini</button></div>}{lines.length>0&&<p className="mt-2 text-xs text-slate-500">Channel dan gudang terkunci selama keranjang berisi barang. Selesaikan atau kosongkan keranjang untuk mengganti.</p>}

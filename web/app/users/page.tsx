@@ -10,6 +10,7 @@ import {
 import { useRouter } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import CreateStaff from "./CreateStaff";
+import AccessChecklist from "./AccessChecklist";
 import { createClient } from "@/utils/supabase/client";
 
 type AppRole =
@@ -796,6 +797,8 @@ export default function UsersPage() {
                                 : "Inactive"}
                             </span>
                           </div>
+                          {!isCurrentUser && item.is_active && (item.role==="sales_coordinator"||item.role==="operational_manager") &&
+                            <AccessChecklist key={item.user_id+":"+item.role} db={supabase} id={item.user_id} role={item.role}/>}
                         </form>
                       );
                     }

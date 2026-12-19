@@ -109,6 +109,7 @@ export default function Sidebar() {
 
   const [profile, setProfile] =
     useState<Profile | null>(null);
+  const [storeExtra, setStoreExtra] = useState<{crm_read?:boolean;pos_view?:boolean;stock_view?:boolean}>({});
 
   const [mobileOpen, setMobileOpen] =
     useState(false);
@@ -201,6 +202,10 @@ export default function Sidebar() {
       }
 
       setProfile(data as Profile);
+      if (["operational_manager","sales_coordinator"].includes(String(data.role))) {
+        const access=await supabase.rpc("wms_store_access_self");
+        if(mounted&&!access.error) setStoreExtra({crm_read:access.data?.crm_read===true,pos_view:access.data?.pos_view===true,stock_view:access.data?.stock_view===true});
+      }
     }
 
     loadProfile();
@@ -276,7 +281,7 @@ export default function Sidebar() {
     { label: "Dashboard", href: "/", visible: true },
     { label: "Produk", href: "/products", visible: true },
     { label: "Persediaan", href: "/inventory", visible: true },
-    { label: "Pergerakan Stok", href: "/stock-movement", visible: role === "operational_manager" },
+    { label: "Pergerakan Stok", href: "/stock-movement", visible: role === "operational_manager"||storeExtra.stock_view===true },
     { label: "Stock Opname", href: "/stock-opname", visible: role === "operational_manager" },
     { label: "Warehouse Intelligence", href: "/warehouse-intelligence/", visible: true },
     { label: "Sales Intelligence", href: "/sales-analytics/intelligence/", visible: true },
@@ -478,7 +483,7 @@ export default function Sidebar() {
             expanded ? "px-3" : "px-1"
           }`}
         >
-          {[...navItems, {label:"Promo Store",href:"/pos-promos/",visible:["owner","admin","operational_manager","sales_coordinator"].includes(role)} as NavigationItem, {label:"Kasir Store",href:"/pos/",visible:["owner","admin","operational_manager","warehouse_manager","warehouse_staff"].includes(role)} as NavigationItem, {label:"CRM · Pelanggan",href:"/crm/",visible:profile?.is_active===true&&["owner","admin"].includes(role)} as NavigationItem]
+          {[...navItems, {label:"Promo Store",href:"/pos-promos/",visible:["owner","admin","operational_manager","sales_coordinator"].includes(role)} as NavigationItem, {label:"Kasir Store",href:"/pos/",visible:["owner","admin","operational_manager","warehouse_manager","warehouse_staff"].includes(role)||storeExtra.pos_view===true} as NavigationItem, {label:"CRM · Pelanggan",href:"/crm/",visible:profile?.is_active===true&&(["owner","admin"].includes(role)||storeExtra.crm_read===true)} as NavigationItem]
             .filter(
               (item) => item.visible
             )

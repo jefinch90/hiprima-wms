@@ -51,7 +51,13 @@ export function WarehouseScope({
         if (!active) return;
         if (result.error) throw Error(result.error.message);
 
-        const list = (result.data ?? []) as Warehouse[];
+        let list = (result.data ?? []) as Warehouse[];
+        if(!history && location.pathname.includes("/stock-movement/")){
+          const {data,error}=await supabase.from("profiles").select("role,is_active").eq("id",user.id).single();
+          if(!active)return;
+          if(error||!data?.is_active)throw Error("Profil tidak tersedia.");
+          if(["sales_coordinator","operational_manager"].includes(data.role))list=list.filter(w=>w.warehouse_key==="STORE");
+        }
         const available = list.filter(w => w.is_active);
         const preferred =
           available.find(w => w.warehouse_key === "UTAMA") ??
