@@ -7,7 +7,7 @@ import {createClient} from "@/utils/supabase/client";
 import CameraScanner,{validCameraCode} from "../pos/CameraScanner";
 import "../pos/pos.css";
 
-type Warehouse={warehouse_id:string;warehouse_key:string;warehouse_name:string;is_active:boolean};
+type Warehouse={warehouse_id:string;warehouse_key:string;warehouse_name:string;is_active:boolean;quick_only?:boolean};
 type Row={variant_id:string;sku:string;product_name:string;product_code:string;color:string|null;size:string|null;barcode:string|null;normal_qty:number|string;defect_qty:number|string;reject_qty:number|string;normal_locations:string|null;defect_locations:string|null;reject_locations:string|null;total_count:number|string};
 type Variant={id:string;sku:string;barcode:string|null};
 type Meta={id:string;selling_price:number|string|null;is_non_sale:boolean;is_active:boolean};
@@ -40,29 +40,38 @@ export default function QuickStock(){
  const [warehouses,setWarehouses]=useState<Warehouse[]>([]),[scope,setScope]=useState(""),[ready,setReady]=useState(false);
  const [query,setQuery]=useState(""),[cards,setCards]=useState<Card[]>([]),[loading,setLoading]=useState(false),[searched,setSearched]=useState(false),[error,setError]=useState(""),[limited,setLimited]=useState(false),[updated,setUpdated]=useState(""),[camera,setCamera]=useState(false);
  const serial=useRef(0),input=useRef<HTMLInputElement>(null);
+ // Regular warehouse scope remains unchanged; only this page can request the dedicated read-only UTAMA projection.
+ const loadScopes=useMemo(()=>async()=>{
+  const [gate,extra]=await Promise.all([db.rpc("wms_list_warehouses"),db.rpc("wms_quick_stock_utama_v1",{p_search:null,p_limit:1})]);
+  if(gate.error||!Array.isArray(gate.data))throw Error("Akses gudang tidak tersedia.");
+  const rows=(gate.data as Warehouse[]).filter(w=>w.is_active);
+  if(extra.error)throw Error("Akses Cek Stok Cepat belum dapat diperiksa.");
+  const w=extra.data as Warehouse|null;
+  if(w!==null&&w!==undefined){
+   if(w.warehouse_key!=="UTAMA"||w.quick_only!==true||w.is_active!==true||typeof w.warehouse_id!=="string"||!w.warehouse_id||typeof w.warehouse_name!=="string")throw Error("Respons akses stok tidak valid.");
+   if(!rows.some(r=>r.warehouse_id===w.warehouse_id))rows.push(w);
+  }
+  return rows;
+ },[db]);
  const reset=()=>{serial.current++;setCards([]);setSearched(false);setLoading(false);setError("");setLimited(false);setUpdated("");};
  useEffect(()=>{
   let alive=true;
   void (async()=>{try{
    const user=await db.auth.getUser();if(!alive)return;
    if(!user.data.user){router.replace("/login/");return;}
-   const result=await db.rpc("wms_list_warehouses");if(!alive)return;
-   if(result.error)throw Error("Akses gudang tidak tersedia.");
-   const rows=(result.data??[] as Warehouse[]).filter((w:Warehouse)=>w.is_active) as Warehouse[];
+   const rows=await loadScopes();if(!alive)return;
    setWarehouses(rows);if(!rows.length)throw Error("Akun ini belum memiliki akses gudang.");
    setReady(true);
   }catch(e){if(alive)setError(e instanceof Error?e.message:"Gagal memeriksa akses.");}})();
   return()=>{alive=false;serial.current++;};
- },[db,router]);
+ },[db,router,loadScopes]);
  const search=async(raw:string,scanned=false,selected=scope)=>{
   const q=raw.trim();const n=++serial.current;
   setCards([]);setError("");setLimited(false);setUpdated("");setSearched(false);
   if(!ready||!q||q.length>80||(scanned&&!validCameraCode(q))){setLoading(false);if(q)setError("Kode pencarian tidak valid.");return;}
   setLoading(true);
   try{
-   // Warehouse scope always comes from the existing authenticated RPC.
-   const gate=await db.rpc("wms_list_warehouses");if(gate.error)throw Error("Akses gudang tidak tersedia.");
-   const allowed=(gate.data as Warehouse[]??[]).filter(w=>w.is_active);
+   const allowed=await loadScopes();
    const targets=allowed.filter(w=>!selected||w.warehouse_id===selected);
    if(!targets.length)throw Error("Gudang tidak tersedia untuk akun ini.");
    if(n!==serial.current)return;
@@ -82,8 +91,10 @@ export default function QuickStock(){
    if(scanned&&!exact.length)throw Error("Barcode belum cocok. Coba cari nama atau SKU manual.");
    const term=exact[0]?.sku??q;
    const responses=await Promise.all(targets.map(async w=>{
-    const r=await db.rpc("wms_inventory_by_warehouse",{p_warehouse_id:w.warehouse_id,p_search:term,p_limit:exact.length?150:41,p_offset:0});
-    if(r.error)throw Error("Gagal membaca stok "+w.warehouse_name+". Coba kembali.");
+    const r=w.quick_only
+     ?await db.rpc("wms_quick_stock_utama_v1",{p_search:term,p_limit:exact.length?150:41})
+     :await db.rpc("wms_inventory_by_warehouse",{p_warehouse_id:w.warehouse_id,p_search:term,p_limit:exact.length?150:41,p_offset:0});
+    if(r.error||!Array.isArray(r.data))throw Error("Gagal membaca stok "+w.warehouse_name+". Coba kembali.");
     const rows=(r.data??[]) as Row[];
     const limited=Number(rows[0]?.total_count??0)>40;
     const chosen=exact.length?rows.filter(x=>x.variant_id===exact[0].id):rows.slice(0,40);
@@ -146,7 +157,7 @@ export default function QuickStock(){
  {(!c.meta?.is_active||c.meta?.is_non_sale)&&<span className="text-xs rounded bg-amber-100 text-amber-900 px-2 py-1">Tidak untuk penjualan</span>}
  <p className="mt-2 text-sm">Total Normal: <b className="text-xl tabular-nums text-teal-900">{c.stocks.reduce((s,x)=>s+Number(x.row.normal_qty),0)} pcs</b></p></div></div>
  <div className="grid gap-3 md:grid-cols-2">{c.stocks.map(({warehouse:w,row:r})=><section key={w.warehouse_id} className="rounded-lg border border-slate-200 bg-slate-50 p-3 min-w-0">
- <h3 className="font-bold text-slate-900">{w.warehouse_name}</h3>
+ <h3 className="font-bold text-slate-900">{w.warehouse_name}</h3>{w.quick_only&&<p className="mt-1 text-xs font-medium text-amber-800">Lihat stok saja · bukan stok jual STORE</p>}
  {fields.map(f=><div key={f} className="mt-2 border-t border-slate-200 pt-2"><div className={"flex justify-between font-semibold text-sm "+(f==="normal"?"text-teal-800":f==="defect"?"text-amber-800":"text-red-800")}><span>{labels[f]}</span><span>{Number(r[f+"_qty" as `${typeof f}_qty`])} pcs</span></div>
  {r[f+"_locations" as `${typeof f}_locations`]?.split(", ").map((loc,i)=><p key={i} className="break-words text-xs leading-relaxed text-slate-700">{rackLabel(loc,w)}</p>)}
  </div>)}</section>)}</div></article>)}
