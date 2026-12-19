@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
 import Clearance from "./Clearance";
+import QuickStockView from "../quick-stock/QuickStockView";
 import Sidebar from "@/components/Sidebar";
 import {createClient} from "@/utils/supabase/client";
 import {Operations,type Desk,type Ticket} from "./Operations";
@@ -142,6 +143,7 @@ export default function Store(){
    requestAnimationFrame(()=>{if(document.activeElement===el)el.setSelectionRange(pos,pos);});
  }
  const [panel,setPanel]=useState("");
+ const [quickStock,setQuickStock]=useState(false);
  const resumeCancel=useRef(false);
  const [cancelForm,setCancelForm]=useState(false),[cancelReason,setCancelReason]=useState("");
  const [cancelWaiting,setCancelWaiting]=useState(false),[cancelRequest,setCancelRequest]=useState("");
@@ -720,11 +722,12 @@ export default function Store(){
  <Operations printable={false} continuePayment={()=>{}} backToCart={()=>{}} issue="" tab={panel||"Lainnya"} setTab={showPanel}
   key={identity} desk={access} storage={storage} busy={busy} pending={false} refresh={refresh} run={run} rpc={rpc} block={setBlocked}/>
  </main></div>;
+ if(quickStock&&!eventId&&!frozen&&!panel&&step<2)return <QuickStockView onBack={()=>{setQuickStock(false);requestAnimationFrame(()=>scan.current?.focus());}}/>;
  if(eventId)return <div className="flex min-h-screen" data-pos-full={full}><Sidebar/><Clearance key={identity+eventId} id={eventId} store={access.store} identity={identity} toggle={toggleScreen} full={full}/></div>;
  return <div className="flex min-h-screen" data-pos-full={full}><Sidebar/><main className="hp-pos" data-step={step} data-tools={!!panel}>
  <header><div><h1>Kasir Store</h1><small>Gudang Offline Store</small>
  <p className="mt-1 text-sm break-words">Kasir: <b>{access.cashier_name||"Nama akun belum diisi"}</b> · {access.shift?"Shift aktif":"Belum buka shift"}</p></div>
- {!pending&&!armed&&!busy&&!panel&&step<2&&<a href="/quick-stock/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-10 rounded-lg border border-teal-700 px-3 py-2 text-sm font-semibold text-teal-800 bg-white" title="Buka tab baru tanpa mengubah keranjang">Cek stok</a>}
+ {!frozen&&!panel&&step<2&&<button type="button" onClick={()=>{setCameraOpen(false);setQuickStock(true);window.scrollTo(0,0);}} className="inline-flex items-center min-h-10 rounded-lg border border-teal-700 px-3 py-2 text-sm font-semibold text-teal-800 bg-white" title="Cek stok tanpa mengubah keranjang">Cek stok</button>}
  <button className="screenMode light" type="button" aria-pressed={full} onClick={toggleScreen}>{full?"Keluar layar penuh":"Layar penuh"}</button>
  {panel!=="Struk transaksi"&&<button className="more" aria-expanded={!!panel} disabled={busy} onClick={()=>showPanel(panel?"":"Lainnya")}>{panel?"← Ke kasir":"Lainnya ⋯"}</button>}</header>
  {screenHint&&<p role="status">{screenHint}</p>}
