@@ -10,15 +10,15 @@ const input="rounded-lg border p-2 w-full";
 type Pick={id:string;label:string};
 type Batch={id:string;name:string;starts:string;ends:string;state:string;mine:boolean;size:number};
 type Props={approval:boolean;visible:boolean;store:string;actor:string;boss:boolean;catalog:Product[]};
-export function Bulk({catalog,query,choices,apply,amount,special}:{catalog:Product[];query:string;choices:Pick[];apply:(x:Pick[])=>void;amount:string;special:boolean}){
+export function Bulk({catalog,matchIds,choices,apply,amount,special}:{catalog:Product[];matchIds:string[];choices:Pick[];apply:(x:Pick[])=>void;amount:string;special:boolean}){
  const [text,set]=useState(''),[msg,say]=useState('');
  const regular=useMemo(()=>catalog.filter(x=>x.regular),[catalog]);
  const groups=useMemo(()=>{
-  const models=new Set(regular.filter(x=>query.trim()&&key(x.sku+' '+x.name).includes(key(query))).map(x=>x.model));
+  const models=new Set(matchIds);
   const result=new Map<string,Product[]>();
   for(const x of regular)if(models.has(x.model)){if(!result.has(x.model))result.set(x.model,[]);result.get(x.model)!.push(x)}
   return [...result.values()]
- },[regular,query]);
+ },[regular,matchIds]);
  function add(items:Product[]){
   const all=new Map(choices.map(x=>[x.id,x]));
   items.forEach(x=>all.set(x.id,{id:x.id,label:x.sku}));
@@ -98,7 +98,10 @@ export function EventPrices({store,actor,boss,catalog,approval,visible}:Props){
  useEffect(()=>{try{const d=JSON.parse(sessionStorage.getItem(cache)||'null');if(d&&Date.now()-d.time<43200000)set(d.form)}catch{warn('Draf tidak terbaca')}init(true)},[cache]);
  useEffect(()=>{if(ready)try{sessionStorage.setItem(cache,JSON.stringify({time:Date.now(),form}))}catch{warn('Draf lokal gagal disimpan')}},[ready,cache,form]);
  const parsed=useMemo(()=>validate(form.text.split(/\r?\n/).map(s=>s.split('\t')),catalog),[form.text,catalog]);
- const results=q.trim()?catalog.filter(x=>key(x.sku+' '+x.name).includes(key(q))):[];
+ const [ranked,setRanked]=useState<{query:string;ids:string[]}>({query:"",ids:[]});
+ useEffect(()=>{let alive=true;const term=q.trim();if(!term)return;const t=setTimeout(()=>{void(async()=>{const r=await db.rpc("wms_product_search_v1",{p_search:term}).select("variant_id,relevance").not("variant_id","is",null).order("relevance").order("sku").limit(200);if(alive)setRanked({query:term,ids:r.error||!Array.isArray(r.data)?[]:r.data.map((x:{variant_id:string})=>x.variant_id)});})();},220);return()=>{alive=false;clearTimeout(t);};},[q,db]);
+ const catalogById=new Map(catalog.map(x=>[x.id,x]));
+ const results=ranked.query===q.trim()?ranked.ids.map(id=>catalogById.get(id)).filter((x):x is Product=>!!x):[];
  async function rpc(op:string,fields:object={}){
   const {data,error}=await db.rpc('wms_event_p0',{op,p:{store,actor,...fields}});
   if(error)throw Error('Periksa akses, jadwal bentrok, QC, status pengajuan atau harga master terbaru.');

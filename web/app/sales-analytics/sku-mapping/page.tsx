@@ -1,4 +1,5 @@
 "use client";
+import {findRankedVariants} from "@/utils/product-search";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -241,11 +242,7 @@ export default function SkuMappingPage() {
     setErrorMessage("");
     setVariantResults([]);
 
-    const { data, error } = await supabase
-      .from("product_variants")
-      .select("id,sku,color,size")
-      .ilike("sku", `%${keyword}%`)
-      .limit(30);
+    const { data, error } = await findRankedVariants(supabase,keyword,30,false);
 
     if (error) {
       setErrorMessage(error.message);

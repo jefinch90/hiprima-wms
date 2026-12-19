@@ -1,4 +1,5 @@
 "use client";
+import {findRankedVariants} from "@/utils/product-search";
 import {useEffect,useMemo,useState} from "react";
 import {createClient} from "@/utils/supabase/client";
 type W={warehouse_id:string;warehouse_name:string;is_active:boolean};
@@ -16,7 +17,7 @@ export default function SmartLocationSettings({initialSku="",initialVariantId=""
  const [searchMsg,setSearchMsg]=useState("");
  const [warehouseError,setWarehouseError]=useState("");
  useEffect(()=>{let alive=true;void(async()=>{const {data:{user}}=await supabase.auth.getUser();if(!user)return;const p=await supabase.from("profiles").select("role,is_active").eq("id",user.id).maybeSingle();if(!alive||!p.data?.is_active||!["owner","admin"].includes(String(p.data.role)))return;setAllowed(true);const x=await supabase.rpc("wms_list_warehouses");if(!alive)return;if(x.error)setWarehouseError(x.error.message);else setWarehouses((x.data??[]) as W[]);})();return()=>{alive=false;};},[supabase]);
- useEffect(()=>{if(!allowed||initialVariantId||selected||query.trim().length<2)return;let alive=true;const timer=setTimeout(()=>{void(async()=>{const x=await supabase.from("product_variants").select("id,sku,color,size").eq("is_active",true).ilike("sku",`%${query.trim()}%`).order("sku").limit(12);if(!alive)return;if(x.error){setMatches([]);setSearchMsg(x.error.message);}else{setMatches((x.data??[]) as S[]);setSearchMsg(x.data?.length?"":"SKU aktif tidak ditemukan.");}})();},250);return()=>{alive=false;clearTimeout(timer);};},[allowed,initialVariantId,selected,query,supabase]);
+ useEffect(()=>{if(!allowed||initialVariantId||selected||query.trim().length<2)return;let alive=true;const timer=setTimeout(()=>{void(async()=>{const x=await findRankedVariants(supabase,query.trim(),12,true);if(!alive)return;if(x.error){setMatches([]);setSearchMsg(x.error.message);}else{setMatches((x.data??[]) as S[]);setSearchMsg(x.data?.length?"":"SKU aktif tidak ditemukan.");}})();},250);return()=>{alive=false;clearTimeout(timer);};},[allowed,initialVariantId,selected,query,supabase]);
  const lookupKey=allowed&&w&&selected?w+":"+selected.id:null;
  const [lookupState,setLookupState]=useState<{
   key:string;racks:R[];rack:string;msg:string

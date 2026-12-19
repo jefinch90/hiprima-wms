@@ -11,7 +11,7 @@ const noEnd="infinity";
 const unavailable="Manajemen Promo tidak tersedia untuk akun atau penugasan STORE ini.";
 const empty={title:"",kind:"sku",formula:"discount",min_qty:"1",pack:"2",bonus:"1",unit:"%",amount:"",minimum:"0",maximum:"",threshold:"0",starts:"",ends:""};
 type Terms=typeof empty;
-type Choice={id:string;label:string;product_id?:string;product_name?:string;product_code?:string;color?:string;size?:string;exact_sku?:boolean};
+type Choice={id:string;label:string;rank?:number;product_id?:string;product_name?:string;product_code?:string;color?:string;size?:string;exact_sku?:boolean};
 type Row=Terms&{scope_snapshot?:boolean;partial_hpp?:boolean;hpp_issue?:{count:number;skus:string[]}|null;needs_reapproval?:boolean;gift_kind:string;gifts:string[];rewards:Choice[]|null;components:Record<string,number>;margin:number|null;choices:Choice[]|null;targets:string[];id:string;rev:number;state:string;phase:string;mine:boolean;review:boolean;author_role:string};
 type Board={owner?:boolean;boss:boolean;manager:boolean;store:string;rows:Row[];regular_sales?:boolean;regular_promo_live?:boolean};
 const phases:Record<string,string>={draft:"Draf",submitted:"Menunggu",approved:"Disetujui",rejected:"Ditolak",scheduled:"Terjadwal",active:"Aktif di simulasi",expired:"Kedaluwarsa"};
@@ -283,7 +283,7 @@ function PromoEditor({actor}:{actor:string}){
   {results.length>=80&&<small>Hasil dibatasi. Ketik SKU yang lebih spesifik.</small>}
  </div>:<div className="max-h-40 overflow-auto">{results.filter(x=>!choices.some(y=>y.id===x.id)).map(x=><button className="p-2" type="button" key={x.id} onClick={()=>pick([...choices,x])}>+ {x.label}</button>)}</div>}
  {choices.map(x=><button aria-label={"Lepas "+x.label} className="p-2 bg-emerald-100 rounded m-1" type="button" key={x.id} onClick={()=>pick(choices.filter(y=>y.id!==x.id))}>{x.label} ×</button>)}</div>}
- {catalog&&terms.kind==="sku"&&<Bulk catalog={catalog} query={query} choices={choices} apply={items=>{pick(items);search("");show([])}} amount={terms.amount} special={formula==="special"}/>}
+ {catalog&&terms.kind==="sku"&&<Bulk catalog={catalog} matchIds={results.some(r=>r.rank===0||r.exact_sku)?[]:results.map(r=>r.product_id??"")} choices={choices} apply={items=>{pick(items);search("");show([])}} amount={terms.amount} special={formula==="special"}/>}
  {mixed&&<div>{choices.map(c=><label key={c.id}>Jumlah {c.label} per paket<input type="number" min="1" max="9999" required value={parts[c.id]??"1"} onChange={e=>setParts({...parts,[c.id]:e.target.value})}/></label>)}<small>Pilih minimal dua SKU. Hanya paket lengkap yang dihitung.</small></div>}
  {distinct&&<div><label>Cari hadiah {giftKind==="sku"?"SKU":"kategori"}<input value={giftQuery} maxLength={80} onChange={e=>setGiftQuery(e.target.value)}/></label>
  <div className="max-h-40 overflow-auto">{matches.filter(x=>!gifts.some(y=>y.id===x.id)).map(x=><button type="button" key={x.id} className="p-2" onClick={()=>setGifts([...gifts,x])}>Hadiah + {x.label}</button>)}</div>

@@ -188,7 +188,7 @@ export default function SmartOutbound(){
  async function lookup(scan=false){
   if(!ready||!search.trim())return;
   await run(async()=>{
-   const rs=(await find(type,type==="sale"?channel:null,scope,search)).sort((a,b)=>Number(b.available)-Number(a.available)||a.rack.localeCompare(b.rack,undefined,{numeric:true}));setCatalog(rs);
+   const hits=await find(type,type==="sale"?channel:null,scope,search);const groups=new Map<string,Catalog[]>();for(const x of hits){const g=groups.get(x.variant_id)??[];g.push(x);groups.set(x.variant_id,g);}const rs=[...groups.values()].flatMap(g=>g.sort((a,b)=>Number(b.available)-Number(a.available)||a.rack.localeCompare(b.rack,undefined,{numeric:true})));setCatalog(rs);
    if(!rs.length)throw Error("Tidak ada stok normal sesuai gudang/channel");
    if(scan){
     const exact=rs.filter(x=>norm(x.sku)===norm(search)||x.barcode===search.trim());

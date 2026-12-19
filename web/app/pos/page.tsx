@@ -57,22 +57,6 @@ function stockText(qty:number,inCart:number){
  if(inCart===qty)return inCart+" pcs di keranjang · tidak bisa tambah lagi";
  return (inCart?inCart+" pcs di keranjang · ":"")+"Bisa tambah "+(qty-inCart)+" pcs";
 }
-function rankMatches(q:string,rows:Row[],extra:Row[],regular:boolean){
- const term=q.toUpperCase(),family=term+"-";
- const matches=new Map(rows.map(r=>[key(r),r]));
- for(const r of extra){
-   if(r.sku?.toUpperCase().startsWith(family)&&!matches.has(key(r)))matches.set(key(r),r);
- }
- function rank(r:Row){
-   const sku=r.sku?.toUpperCase()??"";
-   if(r.barcode===q)return 0;
-   if(sku===term)return 1;
-   if(sku.startsWith(family))return 2;
-   return sku.startsWith(term)?3:4;
- }
- return [...matches.values()].sort((a,b)=>rank(a)-rank(b)||
-   (regular?Number(isDisplayRack(a))-Number(isDisplayRack(b)):0));
-}
 const displayRackNames:Record<string,string>={
  "D1-DINDING":"Dinding","D1-RAK-HITAM":"Rak Hitam",
  "D1-P01":"Patung 1","D1-P02":"Patung 2","D1-P03":"Patung 3","D1-P04":"Patung 4","D1-P05":"Patung 5"
@@ -390,12 +374,8 @@ export default function Store(){
      setSearchMessage(!exactRows.length?"Barcode tidak ditemukan pada stok siap jual. Periksa label atau cari SKU manual.":"Barcode ambigu atau rak belum lengkap. Cari SKU manual dan laporkan ke admin.");
      return;
    }
-   let extra:Row[]=[];
-   if(!fromCamera&&!mappedLegacy&&!barcodeRows.length&&rows.length===60&&/^[a-z0-9][a-z0-9_-]{0,78}$/i.test(q)&&!q.endsWith("-")){
-     try{extra=await rpc("search",{q:q+"-"});}catch{}
-   }
    if(token!==serial.current)return;
-   const matches=rankMatches(q,fromCamera||barcodeRows.length||mappedLegacy?exactRows:rows,extra,!eventId);
+   const matches=[...new Map((fromCamera||barcodeRows.length||mappedLegacy?exactRows:rows).map(r=>[key(r),r])).values()];
    setItems(matches);setSearched(true);
    if(trial&&cart.some(line=>matches.some(r=>key(r)===key(line)&&(r.qty<line.count||r.price!==line.price))))resetQuote();
    setCart(prev=>prev.map(line=>{
@@ -405,7 +385,7 @@ export default function Store(){
    // Physical scanner keeps existing singleton auto-add. Camera always shows the matched product first.
    const r=rows[0];
    if(!fromCamera&&!mappedLegacy&&rows.length===1&&(eventId||!isDisplayRack(r))&&r.barcode===raw&&raw===q&&r.variant&&r.location&&r.rack?.trim()&&available(r,cart)>0)change(r,1);
-   }catch{if(token===serial.current)setSearchMessage(eventId?"Periksa periode, persetujuan, stok dan akses event.":"Pencarian gagal. Periksa kode dan koneksi.")}
+   }catch(e){if(token===serial.current)setSearchMessage(e instanceof Error&&e.message.includes("ambigu")?e.message:eventId?"Periksa periode, persetujuan, stok dan akses event.":"Pencarian gagal. Periksa kode dan koneksi.")}
    });
  }
  function focusSearch(){scan.current?.focus();scan.current?.select();}
@@ -546,6 +526,7 @@ export default function Store(){
  async function rpc(op:string,fields:object){
    const p=access?.correction_only&&op==="access"?{}:{store:access?.store,...fields};
    const r=access?.correction_only?await db.rpc("wms_pos_store_supervisor_v1",{op,p}):op==="report"?await db.rpc("wms_pos_store_report_v1",{p}):await db.rpc("wms_pos_store_v1",{op,p});
+   if(r.error&&op==="search"&&r.error.message==="Barcode atau SKU ambigu. Cari SKU lengkap.")throw Error(r.error.message);
    if(r.error&&(op==="find"||op==="create")){
      const allowed=["Nomor HP tidak valid","Nomor terdaftar. Gunakan Cari.","Persetujuan simpan profil wajib","Tanggal lahir tidak valid","Nama pelanggan tidak valid","CRM terkunci","CRM belum aktif"];
      throw Error(allowed.includes(r.error.message)?r.error.message:"Profil belum bisa diproses. Periksa koneksi dan cari nomor dahulu.");

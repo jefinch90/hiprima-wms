@@ -1,4 +1,5 @@
 "use client";
+import {findRankedVariants} from "@/utils/product-search";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -200,9 +201,7 @@ export default function ProductionOrdersPage() {
       return;
     }
     setSkuSearchMessage("");
-    const escaped=clean.replace(/[\\%_]/g,"\\$&");
-    const {data,error:e}=await supabase.from("product_variants")
-      .select("id,sku,color,size").ilike("sku",`%${escaped}%`).eq("is_active",true).limit(25);
+    const {data,error:e}=await findRankedVariants(supabase,clean,25,true);
     if(e) {
       setError(e.message);
       setSkuSearchMessage("Pencarian SKU gagal.");

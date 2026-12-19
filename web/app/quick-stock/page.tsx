@@ -68,9 +68,9 @@ export default function QuickStock(){
    if(n!==serial.current)return;
    setWarehouses(allowed);
    const master=()=>db.from("wms_v675_variant_read").select("id,sku,barcode");
-   const [bar,sku]=await Promise.all([master().eq("barcode",q).limit(3),(/[%_]/.test(q)?master().eq("sku",q):master().ilike("sku",q)).limit(3)]);
-   if(bar.error||sku.error)throw Error("Gagal memeriksa kode produk.");
-   let exact=[...new Map([...bar.data??[],...sku.data??[]].map(x=>[x.id,x as Variant])).values()];
+   const ranked=await db.rpc("wms_product_search_v1",{p_search:q}).select("variant_id,sku,barcode").eq("relevance",0).not("variant_id","is",null).limit(3);
+   if(ranked.error||!Array.isArray(ranked.data))throw Error("Gagal memeriksa kode produk.");
+   let exact=ranked.data.map((x:{variant_id:string;sku:string;barcode:string|null})=>({id:x.variant_id,sku:x.sku,barcode:x.barcode}));
    if(!exact.length&&/^[A-Z]+\d+/i.test(q)&&/[ -]/.test(q)){
     const prefix=q.match(/^[A-Z]+\d+/i)![0];
     const candidates=await Promise.all([master().ilike("sku",prefix+"%").limit(151),master().ilike("barcode",prefix+"%").limit(151)]);
@@ -115,7 +115,7 @@ export default function QuickStock(){
     }
    }
    if(n!==serial.current)return;
-   setCards([...grouped.values()].sort((a,b)=>a.row.sku.localeCompare(b.row.sku)));
+   setCards([...grouped.values()]);
    setLimited(responses.some(x=>x.limited));setSearched(true);
    setUpdated(new Date().toLocaleTimeString("id-ID",{timeZone:"Asia/Jakarta",hour:"2-digit",minute:"2-digit"}));
   }catch(e){if(n===serial.current)setError(e instanceof Error?e.message:"Stok belum bisa dimuat.");}
