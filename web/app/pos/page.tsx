@@ -718,6 +718,7 @@ export default function Store(){
  return <div className="flex min-h-screen" data-pos-full={full}><Sidebar/><main className="hp-pos" data-step={step} data-tools={!!panel}>
  <header><div><h1>Kasir Store</h1><small>Gudang Offline Store</small>
  <p className="mt-1 text-sm break-words">Kasir: <b>{access.cashier_name||"Nama akun belum diisi"}</b> · {access.shift?"Shift aktif":"Belum buka shift"}</p></div>
+ {!pending&&!armed&&!busy&&!panel&&step<2&&<a href="/quick-stock/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-10 rounded-lg border border-teal-700 px-3 py-2 text-sm font-semibold text-teal-800 bg-white" title="Buka tab baru tanpa mengubah keranjang">Cek stok</a>}
  <button className="screenMode light" type="button" aria-pressed={full} onClick={toggleScreen}>{full?"Keluar layar penuh":"Layar penuh"}</button>
  {panel!=="Struk transaksi"&&<button className="more" aria-expanded={!!panel} disabled={busy} onClick={()=>showPanel(panel?"":"Lainnya")}>{panel?"← Ke kasir":"Lainnya ⋯"}</button>}</header>
  {screenHint&&<p role="status">{screenHint}</p>}

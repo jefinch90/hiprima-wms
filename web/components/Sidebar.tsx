@@ -72,6 +72,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   Dashboard: LayoutDashboard,
   Produk: Package,
   Persediaan: Boxes,
+  "Cek Stok Cepat": PackageSearch,
   "Kontrol Gudang": Warehouse,
   "Pergerakan Stok": ArrowLeftRight,
   "Kasir Store": ShoppingCart,
@@ -483,7 +484,7 @@ export default function Sidebar() {
             expanded ? "px-3" : "px-1"
           }`}
         >
-          {[...navItems, {label:"Promo Store",href:"/pos-promos/",visible:["owner","admin","operational_manager","sales_coordinator"].includes(role)} as NavigationItem, {label:"Kasir Store",href:"/pos/",visible:["owner","admin","operational_manager","warehouse_manager","warehouse_staff"].includes(role)||storeExtra.pos_view===true} as NavigationItem, {label:"CRM · Pelanggan",href:"/crm/",visible:profile?.is_active===true&&(["owner","admin"].includes(role)||storeExtra.crm_read===true)} as NavigationItem]
+          {[...navItems, {label:"Cek Stok Cepat",href:"/quick-stock/",visible:profile?.is_active===true&&Object.prototype.hasOwnProperty.call(ROLE_LABELS,role)} as NavigationItem, {label:"Promo Store",href:"/pos-promos/",visible:["owner","admin","operational_manager","sales_coordinator"].includes(role)} as NavigationItem, {label:"Kasir Store",href:"/pos/",visible:["owner","admin","operational_manager","warehouse_manager","warehouse_staff"].includes(role)||storeExtra.pos_view===true} as NavigationItem, {label:"CRM · Pelanggan",href:"/crm/",visible:profile?.is_active===true&&(["owner","admin"].includes(role)||storeExtra.crm_read===true)} as NavigationItem]
             .filter(
               (item) => item.visible
             )
