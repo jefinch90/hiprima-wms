@@ -194,6 +194,7 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
    ["Riwayat","Cari transaksi dan cetak ulang"],
    ...(desk.supervisor?[["Laporan penjualan","Omzet STORE dan ekspor detail"]]:[]),
    ["Persetujuan","Periksa pengajuan koreksi"],
+   ...(desk.supervisor&&!desk.correction_only?[["Pembatalan tertunda","Periksa checkout yang belum tercatat"]]:[]),
    ["Struk",desk.manager?"Logo, header, footer dan cetak tes":"Pratinjau dan cetak tes"],
  ].filter(([name])=>!desk.correction_only||name==="Persetujuan").map(([name,hint])=><button key={name} disabled={busy} onClick={()=>open(name)}>
    <span><b>{name}</b><small>{hint}</small></span><span aria-hidden="true">›</span>
