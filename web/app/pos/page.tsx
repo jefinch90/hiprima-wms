@@ -4,6 +4,7 @@ import Clearance from "./Clearance";
 import Sidebar from "@/components/Sidebar";
 import {createClient} from "@/utils/supabase/client";
 import {Operations,type Desk,type Ticket} from "./Operations";
+import {available,isDisplayRack,pickRack,validateDisplay,variantGroups} from "./rack-priority";
 import "./pos.css";
 
 type Row={variant:string;location:string;sku:string;barcode:string|null;product:string;color:string;size:string;source:string;rack:string;qty:number;price:number};
@@ -60,15 +61,11 @@ function rankMatches(q:string,rows:Row[],extra:Row[],regular:boolean){
  return [...matches.values()].sort((a,b)=>rank(a)-rank(b)||
    (regular?Number(isDisplayRack(a))-Number(isDisplayRack(b)):0));
 }
-const displayRackPattern=/^D1-(?:T(?:0[1-9]|1[0-8])|DINDING|RAK-HITAM|P0[1-5])$/i;
 const displayRackNames:Record<string,string>={
  "D1-DINDING":"Dinding","D1-RAK-HITAM":"Rak Hitam",
  "D1-P01":"Patung 1","D1-P02":"Patung 2","D1-P03":"Patung 3","D1-P04":"Patung 4","D1-P05":"Patung 5"
 };
 const storeRackPattern=/^S2-R[0-9]{2}-[A-Z]$/i;
-function isDisplayRack(r:Row){
- return displayRackPattern.test(r.rack?.trim()??"");
-}
 function source(r:Row,regular=true){
  const code=r.rack?.trim(),name=r.source?.trim();
  if(!code)return name||"Rak belum diketahui";
@@ -248,7 +245,19 @@ export default function Store(){
  }
  function continuePayment(){
    if(!reviewKey||frozen||(needsQuote&&(!quote||quote.expires<=performance.now())))return;
-   accept(reviewKey);goPay();
+   if(eventId||!cart.some(isDisplayRack)){accept(reviewKey);goPay();return;}
+   void run(async()=>{
+     for(const group of variantGroups(cart).filter(group=>group.some(isDisplayRack))){
+       const rows=await exactRackRows(group[0]);
+       if(!validateDisplay(rows,group)){
+         backToCart();throw Error("Stok atau harga berubah. Periksa rak barang display dan prioritaskan kembali stok Lt. 2. Jangan terima pembayaran dulu.");
+       }
+     }
+     if(needsQuote&&(!quote||quote.expires<=performance.now())){
+       throw Error("Harga belum terverifikasi. Tinjau ulang sebelum menerima pembayaran.");
+     }
+     accept(reviewKey);goPay();
+   });
  }
  async function refresh(){
    const next=await rpc("access",{});
@@ -257,20 +266,46 @@ export default function Store(){
    if(next.shift!==access?.shift){setConfirmed(false);setEdc("");}
    setAccess(next);
  }
+ async function exactRackRows(r:Row):Promise<Row[]>{
+   const rows:Row[]=await rpc("search",{q:r.sku});
+   if(!Array.isArray(rows)||rows.length>=60)throw Error("Stok semua rak belum bisa dipastikan. Minta supervisor memeriksa.");
+   return rows.filter(x=>x.variant===r.variant&&x.sku===r.sku);
+ }
+ function focusSearch(){scan.current?.focus();scan.current?.select();}
+ function addRack(r:Row){
+   if(frozen)return;
+   if(eventId||!isDisplayRack(r)){change(r,1);focusSearch();return;}
+   void run(async()=>{
+     const rows=await exactRackRows(r);
+     const chosen=pickRack(rows,cart).primary;
+     setItems(prev=>[...prev.filter(x=>x.variant!==r.variant),...rows]);
+     if(!chosen||key(chosen)!==key(r)||chosen.price!==r.price){
+       throw Error("Sumber stok berubah. Periksa rak yang tampil sebelum menambah barang.");
+     }
+     if(!window.confirm("Pakai 1 pcs dari "+source(chosen)+"? Stok Lt. 2 sudah habis atau seluruhnya masuk keranjang ini."))return;
+     change(chosen,1);refocus.current=true;
+   });
+ }
  function undo(){
    if(!removed||frozen)return;
    void run(async()=>{
-     const rows:Row[]=await rpc("search",{q:removed.sku});
+     const rows:Row[]=!eventId&&isDisplayRack(removed)?await exactRackRows(removed):await rpc("search",{q:removed.sku});
      const fresh=rows.find(x=>key(x)===key(removed));
      const current=cart.find(x=>key(x)===key(removed));
      if(!fresh||fresh.price!==removed.price||current&&current.price!==fresh.price||
        (current?.count??0)+removed.count>Math.min(fresh.qty,9999)||!current&&cart.length>=100)
        throw Error("Tidak bisa urungkan. Periksa stok, rak atau harga.");
+     if(!eventId&&isDisplayRack(fresh)){
+       if(rows.some(r=>!isDisplayRack(r)&&available(r,cart)>0))throw Error("Stok Lt. 2 tersedia. Tambahkan dari rak tersebut.");
+       if(!window.confirm("Kembalikan "+removed.count+" pcs ke keranjang dari "+source(fresh)+"?"))return;
+     }
      change(fresh,removed.count);setRemoved(undefined);
    });
  }
  const serial=useRef(0);
  const [searchMessage,setSearchMessage]=useState("");
+ const matchGroups=eventId?items.map(r=>[r]):variantGroups(items);
+ const cartGroups=eventId?cart.map(r=>[r]):variantGroups(cart);
  const scan=useRef<HTMLInputElement>(null),refocus=useRef(false);
  const [photos,setPhotos]=useState<Record<string,Photo>>({});
  useEffect(()=>{
@@ -599,16 +634,20 @@ export default function Store(){
    serial.current++;setSearchMessage("");setItems([]);setPhotos({});setSearched(false);setQuery("");
    refocus.current=true;scan.current?.focus();
  }}>Reset</button></form>{searchMessage&&<p role="alert">{searchMessage}</p>}
- <p>{eventId?"Simulasi harga event · Pilih QC dan rak fisik. Tanpa diskon tambahan.":"Stok NORMAL · Pilih rak sesuai sumber fisik."}</p>
+ <p>{eventId?"Simulasi harga event · Pilih QC dan rak fisik. Tanpa diskon tambahan.":"Satu kartu per SKU. Ambil Lt. 2 dulu; display hanya bila diperlukan."}</p>
  {items.length>=60&&<p role="status">Hasil dibatasi. Ketik SKU lebih lengkap untuk mencari varian lain.</p>}
- {!items.length&&<div className="empty">{searched?"Tidak ada varian siap jual. Cek SKU, stok dan harga.":eventId?"Scan lalu pilih kondisi dan rak.":"Tekan Enter setelah scan. Untuk stok display, pilih rak fisik."}</div>}
- {items.map(r=>{
+ {!items.length&&<div className="empty">{searched?"Tidak ada varian siap jual. Cek SKU, stok dan harga.":eventId?"Scan lalu pilih kondisi dan rak.":"Tekan Enter setelah scan. Ikuti rak yang disarankan."}</div>}
+ {matchGroups.map(group=>{
+   const {primary,display}=pickRack(group,cart);
+   const r=primary??group[0];
    const inCart=cart.find(x=>key(x)===key(r))?.count??0;
-   const left=Math.max(0,r.qty-inCart);
-   return <article key={key(r)} className="match">
+   const displayNow=!eventId&&isDisplayRack(r)&&!!primary;
+   return <article key={eventId?key(r):r.variant} className="match">
      <SearchPhoto key={JSON.stringify(photos[r.variant]||null)} photo={photos[r.variant]}/>
-     <div><b>{r.product}</b><p>{details(r)}</p><small><b>{source(r,!eventId)}</b>{stockText(r.qty,inCart)}</small></div>
-     <div><b>{money(r.price)}</b><button disabled={frozen||!left} onClick={()=>{change(r,1);scan.current?.focus();scan.current?.select();}}>+ Keranjang</button></div>
+     <div><b>{r.product}</b><p>{details(r)}</p><small><b>{source(r,!eventId)}</b>{stockText(r.qty,inCart)}</small>
+     {!eventId&&display&&primary&&!displayNow&&<small className="stockHint">Display cadangan · {source(display).replace("Display Lt. 1 · ","")} · {available(display,cart)} pcs</small>}
+     {displayNow&&<small className="stockHint">Cadangan · stok Lt. 2 akan dicek ulang</small>}</div>
+     <div><b>{money(r.price)}</b><button className={displayNow?"light":undefined} disabled={frozen||!primary} onClick={()=>addRack(r)}>{displayNow?"Pakai display":"+ Keranjang"}</button></div>
    </article>;
  })}
  </section><div className="rail">
@@ -618,8 +657,19 @@ export default function Store(){
  {removed&&<div className="banner">{removed.sku} · {source(removed,!eventId)} × {removed.count} dihapus <button disabled={frozen} onClick={undo}>Urungkan</button></div>}
  <h2>Keranjang <small>{cart.reduce((n,r)=>n+r.count,0)} pcs</small></h2>
  {!cart.length&&<p>Belum ada barang.</p>}
- {cart.map(r=><article key={key(r)}><div><b>{r.product}</b><p>{details(r)}</p><small><b>{source(r,!eventId)}</b>{stockText(r.qty,r.count)}</small><br/>{money(r.price*r.count)}
- {allocation(r)>0&&<small> · Diskon SKU −{money(allocation(r))} · Neto {money(r.price*r.count-allocation(r))}</small>}</div><div><div className="row"><button disabled={frozen} onClick={()=>change(r,-1)}>−</button>{r.count}<button disabled={frozen||r.count>=r.qty} onClick={()=>change(r,1)}>+</button></div><button className="remove" disabled={frozen} onClick={()=>{setRemoved(r);change(r,-r.count);if(window.matchMedia("(min-width:961px)").matches)document.querySelector(".hp-pos .rail")?.scrollTo(0,0);}}>Hapus</button></div></article>)}
+ {cartGroups.map(group=>{
+   const first=group[0];
+   return <article key={eventId?key(first):first.variant} className="cartSku">
+     <div><b>{first.product}</b><p>{details(first)}</p></div>
+     {group.map(r=><div key={key(r)} className="cartRack">
+       <div><small><b>{source(r,!eventId)}</b>{stockText(r.qty,r.count)}</small><br/>{money(r.price*r.count)}
+       {allocation(r)>0&&<small> · Diskon SKU −{money(allocation(r))} · Neto {money(r.price*r.count-allocation(r))}</small>}</div>
+       <div><div className="row"><button disabled={frozen} aria-label={"Kurangi "+r.sku+" dari "+source(r,!eventId)} onClick={()=>change(r,-1)}>−</button>{r.count}
+       {(eventId||!isDisplayRack(r))&&<button disabled={frozen||r.count>=r.qty} aria-label={"Tambah "+r.sku+" dari "+source(r,!eventId)} onClick={()=>change(r,1)}>+</button>}</div>
+       <button className="remove" disabled={frozen} onClick={()=>{setRemoved(r);change(r,-r.count);if(window.matchMedia("(min-width:961px)").matches)document.querySelector(".hp-pos .rail")?.scrollTo(0,0);}}>Hapus</button></div>
+     </div>)}
+   </article>;
+ })}
  {canSimulate&&response&&(response.options.length>0||stale)&&<div className="trial"><label>Promo tersedia
  <select aria-label="Promo tersedia" disabled={frozen} value={stale?"stale":typeof choice==="string"?choice:choice.id}
    onChange={e=>{

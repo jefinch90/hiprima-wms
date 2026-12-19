@@ -151,3 +151,7 @@
 .hp-pos .crmMore{margin-top:8px;display:grid;gap:7px}
 .hp-pos[data-tools=true] .crmStart{display:none}
 @media(max-width:480px){.hp-pos .crmFields{grid-template-columns:minmax(0,1fr)}}
+
+.hp-pos .stockHint{display:block;margin-top:.35rem}
+.hp-pos .cartPanel article.cartSku{display:block}
+.hp-pos .cartRack{display:flex;justify-content:space-between;gap:.75rem;margin-top:.4rem;align-items:center}
