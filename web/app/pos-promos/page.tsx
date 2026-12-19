@@ -4,6 +4,8 @@ import "./promo.css";
 import {Tags,Percent,CalendarDays,ClipboardCheck,Save,Send,Calculator} from "lucide-react";
 import {Bulk,EventPrices} from "./Tools";
 import {format,type Product} from "./pricing";
+import RupiahInput from "@/components/RupiahInput";
+import {isWholeRupiah,storedWholeRupiah,rupiahInputError} from "@/utils/rupiah";
 import Sidebar from "@/components/Sidebar";
 import {createClient} from "@/utils/supabase/client";
 
@@ -60,7 +62,7 @@ function PromoEditor({actor}:{actor:string}){
  const [person,assign]=useState(""),[price,setPrice]=useState(""),[qty,setQty]=useState("1");
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState("");
  const [formError,setFormError]=useState<{key?:keyof Terms;text:string}>();
- const minimum=editing?String(editing.minimum):"0";
+ const minimum=editing?storedWholeRupiah(editing.minimum):"0";
  const wholeNote=(t:Terms)=>t.kind==="cart"&&t.unit==="%"&&Number(t.amount)===100&&["discount","clearance"].includes(t.formula);
  const canSavePublish=!!board?.boss&&(!editing||(editing.mine&&editing.state==="draft"));
  const [formSuccess,setFormSuccess]=useState("");
@@ -165,8 +167,8 @@ function PromoEditor({actor}:{actor:string}){
   setGiftKind(row?.gift_kind??"same");setGifts(row?.rewards??[]);
   if(row&&Object.keys(row.components).length){setMixed(true);setParts(Object.fromEntries(Object.entries(row.components).map(([id,n])=>[id,String(n)])))}
   setEditing(row);pick(row?.choices??[]);search("");
-  setTerms(row?Object.fromEntries(Object.keys(empty).map(k=>[k,String(row[k as keyof Terms])])) as Terms:empty);
-  if(row&&String(row.maximum)==="9007199254740991")setTerms(t=>({...t,maximum:""}));
+  setTerms(row?Object.fromEntries(Object.keys(empty).map(k=>[k,["threshold","minimum","maximum"].includes(k)||(k==="amount"&&row.unit==="Rp")?storedWholeRupiah(row[k as keyof Terms]):String(row[k as keyof Terms])])) as Terms:empty);
+  if(row&&storedWholeRupiah(row.maximum)==="9007199254740991")setTerms(t=>({...t,maximum:""}));
   window.scrollTo(0,0);
  }
  async function act(op:string,row?:Row,publishNow=false){
@@ -182,7 +184,12 @@ function PromoEditor({actor}:{actor:string}){
    setFormError(undefined);setFormSuccess("");
    const m=Number(terms.maximum||Number.MAX_SAFE_INTEGER);
    const limit=(x:string,lo:number,hi:number)=>x!==""&&Number.isSafeInteger(Number(x))&&Number(x)>=lo&&Number(x)<=hi;
-   const issue=terms.threshold!=="0"&&!limit(terms.threshold,1,Number.MAX_SAFE_INTEGER)?{key:"threshold" as const,text:"Isi minimum belanja lebih dari Rp0, atau matikan syarat ini."}
+   const amountValid=terms.unit==="Rp"?isWholeRupiah(terms.amount)&&Number(terms.amount)>0:/^\d{1,3}(?:\.\d{1,2})?$/.test(terms.amount)&&Number(terms.amount)>0&&Number(terms.amount)<=100;
+   const issue=!isWholeRupiah(terms.threshold,true)?{key:"threshold" as const,text:rupiahInputError}
+    :!isWholeRupiah(terms.maximum,true)?{key:"maximum" as const,text:rupiahInputError}
+    :!isWholeRupiah(minimum)?{text:"Minimum potongan lama tidak valid. Periksa promo sebelum menyimpan."}
+    :!amountValid?{key:"amount" as const,text:terms.unit==="Rp"?rupiahInputError:"Diskon persen harus lebih dari 0 dan maksimal 100, hingga dua desimal."}
+    :terms.threshold!=="0"&&!limit(terms.threshold,1,Number.MAX_SAFE_INTEGER)?{key:"threshold" as const,text:"Isi minimum belanja lebih dari Rp0, atau matikan syarat ini."}
     :terms.min_qty!=="1"&&!limit(terms.min_qty,2,9999)?{key:"min_qty" as const,text:"Isi 2–9.999 pcs, atau matikan syarat ini."}
     :!Number.isSafeInteger(m)||m<Math.max(1,Number(minimum))?{key:"maximum" as const,text:"Isi batas yang sah dan tidak di bawah minimum potongan lama."}
     :!terms.starts?{key:"starts" as const,text:"Isi tanggal mulai promo."}
@@ -215,10 +222,10 @@ function PromoEditor({actor}:{actor:string}){
   const attrs={"aria-invalid":error?true:undefined,"aria-describedby":error?"promo-error-"+k:undefined};
   const feedback=error?<small role="alert" id={"promo-error-"+k} className="block text-red-700">{error}</small>:null;
   if(["maximum","threshold"].includes(k)||(k==="amount"&&terms.unit==="Rp")){
-   return <label>{label}<input inputMode="numeric" {...attrs} required={k==="amount"} placeholder={k==="maximum"?"Tanpa batas tambahan":"0"} value={format(terms[k])} onChange={e=>{
-    if(!/^[0-9.]*$/.test(e.target.value))return; const value=e.target.value.replace(/\D/g,"").slice(0,16);
-    setFormError(undefined);setTerms({...terms,[k]:value==="0"&&k==="threshold"?"":value});
-   }}/>{feedback}</label>
+   const invalid=terms[k]!==""&&!isWholeRupiah(terms[k]);
+   return <label>{label}<RupiahInput {...attrs} required={k==="amount"} placeholder={k==="maximum"?"Tanpa batas tambahan":"0"} value={terms[k]} onValue={value=>{
+     setFormError(undefined);setTerms(t=>({...t,[k]:value}));
+   }}/>{invalid?<small role="alert" className="block text-red-700">{rupiahInputError}</small>:feedback}</label>;
   }
   return <label>{label}<input type={type} {...attrs} required={k!=="min_qty"} maxLength={80} min={type==="number"?min:undefined}
    step={k==="amount"&&terms.unit==="%"?"0.01":type==="number"?1:undefined}
@@ -233,12 +240,14 @@ function PromoEditor({actor}:{actor:string}){
  const distinct=giftKind!=="same";
  const overlap=distinct&&giftKind===terms.kind&&gifts.some(x=>choices.some(y=>x.id===y.id));
  const gross=mixed?packValue*n:v*n+(distinct?giftValue*g:0);
- const enough=mixed?choices.length>=2&&choices.every(c=>Number(prices[c.id])>0):v>0&&(!distinct||giftValue>0);
+ const positiveWhole=(value:number)=>Number.isSafeInteger(value)&&value>0;
+ const enough=mixed?choices.length>=2&&choices.every(c=>positiveWhole(Number(prices[c.id]))):positiveWhole(v)&&(!distinct||positiveWhole(giftValue));
  const eligible=mixed?n*choices.reduce((s,c)=>s+Number(parts[c.id]??1),0):n;
  const raw=mixed?gross-a*n:distinct?Math.min(Math.floor(n/b),Math.floor(g/Number(terms.bonus)))*Number(terms.bonus)*giftValue:formula==="gift"?Math.floor(n/(b+Number(terms.bonus)))*Number(terms.bonus)*v:
   formula==="bundle"?Math.floor(n/b)*(b*v-a):formula==="special"?n*(v-a):terms.unit==="%"?Math.round(gross*Math.round(a*100)/10000):a;
  const cut=Math.max(0,Math.min(gross,raw,Number(terms.maximum||Number.MAX_SAFE_INTEGER)));
- const preview=eligible>=Number(terms.min_qty)&&gross>=Number(terms.threshold)&&cut>=Number(minimum)?cut:0;
+ const moneyPreviewValid=isWholeRupiah(terms.threshold,true)&&isWholeRupiah(terms.maximum,true)&&(terms.unit!=="Rp"||isWholeRupiah(terms.amount));
+ const preview=moneyPreviewValid&&eligible>=Number(terms.min_qty)&&gross>=Number(terms.threshold)&&cut>=Number(minimum)?cut:0;
  return <div className="flex min-h-screen bg-stone-50"><Sidebar/><main className="hp-promo p-4 mx-auto max-w-7xl min-w-0 flex-1">
  <h1 className="font-bold text-2xl"><Tags className="inline mr-2" size={23}/>Manajemen Promo · STORE</h1>
  <p>{board?.regular_sales?(board.regular_promo_live?"POS Reguler aktif. Hanya promo disetujui yang bisa dipakai.":"Penjualan reguler aktif. Promo masih OFF; draf tetap bisa disiapkan."):"Hanya pilot. Satu promo dengan hemat terbesar."} Harga master tidak berubah.</p>
@@ -315,13 +324,13 @@ function PromoEditor({actor}:{actor:string}){
  <label>Harga normal (Rp)<input type="number" min={1} value={price} onChange={e=>setPrice(e.target.value)}/></label>}
  {distinct&&<><label>Harga satuan hadiah<input type="number" min={1} value={giftPrice} onChange={e=>setGiftPrice(e.target.value)}/></label><label>Unit hadiah dipindai<input type="number" min={0} value={giftQty} onChange={e=>setGiftQty(e.target.value)}/></label></>}
  <label>{mixed?"Paket":"Unit"}<input type="number" min={1} value={qty} onChange={e=>setQty(e.target.value)}/></label>
- {enough&&n>0&&terms.amount&&Number.isSafeInteger(preview)&&<b>Hemat Rp{preview.toLocaleString("id-ID")} · Neto Rp{(gross-preview).toLocaleString("id-ID")}</b>}</details>
+ {moneyPreviewValid&&enough&&n>0&&terms.amount&&Number.isSafeInteger(preview)&&<b>Hemat Rp{preview.toLocaleString("id-ID")} · Neto Rp{(gross-preview).toLocaleString("id-ID")}</b>}</details>
  {board.boss&&wholeNote(terms)&&<small className="sm:col-span-2 font-semibold text-amber-800">Diskon 100% dapat menggratiskan seluruh nota. Simpan draf tidak mengaktifkannya.</small>}
  {formSuccess&&<p role="status" className="sm:col-span-2 text-emerald-900">{formSuccess}</p>}
  {formError&&!formError.key&&<p role="alert" className="sm:col-span-2 text-red-700">{formError.text}</p>}
  <button disabled={overlap||(distinct&&!gifts.length)||(mixed&&choices.length<2)||(terms.kind!=="cart"&&!choices.length)} className={btn}><Save size={16} className="inline mr-2"/>Simpan draf</button>
  {canSavePublish&&<button type="submit" value="publish" disabled={overlap||(distinct&&!gifts.length)||(mixed&&choices.length<2)||(terms.kind!=="cart"&&!choices.length)} className={btn}>Simpan &amp; Terbitkan</button>}{editing&&<button type="button" onClick={()=>edit()}>Batal</button>}
- </fieldset></form><aside className="bg-white rounded-xl p-4 shadow-sm lg:sticky lg:top-4"><h2 className="font-bold"><Calculator size={18} className="inline mr-2"/>Ringkasan Promo</h2><p className="mt-3 text-slate-600">{choices.length} target terpilih</p><p className="mt-2 text-2xl font-bold text-emerald-800">{formula==="special"&&Number(terms.amount)>0?"Rp"+format(terms.amount):enough?"Rp"+format(String(gross-preview)):"—"}</p><small>{formula==="special"?"Harga per unit":"Neto simulasi"}</small><p className="mt-3 text-sm">Harga master tidak berubah.</p></aside></div></div><div hidden={tab!=="approval"}>
+ </fieldset></form><aside className="bg-white rounded-xl p-4 shadow-sm lg:sticky lg:top-4"><h2 className="font-bold"><Calculator size={18} className="inline mr-2"/>Ringkasan Promo</h2><p className="mt-3 text-slate-600">{choices.length} target terpilih</p><p className="mt-2 text-2xl font-bold text-emerald-800">{moneyPreviewValid&&formula==="special"&&Number(terms.amount)>0?"Rp"+format(terms.amount):moneyPreviewValid&&enough?"Rp"+format(String(gross-preview)):"—"}</p><small>{formula==="special"?"Harga per unit":"Neto simulasi"}</small><p className="mt-3 text-sm">Harga master tidak berubah.</p></aside></div></div><div hidden={tab!=="approval"}>
  <h2 className="mt-6 font-bold">Persetujuan promo reguler · WIB</h2>
  {board.rows.map(r=><article key={r.id} className="bg-white rounded-xl shadow-sm p-4 mt-3 break-words">
  <strong>{r.title} · {r.phase==="active"&&board.regular_sales?(board.regular_promo_live?"Aktif":"Jadwal siap · promo OFF"):phases[r.phase]??r.phase}</strong>

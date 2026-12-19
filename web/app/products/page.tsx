@@ -1600,6 +1600,8 @@ export default function ProductsPage() {
     const hpp=canManageMaster?Number(variantForm.hpp||0):0, price=canManageMaster?Number(variantForm.selling_price||0):0;
     const lifecycle=variantForm.lifecycle_status||"draft";
     if(!sku||!color||!size||!Number.isFinite(hpp)||!Number.isFinite(price)||hpp<0||price<0){setErrorMessage("SKU, warna, size dan harga harus valid.");return;}
+    const enteredPrice=variantForm.selling_price.trim()===""?0:Number(variantForm.selling_price);
+    if(!Number.isSafeInteger(enteredPrice)&&(!editingVariant||enteredPrice!==Number(editingVariant.selling_price))){setErrorMessage("Harga jual baru harus rupiah bulat. HPP tidak diubah otomatis.");return;}
     variantSaveLock.current=true;setSavingVariant(true);setErrorMessage("");setSuccessMessage("");
     try {
       const proposed=role==="warehouse_manager"&&!editingVariant&&(variantForm.hpp.trim()!==""||variantForm.selling_price.trim()!=="");
@@ -2233,7 +2235,7 @@ export default function ProductsPage() {
 
                 {(canManageMaster||role==="warehouse_manager") && <label className="block"><span className="mb-2 block text-sm font-medium">{role==="warehouse_manager"?"HPP usulan (approval)":"HPP"}</span><input type="number" min="0" value={variantForm.hpp} onChange={(event) => setVariantForm((current) => ({ ...current, hpp: event.target.value }))} className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm" /></label>}
 
-                {(canManageMaster||role==="warehouse_manager") && <label className="block"><span className="mb-2 block text-sm font-medium">{role==="warehouse_manager"?"Harga jual usulan (approval)":"Harga Jual"}</span><input type="number" min="0" value={variantForm.selling_price} onChange={(event) => setVariantForm((current) => ({ ...current, selling_price: event.target.value }))} className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm" /></label>}
+                {(canManageMaster||role==="warehouse_manager") && <label className="block"><span className="mb-2 block text-sm font-medium">{role==="warehouse_manager"?"Harga jual usulan (approval)":"Harga Jual"}</span><input type="number" min="0" step="any" value={variantForm.selling_price} onChange={(event) => setVariantForm((current) => ({ ...current, selling_price: event.target.value }))} className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm" /></label>}
 
               </div>
 

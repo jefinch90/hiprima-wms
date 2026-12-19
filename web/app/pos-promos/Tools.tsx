@@ -3,6 +3,8 @@ import {Calculator,ClipboardCheck,Upload,Download,X} from 'lucide-react';
 import {useState,useEffect,useMemo,useRef} from 'react';
 import {createClient} from '@/utils/supabase/client';
 import {key,format,money,validate,parsePrice,type Product,type Line} from './pricing';
+import RupiahInput from '@/components/RupiahInput';
+import {isWholeRupiah,rupiahInputError} from '@/utils/rupiah';
 
 const primary="rounded-lg bg-emerald-900 text-white px-4 py-3 disabled:opacity-50";
 const secondary="rounded-lg border px-3 py-2 disabled:opacity-50";
@@ -139,6 +141,7 @@ export function EventPrices({store,actor,boss,catalog,approval,visible}:Props){
      range:prices.length?money(Math.min(...prices))+" – "+money(Math.max(...prices)):"—"};
  },[parsed]);
  function add(rows:Product[]){
+  if(amount&&!isWholeRupiah(amount))return say(rupiahInputError);
   if(!rows.length||!parsePrice(amount))return say('Pilih produk dan isi potongan terlebih dahulu.');
   set({...form,text:[form.text,...rows.map(x=>[x.sku,qc,parsePrice(amount),qc==='NORMAL'?'YA':''].join('\t'))].filter(Boolean).join('\n')});search('');say('');
  }
@@ -155,7 +158,7 @@ export function EventPrices({store,actor,boss,catalog,approval,visible}:Props){
  <fieldset disabled={busy||!ready} className="space-y-3 mt-3">
  <p className="text-sm">Pilot STORE · Potongan Rp per unit, sama untuk seluruh QC satu SKU, tanpa diskon tambahan. Transaksi riil terkunci.</p>
  {draft('name','Nama event')}<div className="grid gap-3 sm:grid-cols-2">{draft('starts','Mulai WIB')}{draft('ends','Berakhir WIB')}</div>
- <div className="grid gap-2 sm:grid-cols-3"><input aria-label="Cari model" className={input} placeholder="SKU atau model" value={q} onChange={e=>search(e.target.value)}/><select aria-label="Kondisi" className={input} value={qc} onChange={e=>condition(e.target.value)}>{['NORMAL','DEFECT'].map(x=><option key={x}>{x}</option>)}</select><input aria-label="Potongan Rp" className={input} placeholder="Potongan Rp" inputMode="numeric" value={format(amount)} onChange={e=>setAmount(e.target.value)}/></div>
+ <div className="grid gap-2 sm:grid-cols-3"><input aria-label="Cari model" className={input} placeholder="SKU atau model" value={q} onChange={e=>search(e.target.value)}/><select aria-label="Kondisi" className={input} value={qc} onChange={e=>condition(e.target.value)}>{['NORMAL','DEFECT'].map(x=><option key={x}>{x}</option>)}</select><div><RupiahInput aria-label="Potongan Rp" className={input} placeholder="Potongan Rp" value={amount} onValue={price}/>{amount&&!isWholeRupiah(amount)&&<small role="alert" className="block text-red-700">{rupiahInputError}</small>}</div></div>
  {q&&<div className="max-h-48 overflow-auto">{[...new Set(results.map(x=>x.model))].slice(0,15).map(m=><button className={secondary} key={m} onClick={()=>add(catalog.filter(x=>x.model===m))}>+ Semua varian {results.find(x=>x.model===m)?.name}</button>)}{results.slice(0,40).map(x=><button className="block py-1" key={x.id} onClick={()=>add([x])}>+ {x.sku} · {money(x.master)}</button>)}</div>}
  <button className={secondary} onClick={()=>setImportOpen(true)}><Upload size={16} className="inline mr-2"/>Import Excel</button>
  <div hidden={!importOpen} className="fixed inset-0 z-50 bg-slate-900/50 p-4 overflow-auto"><section role="dialog" aria-label="Import harga event" className="mx-auto mt-16 max-w-xl rounded-xl bg-white p-5 space-y-3"><div className="flex justify-between"><b>Import harga event</b><button aria-label="Tutup" onClick={()=>setImportOpen(false)}><X size={20}/></button></div><button className={secondary} onClick={()=>run(template)}><Download size={16} className="inline mr-2"/>Unduh template Excel</button>
@@ -187,5 +190,4 @@ export function EventPrices({store,actor,boss,catalog,approval,visible}:Props){
  {view.batch.state==='approved'&&boss&&approval&&<button className={secondary} onClick={()=>run(async()=>{if(confirm('Nonaktifkan daftar ini?')){await rpc('stop',{id:view.batch.id});show(null);await refresh()}})}>Nonaktifkan</button>}
  {view.batch.state==='approved'&&<a className="block underline" href={'/pos/?event='+view.batch.id}>Buka kasir event</a>}</div>}
  </fieldset><p role="status">{msg} {issue}</p></section>
- function setAmount(s:string){if(/^[0-9.]*$/.test(s))if(/^[0-9.]*$/.test(s))price(s.replace(/\D/g,'').slice(0,10))}
 }
