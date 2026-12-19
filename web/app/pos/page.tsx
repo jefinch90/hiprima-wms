@@ -102,6 +102,11 @@ export default function Store(){
  const [guest,setGuest]=useState(false);
  const [birthday,setBirthday]=useState(""),[consent,setConsent]=useState(false),[adding,setAdding]=useState(false);
  const [method,setMethod]=useState("Tunai"),[cash,setCash]=useState(""),[edc,setEdc]=useState<""|"BCA"|"BNI">(""),[confirmed,setConfirmed]=useState(false);
+ const [armed,setArmed]=useState<Order|null>(null);
+ const [journal,setJournal]=useState(false);
+ const [canRetryPending,setCanRetryPending]=useState(false);
+ const [prepared,setPrepared]=useState<{key:string;request:string;until:number}>();
+ const [prepIssue,setPrepIssue]=useState("");
  const [receipt,setReceipt]=useState("");
  const [completed,setCompleted]=useState<{owner:string;ticket:Ticket}>();
  const lastTicket=completed?.owner===identity?completed?.ticket:undefined;
@@ -146,7 +151,7 @@ export default function Store(){
  const [reviewed,accept]=useState("");
  const [trial,setTrial]=useState<{options:Option[];invalid:boolean;allocation:Allocation[];scope:Option["scope"]|null;key:string;saving:number;title:string;expires:number;stamp:object}|null>(null);
  const [step,setStep]=useState(0),[removed,setRemoved]=useState<Line>(),[blocked,setBlocked]=useState(false);
- const frozen=busy||!!pending||blocked;
+ const frozen=busy||!!pending||!!armed||blocked;
  const live=access?.promo_live===true&&access.sales===true;
  const canSimulate=!eventId&&(access?.sales===false||live)&&access.loyalty===false&&!!identity&&!pending&&!blocked&&
    !discount&&!!cart.length&&cart.every(x=>x.count<=x.qty)&&Number.isSafeInteger(gross);
@@ -206,7 +211,61 @@ export default function Store(){
    }
  },[accepted,reviewKey,pending,step,cart.length]);
  const ready=accepted&&paymentReady&&!!access?.shift&&!cart.some(x=>x.count>x.qty)&&(!live||!!quote);
- const due=pending?.total??(live?total:total-saving);
+ const due=pending?.total??armed?.total??(live?total:total-saving);
+ const gateEnabled=!!access?.sales&&!eventId&&!access.loyalty&&!access.correction_only;
+ const prepareKey=gateEnabled&&accepted&&!frozen&&!blocked&&!!access?.shift&&(!live||!!quote)
+  &&(gift||method==="Tunai"||(staffEnabled&&total>0&&(method!=="Debit"||!!edc)))
+  ?JSON.stringify({shift:access.shift,redeem,earn_step:access.earn_step,redeem_value:access.redeem_value,store:access.store,
+     ...(live&&quote?{choice,promo:quote.stamp}:{}),total,method:gift?giftMethod:method,
+     ...(gift||method==="Tunai"?{}:{payment_source:"staff_confirmed",...(method==="Debit"&&edc?{edc_bank:edc}:{})}),
+     customer:customer?.id??null,evidence:null,
+     lines:cart.map(x=>({variant:x.variant,location:x.location,price:x.price,qty:x.count}))}):"";
+ const isPrepared=!!prepareKey&&prepared?.key===prepareKey&&prepared.until>performance.now();
+ useEffect(()=>{
+   if(!prepareKey)return;
+   let stop=false,job:number,expiry:number;
+   async function prepare(){
+     try{
+       let device=sessionStorage.getItem("pos-payment-device-v1");
+       if(!device){device=crypto.randomUUID();sessionStorage.setItem("pos-payment-device-v1",device);}
+       const draft=JSON.parse(prepareKey);
+       const start=performance.now();
+       const {data,error}=await db.rpc("wms_pos_payment_attempt_v1",{op:"prepare",p:{store:draft.store,browser:device,draft}});
+       if(stop)return;
+       if(data?.state==="paid_pending"&&data.order?.store===draft.store){
+          const id="pos-v1:"+identity;
+          if(!localStorage.getItem(id))localStorage.setItem(id,JSON.stringify(data.order));
+          if(localStorage.getItem(id)===JSON.stringify(data.order)){setJournal(true);setPending(data.order);return;}
+       }
+       if(error||data?.state!=="prepared"||data?.total!==draft.total||typeof data?.request!=="string"||data?.ttl!==90)throw Error();
+       const until=start+90000;
+       if(until<=performance.now())throw Error();
+       setPrepared({key:prepareKey,request:data.request,until});
+       setPrepIssue("");
+       clearTimeout(expiry);
+       expiry=window.setTimeout(()=>{if(!stop)setPrepared(old=>old?.until===until?undefined:old)},Math.max(0,until-performance.now()));
+       if(!stop)job=window.setTimeout(prepare,Math.max(500,until-performance.now()-15000));
+     }catch{
+       if(!stop){setPrepared(undefined);setPrepIssue("Belum siap menerima pembayaran. Periksa stok, promo, shift, atau koneksi.");job=window.setTimeout(prepare,5000);}
+     }
+   }
+   setPrepIssue("");
+   job=window.setTimeout(prepare,100);
+   return()=>{stop=true;clearTimeout(job);clearTimeout(expiry);};
+ },[db,identity,prepareKey]);
+ function confirmTender(checked:boolean){
+   if(!gateEnabled){setConfirmed(checked);return;}
+   if(!checked||!isPrepared||!prepared||!access||blocked||busy)return;
+   const {request}=prepared;
+   const order:Order={...JSON.parse(prepareKey),request,confirmed:true,paid:gift?0:paid};
+   if(!Number.isSafeInteger(order.paid)||order.paid<order.total)return;
+   try{
+     if(localStorage.getItem(storage)||localStorage.getItem(storage+":ops"))throw Error();
+     // Preserve a confirmed payment as soon as staff ticks the existing checkbox.
+     localStorage.setItem(storage,JSON.stringify(order));localStorage.setItem(storage+":prepared",request);
+     setJournal(true);setArmed(order);
+   }catch{setError("Pembayaran belum bisa disimpan di perangkat. Jangan tagih ulang. Hubungi supervisor.");}
+ }
  const scope=quote?.title??"";
  const linePromo=quote?.scope==="sku";
  const allocation=(x:Line)=>linePromo?quote?.allocation.find(a=>a.variant===x.variant&&a.location===x.location)?.discount??0:0;
@@ -368,7 +427,18 @@ export default function Store(){
      if(saved&&!a.data.correction_only){
        const prev=JSON.parse(saved);
        if(prev?.store!==a.data.store||!prev.request||!prev.lines?.length)throw Error();
+       setJournal(localStorage.getItem("pos-v1:"+id+":prepared")===prev.request);
        setPending(prev);
+     }else if(!event&&!a.data.correction_only&&a.data.sales){
+       const r=await db.rpc("wms_pos_payment_attempt_v1",{op:"recover",p:{store:a.data.store}});
+       if(!live)return;
+       if(r.error&&!["PGRST202","42883"].includes(r.error.code))throw Error();
+       if(r.data?.order?.store===a.data.store&&r.data.order.request&&r.data.order.lines?.length){
+         const current=localStorage.getItem("pos-v1:"+id);
+         if(!current){localStorage.setItem("pos-v1:"+id,JSON.stringify(r.data.order));localStorage.setItem("pos-v1:"+id+":prepared",r.data.order.request);}
+         if(localStorage.getItem("pos-v1:"+id)===JSON.stringify(r.data.order)){setJournal(true);setPending(r.data.order);}
+         else throw Error();
+       }
      }
      setBlocked(!!localStorage.getItem("pos-v1:"+id+":ops"));setIdentity(id);setAccess(a.data);
    })().catch(()=>{if(live)setError("POS terkunci. Periksa login, izin STORE dan koneksi.");});
@@ -440,7 +510,7 @@ export default function Store(){
    return r.data;
  }
  function unlockCancelled(){
-   localStorage.removeItem(storage);
+   localStorage.removeItem(storage);localStorage.removeItem(storage+":prepared");setJournal(false);setCanRetryPending(false);setArmed(null);
    setPending(null);setCancelForm(false);setCancelWaiting(false);setCancelReason("");setCancelRequest("");
    setConfirmed(false);setCash("");setEdc("");setMethod("Tunai");accept("");setTrial(null);reload(x=>x+1);
    setStep(cart.length?1:0);showPanel("");
@@ -478,31 +548,43 @@ export default function Store(){
    });
  }
  function checkout(statusOnly=false){
-   if(live&&!pending&&(!quote||performance.now()>=quote.expires))return;
-   if(eventId||!access||blocked||(!statusOnly&&!access.sales)||!navigator.locks||(!pending&&!ready))return;
+   if(live&&!pending&&!armed&&(!quote||performance.now()>=quote.expires))return;
+   if(eventId||!access||blocked||(!statusOnly&&!access.sales)||!navigator.locks||(!pending&&!armed&&(gateEnabled||!ready)))return;
    void run(()=>navigator.locks.request(storage,async()=>{
      const prior=localStorage.getItem(storage);
-     if(localStorage.getItem(storage+":ops")||prior!==(pending?JSON.stringify(pending):null))throw Error("Request berubah. Muat ulang.");
-     const order=pending??{shift:access.shift,redeem,earn_step:access.earn_step,redeem_value:access.redeem_value,store:access.store,request:crypto.randomUUID(),...(live&&quote?{choice,promo:quote.stamp}:{}),total,paid:gift?0:paid,method:gift?giftMethod:method,confirmed,
+     if(localStorage.getItem(storage+":ops")||prior!==((pending||armed)?JSON.stringify(pending||armed):null))throw Error("Request berubah. Muat ulang.");
+     const order=pending??armed??{shift:access.shift,redeem,earn_step:access.earn_step,redeem_value:access.redeem_value,store:access.store,request:crypto.randomUUID(),...(live&&quote?{choice,promo:quote.stamp}:{}),total,paid:gift?0:paid,method:gift?giftMethod:method,confirmed,
        ...(gift||method==="Tunai"?{}:{payment_source:"staff_confirmed" as const,...(method==="Debit"&&edc?{edc_bank:edc}:{})}),customer:customer?.id??null,evidence:null,
        lines:cart.map(x=>({variant:x.variant,location:x.location,price:x.price,qty:x.count}))};
-     localStorage.setItem(storage,JSON.stringify(order));setPending(order);
-     const r=statusOnly?await rpc("status",{request:order.request,action:"checkout",payload:order}):await rpc("checkout",order).catch(e=>{
+     localStorage.setItem(storage,JSON.stringify(order));setPending(order);setArmed(null);setCanRetryPending(false);
+     const keepPayment=!!armed||!!pending?.confirmed||order.confirmed;
+     const preparedPayment=journal||!!armed||localStorage.getItem(storage+":prepared")===order.request;
+     const r=statusOnly?await rpc("status",{request:order.request,action:"checkout",payload:order}):await (preparedPayment?
+       Promise.resolve(db.rpc("wms_pos_payment_attempt_v1",{op:"submit",p:{store:order.store,order}})).then(({data,error})=>{
+         if(error)throw Error("Status pembayaran belum terverifikasi. Jangan tagih ulang; tekan Cek status.");
+         return data;
+       }):rpc("checkout",order)).catch((e:{rollback?:boolean;message:string})=>{
        if(e?.rollback&&live&&choice!=="best"&&e.message.startsWith("Promo berubah"))requireChoice(true);
-       if(!pending&&e?.rollback&&localStorage.getItem(storage)===JSON.stringify(order)){
+       if(!keepPayment&&!pending&&e?.rollback&&localStorage.getItem(storage)===JSON.stringify(order)){
          localStorage.removeItem(storage);setPending(null);setConfirmed(false);setEdc("");accept("");reload(v=>v+1);
        }
        throw e;
      });
-     if(r?.request===order.request&&r.status==="cancel_cancelled"){unlockCancelled();return;}
+     if(r?.request===order.request&&r.status==="cancel_cancelled"){
+       if(preparedPayment&&order.confirmed)throw Error("Permintaan dibatalkan sebelum tercatat. Pembayaran sudah dikonfirmasi; hubungi supervisor dan jangan tagih ulang.");
+       unlockCancelled();return;
+     }
      if(r?.request===order.request&&r.status==="cancel_pending"){setCancelWaiting(true);setCancelRequest(order.request);return;}
+     if(r?.request===order.request&&r.status==="paid_pending"){
+       throw Error("Pembayaran tercatat untuk ditinjau, tetapi struk belum terbit. Kode "+(r.code||"POS")+"; jangan tagih ulang. Periksa dengan supervisor.");
+     }
      if(r?.status==="unknown"){
-       setCancelWaiting(false);setCancelRequest("");
-       throw Error("Belum ada bukti transaksi tercatat. Cek pembayaran sebelum mengulang atau mengajukan batal.");
+       setCancelWaiting(false);setCancelRequest("");setCanRetryPending(statusOnly);
+       throw Error(preparedPayment&&order.confirmed?"Struk belum tercatat. Jangan tagih ulang. Minta supervisor mencocokkan bukti pembayaran sebelum memulihkan.":"Belum ada bukti transaksi tercatat. Cek pembayaran sebelum mengulang atau mengajukan batal.");
      }
      if(r?.request!==order.request||(order.method===giftMethod&&(r.method!==giftMethod||r.paid!==0))||(order.payment_source&&(r.payment_source!==order.payment_source||r.method!==order.method||(order.payment_source==="staff_confirmed"&&(r.edc_bank??null)!==(order.edc_bank??null))))||r.total!==order.total||r.spent!==(order.redeem??0)||r.change!==order.paid-order.total||
        r.lines?.length!==order.lines.length||!r.lines.every((x:{movement:string})=>x.movement))throw Error("Bukti belum terverifikasi.");
-     localStorage.removeItem(storage);setPending(null);setRemoved(undefined);setCart([]);setStep(0);setCash("");setEdc("");setConfirmed(false);chooseGuest(false);setGuest(false);setItems([]);setSearched(false);
+     localStorage.removeItem(storage);localStorage.removeItem(storage+":prepared");setJournal(false);setCanRetryPending(false);setPending(null);setArmed(null);setRemoved(undefined);setCart([]);setStep(0);setCash("");setEdc("");setConfirmed(false);chooseGuest(false);setGuest(false);setItems([]);setSearched(false);
      if(r.action==="checkout"&&r.time&&r.style)setCompleted({owner:identity,ticket:r as Ticket});
      setReceipt("Transaksi "+(r.receipt_no||r.request)+" · "+money(r.total)+(r.method===giftMethod?" · Gratis, tanpa pembayaran":" · Kembali "+money(r.change))+(r.balance!=null?" · Poin +"+r.earned+" / −"+r.spent+" · Saldo "+r.balance:""));
    }));
@@ -545,8 +627,8 @@ export default function Store(){
  <button className="more" aria-expanded={!!panel} disabled={busy} onClick={()=>showPanel(panel?"":"Lainnya")}>{panel?"← Ke kasir":"Lainnya ⋯"}</button></header>
  {screenHint&&<p role="status">{screenHint}</p>}
  {!access.sales&&<p className="banner pilot"><b>Pilot · Penjualan terkunci</b> · Stok tidak dipesan.</p>}
- <Operations lastTicket={lastTicket} printable={accepted&&!!sample?.pilot} sample={sample} continuePayment={continuePayment} backToCart={backToCart} issue={promoIssue} tab={panel} setTab={showPanel} key={identity} desk={access} storage={storage} busy={busy} pending={!!pending} refresh={refresh} run={run} rpc={rpc} block={setBlocked}/>
- <nav className="steps">{["Produk","Keranjang","Bayar"].map((label,n)=><button key={label} aria-pressed={step===n} onClick={()=>navigate(n)}>{label}</button>)}</nav>
+ <Operations lastTicket={lastTicket} printable={accepted&&!!sample?.pilot} sample={sample} continuePayment={continuePayment} backToCart={backToCart} issue={promoIssue} tab={panel} setTab={showPanel} key={identity} desk={access} storage={storage} busy={busy} pending={!!pending||!!armed} refresh={refresh} run={run} rpc={rpc} block={setBlocked}/>
+ {!pending&&!armed&&<nav className="steps">{["Produk","Keranjang","Bayar"].map((label,n)=><button key={label} aria-pressed={step===n} onClick={()=>navigate(n)}>{label}</button>)}</nav>}
  {!panel&&access.sales&&!access.shift&&<p className="banner">Buka shift di Lainnya → Shift.</p>}
  {panel==="Pembatalan tertunda"&&access.supervisor&&!access.correction_only&&<div className="desk" aria-label="Antrean pembatalan">
    <button className="light" disabled={busy} onClick={()=>void run(readCancelQueue)}>Muat permintaan</button>
@@ -565,11 +647,20 @@ export default function Store(){
      <button type="button" disabled={decisionNote.trim().length<5} onClick={()=>decideCancel(false)}>Tolak pembatalan</button>
    </fieldset>}
  </div>}
+ {armed&&<div className="banner">
+   <p role="status">{armed.method==="Gratis"?"Nota gratis siap dicatat":"Pembayaran sudah diterima"} · {money(armed.total)} · {armed.method}{armed.edc_bank?" EDC "+armed.edc_bank:""}</p>
+   <button type="button" className="pay" disabled={busy||blocked} onClick={()=>checkout()}>Selesaikan transaksi</button>
+ </div>}
  {pending&&<div className="banner">
-   <p role="alert">Permintaan tertunda · {money(pending.total)}. Jangan buat ulang jika pembayaran belum jelas.</p>
+   <p role="alert">{pending.method==="Gratis"?"Nota gratis · struk belum terbit":pending.confirmed?"Sudah dibayar · struk belum terbit":"Permintaan tertunda"} · <strong>{money(pending.total)}</strong> · {pending.method}{pending.edc_bank?" EDC "+pending.edc_bank:""} · {pending.lines.reduce((n,l)=>n+l.qty,0)} pcs.</p>
+   {pending.confirmed&&pending.method!=="Gratis"&&<p>Konfirmasi staf tersimpan. Ini bukan verifikasi bank. Jangan tagih ulang.</p>}
    <button type="button" disabled={busy} onClick={()=>checkout(true)}>Cek status</button>
    {cancelWaiting&&cancelRequest===pending.request?<p role="status">Menunggu supervisor STORE. Setelah diputuskan, tekan Cek status.</p>:
-     <button type="button" className="light" disabled={busy||blocked} onClick={()=>setCancelForm(v=>!v)}>Batalkan permintaan tertunda</button>}
+     !journal&&<button type="button" className="light" disabled={busy||blocked} onClick={()=>setCancelForm(v=>!v)}>Batalkan permintaan tertunda</button>}
+   {canRetryPending&&!cancelWaiting&&<details><summary>Opsi pemulihan</summary>
+      <p>Gunakan hanya setelah mencocokkan bukti pembayaran asli. POS tidak menagih kartu atau rekening.</p>
+      <button type="button" className="light" disabled={busy||blocked||!access.sales} onClick={()=>checkout()}>Coba ulang request yang sama</button>
+   </details>}
    {cancelForm&&!(cancelWaiting&&cancelRequest===pending.request)&&<fieldset disabled={busy}>
      <legend>Ajukan pembatalan</legend>
      <p>Untuk pembayaran yang gagal, batal, atau tidak diterima. Ini bukan refund dan tidak mengubah struk atau stok.</p>
@@ -578,7 +669,7 @@ export default function Store(){
    </fieldset>}
  </div>}
  {error&&<p role="alert">{error}</p>}{receipt&&<p role="status">{receipt}</p>}{lastTicket&&<button type="button" className="light" onClick={()=>showPanel("Struk transaksi")}>Lihat struk terakhir</button>}
- <div className="panels"><section>
+ {!pending&&!armed&&<div className="panels"><section>
  {access.crm&&<div className="crmStart" aria-label="Pelanggan">
  <div className="crmTitle"><h2>Pelanggan</h2><small>{customer?.name??(guest?"Tamu":"Opsional")}</small></div>
  {customer||guest?<button type="button" className="light" disabled={frozen} onClick={()=>{chooseGuest(false);setGuest(false);setAdding(!customer);}}>
@@ -699,13 +790,14 @@ export default function Store(){
  <><label>Tukar poin · Maks. {limit}<input type="number" min={0} max={limit} disabled={frozen||!access.sales} value={redemption} onChange={e=>{setRedemption(e.target.value);setConfirmed(false);setEdc("");}}/></label>
  {invalidPoints?<p role="alert">Jumlah poin tidak valid.</p>:<p>Potongan {money(discount)} · Estimasi +{Math.floor(total/(access.earn_step||Infinity))} poin setelah transaksi berhasil.</p>}</>}
  </section>
- <section id="paymentPanel" tabIndex={-1}><h2>Pembayaran</h2>
+ {!pending&&!armed&&<section id="paymentPanel" tabIndex={-1}><h2>Pembayaran</h2>
+ {gateEnabled&&accepted&&<p role="status">{isPrepared?"Siap terima pembayaran":prepIssue||"Memeriksa pesanan. Jangan terima pembayaran dulu."}</p>}
  {!accepted&&!pending&&<button className="light reviewOrder" disabled={!cart.length||frozen} onClick={()=>navigate(2)}>Tinjau pesanan</button>}
  <fieldset style={{display:"contents"}} disabled={!accepted&&!pending}>{!giftPayment&&<div className="row methods">{methods.map(x=><button key={x} disabled={frozen} aria-pressed={method===x} onClick={()=>{setMethod(x);setCash("");setCashError("");setConfirmed(false);setEdc("");}}>{x}</button>)}</div>}
  {breakdown}
  <div className="amountDue"><span>Total tagihan{saving>0&&!live&&<small>Simulasi</small>}</span><strong>{money(due)}</strong></div>
  {giftPayment?<><p>Promo menutup seluruh tagihan. Tidak ada pembayaran.</p>
- <label><input type="checkbox" disabled={frozen} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> Konfirmasi serahkan barang gratis</label></>:method==="Tunai"?<>
+ <label><input type="checkbox" disabled={frozen||(gateEnabled&&!isPrepared)} checked={confirmed} onChange={e=>confirmTender(e.target.checked)}/> Konfirmasi serahkan barang gratis</label></>:method==="Tunai"?<>
  <label htmlFor="cashReceived">Uang diterima</label>
  <input className="cash" id="cashReceived" aria-label="Uang diterima" type="text" inputMode="numeric" autoComplete="off" placeholder="Nominal tunai" value={rupiah(cash)} disabled={frozen}
    onPaste={e=>{
@@ -742,19 +834,19 @@ export default function Store(){
      onClick={()=>{setCash(String(amount));setCashError("");setConfirmed(false);}}>{i===0?"Uang Pas":money(amount)}</button>)}</div>}
  {cashError?<p role="alert">{cashError}</p>:!cash?<p>Masukkan nominal tunai.</p>:!!cart.length&&
    <div className="change" data-short={paid<due} role="status"><span>{paid<due?"Kurang bayar":paid===due?"Bayar pas":"Kembalian"}</span><strong>{money(Math.abs(paid-due))}</strong></div>}
- {access.sales&&<label><input type="checkbox" disabled={frozen||!cash||paid<total||!cart.length} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> Tunai sudah diterima</label>}
+ {access.sales&&<label><input type="checkbox" disabled={frozen||!cash||paid<total||!cart.length||(gateEnabled&&!isPrepared)} checked={confirmed} onChange={e=>confirmTender(e.target.checked)}/> Tunai sudah diterima</label>}
  </>:<>
  {method==="Debit"&&<fieldset className="mt-2"><legend>Pilih mesin EDC</legend><div className="row" role="group" aria-label="Mesin EDC Debit">
  {banks.map(bank=><button type="button" className="light" key={bank} disabled={frozen||!staffEnabled} aria-pressed={edc===bank} onClick={()=>{setEdc(bank);setConfirmed(false);}}>EDC {bank}</button>)}
  </div></fieldset>}
  <p>{method==="Transfer"?<>Cek dana <b>{money(due)}</b> sudah masuk di rekening toko. Jangan mengandalkan screenshot pelanggan.</>:<>Periksa status berhasil dan nominal <b>{money(due)}</b> di {method==="QRIS"?"aplikasi merchant":method==="Debit"&&edc?"EDC "+edc:"terminal EDC"}.</>} POS hanya mencatat konfirmasi staf.</p>
- <label><input type="checkbox" disabled={frozen||!staffEnabled||(method==="Debit"&&!edc)||!cart.length||total<=0} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> {method==="Transfer"?"Saya sudah memastikan dana masuk sebesar ":"Saya sudah memeriksa pembayaran "+method+" berhasil sebesar "}{money(due)}.</label>
+ <label><input type="checkbox" disabled={frozen||!staffEnabled||(method==="Debit"&&!edc)||!cart.length||total<=0||(gateEnabled&&!isPrepared)} checked={confirmed} onChange={e=>confirmTender(e.target.checked)}/> {method==="Transfer"?"Saya sudah memastikan dana masuk sebesar ":"Saya sudah memeriksa pembayaran "+method+" berhasil sebesar "}{money(due)}.</label>
  {!staffEnabled&&<p>Konfirmasi staf belum aktif.</p>}
  </>}
  </fieldset>
  {accepted&&sample?.pilot&&<button type="button" className="light printSample" disabled={frozen} onClick={()=>window.print()}>Cetak · SIMULASI</button>}
- <button className="pay" onClick={()=>checkout()} disabled={!access.sales||busy||blocked||(cancelWaiting&&cancelRequest===pending?.request)||(!pending&&!ready)}>{!access.sales?"Penjualan belum aktif":pending?"Coba ulang request yang sama":gift?"Selesaikan nota gratis":"Selesaikan transaksi"}</button>
- </section></div></div>
- <footer className="dock"><div><small>{cart.reduce((n,r)=>n+r.count,0)} pcs · {saving&&!live?"Total simulasi":"Total"}</small><b>{money(due)}</b></div>
- <button onClick={()=>navigate(step===2?0:step+1)}>{["Keranjang","Lanjut bayar","Scan lagi"][step]}</button></footer></main></div>;
+ <button className="pay" onClick={()=>checkout()} disabled={!access.sales||busy||blocked||!ready||gateEnabled}>{!access.sales?"Penjualan belum aktif":gift?"Selesaikan nota gratis":"Selesaikan transaksi"}</button>
+ </section>}</div></div>}
+ {!pending&&!armed&&<footer className="dock"><div><small>{cart.reduce((n,r)=>n+r.count,0)} pcs · {saving&&!live?"Total simulasi":"Total"}</small><b>{money(due)}</b></div>
+ <button onClick={()=>navigate(step===2?0:step+1)}>{["Keranjang","Lanjut bayar","Scan lagi"][step]}</button></footer>}</main></div>;
 }
