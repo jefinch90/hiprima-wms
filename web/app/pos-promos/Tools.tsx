@@ -1,5 +1,6 @@
 "use client";
 import EventAdmin from "./EventAdmin";
+import ClearanceCandidates from "./ClearanceCandidates";
 import type {Row} from 'exceljs';
 import {Calculator,ClipboardCheck,Upload,Download,X} from 'lucide-react';
 import {useState,useEffect,useMemo,useRef} from 'react';
@@ -208,6 +209,7 @@ export function EventPrices({store,actor,boss,catalog,approval,visible}:Props){
  <div className="grid gap-2 sm:grid-cols-3"><input aria-label="Cari model" className={input} placeholder="SKU atau model" value={q} onChange={e=>search(e.target.value)}/><select aria-label="Kondisi" className={input} value={qc} onChange={e=>condition(e.target.value)}>{['NORMAL','DEFECT'].map(x=><option key={x}>{x}</option>)}</select><div><RupiahInput aria-label="Harga Event" className={input} placeholder="Harga Event Rp" value={amount} onValue={price}/>{amount&&!isWholeRupiah(amount)&&<small role="alert" className="block text-red-700">{rupiahInputError}</small>}</div></div>
  {q&&<div className="max-h-48 overflow-auto">{[...new Set(results.map(x=>x.model))].slice(0,15).map(m=><button className={secondary} key={m} onClick={()=>add(catalog.filter(x=>x.model===m))}>+ Semua varian {results.find(x=>x.model===m)?.name}</button>)}{results.slice(0,40).map(x=><button className="block py-1" key={x.id} onClick={()=>add([x])}>+ {x.sku} · {money(x.master)}</button>)}</div>}
  <div className="flex flex-wrap gap-2 items-center">
+ <ClearanceCandidates visible={visible&&!approval}/>
  <button type="button" className={secondary} onClick={()=>run(template)}><Download size={16} className="inline mr-2"/>Download Template Excel</button>
  <button type="button" className={secondary} onClick={()=>setImportOpen(true)}><Upload size={16} className="inline mr-2"/>Import Excel</button>
  </div>
