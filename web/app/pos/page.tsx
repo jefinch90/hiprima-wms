@@ -13,14 +13,26 @@ type Line=Row&{count:number};
 type PhotoProduct={image_path?:string|null;color_image_paths?:unknown};
 type PhotoRow={id:string;color?:string|null;products:PhotoProduct|PhotoProduct[]|null};
 type Photo={src:string;cover?:string;reference:boolean};
-function SearchPhoto({photo}:{photo?:Photo}){
+function SearchPhoto({photo,label}:{photo?:Photo;label:string}){
  const [failed,setFailed]=useState(0);
+ const dialog=useRef<HTMLDialogElement>(null);
  const src=failed===0?photo?.src:failed===1?photo?.cover:undefined;
  const reference=Boolean(src&&(photo?.reference||failed===1));
- return <span className="photoTile">
-   <span className="thumb" aria-hidden="true">◇{src&&<img key={src} src={src} alt="" loading="lazy" onError={()=>setFailed(failed+1)}/>}</span>
+ const photoLabel=reference?"Foto referensi · bukan warna varian":"Foto varian";
+ const fail=()=>setFailed(v=>Math.max(v,failed+1));
+ return <div className="photoTile">
+   {src?<button type="button" className="thumb photoZoomTrigger" aria-label={"Perbesar foto "+label} aria-haspopup="dialog" onClick={()=>dialog.current?.showModal()}>
+      <img key={src} src={src} alt="" loading="lazy" onError={fail}/><span className="photoZoomMark" aria-hidden="true">＋</span>
+   </button>:<span className="thumb" aria-label="Foto belum tersedia">◇</span>}
    {reference&&<small className="photoReference">Foto referensi · bukan warna varian</small>}
- </span>;
+   {src&&<dialog ref={dialog} className="posPhotoPreview" aria-label={"Foto "+label} onClick={e=>{if(e.target===e.currentTarget)dialog.current?.close();}}>
+      <div className="posPhotoContent">
+       <div className="row"><b>{label}</b><button type="button" className="light" autoFocus onClick={()=>dialog.current?.close()}>Tutup</button></div>
+       <small>{photoLabel}</small>
+       <img key={src} src={src} alt={photoLabel+" "+label} loading="lazy" onError={fail}/>
+      </div>
+   </dialog>}
+ </div>;
 }
 function photoColorKey(raw:unknown){
  if(typeof raw!=="string"||!/^[a-z0-9 _-]+$/i.test(raw.trim()))return "";
@@ -801,7 +813,7 @@ export default function Store(){
    const inCart=cart.find(x=>key(x)===key(r))?.count??0;
    const displayNow=!eventId&&isDisplayRack(r)&&!!primary;
    return <article key={eventId?key(r):r.variant} className="match">
-     <SearchPhoto key={JSON.stringify(photos[r.variant]||null)} photo={photos[r.variant]}/>
+     <SearchPhoto key={JSON.stringify(photos[r.variant]||null)} photo={photos[r.variant]} label={r.sku+" · "+r.color}/>
      <div><b>{r.product}</b><p>{details(r)}</p><small><b>{source(r,!eventId)}</b>{stockText(r.qty,inCart)}</small>
      {!eventId&&display&&primary&&!displayNow&&<small className="stockHint">Display cadangan · {source(display).replace("Display Lt. 1 · ","")} · {available(display,cart)} pcs</small>}
      {displayNow&&<small className="stockHint">Cadangan · stok Lt. 2 akan dicek ulang</small>}</div>
