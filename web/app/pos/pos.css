@@ -165,3 +165,20 @@
 .hp-pos .correctionBadge.done,.hp-pos .correctionSuccess{background:#dff3e7;color:#176344}
 .hp-pos .correctionBadge.rejected{background:#ffe4dd;color:#a33b2c}
 .hp-pos .correctionSuccess{padding:12px;border-radius:8px;font-weight:600}
+
+.hp-pos .approvalIntro{margin:8px 0 12px;text-align:left}
+.hp-pos .approvalIntroTitle,.hp-pos .approvalTop{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.hp-pos .approvalNotice{background:#eaf3ee;color:#21634f;font-size:13px;padding:9px;border-radius:8px}
+.hp-pos .desk article.approvalCard{display:block;text-align:left;padding:14px;margin:8px 0;border:1px solid var(--edge);border-radius:12px}
+.hp-pos .approvalCard h3{margin:7px 0 4px;font-size:17px;overflow-wrap:anywhere}
+.hp-pos .approvalCard p{margin:4px 0}
+.hp-pos .approvalMeta{display:flex;gap:6px 12px;flex-wrap:wrap;color:#62796d;font-size:12px}
+.hp-pos .approvalItems{margin:8px 0}
+.hp-pos .approvalBottom{display:flex;gap:10px;align-items:flex-end;justify-content:space-between;border-top:1px solid var(--edge);padding-top:10px;flex-wrap:wrap}
+.hp-pos .approvalMoney{display:flex;flex-direction:column;gap:2px}
+.hp-pos .approvalMoney small,.hp-pos .approvalMoney span{color:#536d61;font-size:12px}
+.hp-pos .approvalMoney strong{font-size:22px;color:#194a3a}
+.hp-pos .approvalActions{display:flex;gap:8px;margin-left:auto}
+.hp-pos .approvalActions button{min-height:44px;min-width:86px}
+.hp-pos .approvalDetails{font-size:12px;color:#62796d;margin-top:7px;overflow-wrap:anywhere}
+@media(max-width:520px){.hp-pos .approvalActions{width:100%;margin-left:0}.hp-pos .approvalActions button{flex:1;min-width:0}.hp-pos .approvalCard h3{font-size:15px}}

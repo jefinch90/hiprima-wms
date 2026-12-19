@@ -10,7 +10,7 @@ type Detail={net?:number;discount?:number;movement:string;product:string;sku:str
 type Close={opened?:string;debit_edc?:Record<string,number>;expected:number;float:number;net:Record<string,number>;counted:number;difference:number};
 type CorrectionStatus={id:string;kind:string;status:"Menunggu"|"Disetujui"|"Ditolak"|"Selesai"};
 export type Ticket=Partial<Close>&{correction?:CorrectionStatus|null;remaining?:Record<string,number>;edc_bank?:"BCA"|"BNI"|null;receipt_no?:string;cashier_name?:string|null;gross?:number;promo?:{scope?:"sku"|"receipt";title:string;rev:number;saving:number};action:string;request:string;operator:string;time:string;style:Style;lines:Detail[];total:number;method:string;paid:number;change:number;kind?:string;delta:number;sale?:string;replacement?:Detail};
-type Case={id:string;sale_id:string;kind:string;reason:string;mine:boolean;status:string;parts:Detail[];delta:number;method:string;replacement?:Detail};
+type Case={id:string;sale_id:string;receipt_no?:string|null;requested?:string;sale_time?:string|null;requester_name?:string|null;edc_bank?:"BCA"|"BNI"|null;kind:string;reason:string;mine:boolean;status:string;parts:Detail[];delta:number;method:string;replacement?:Detail};
 type Task={op:string;p:Record<string,unknown>&{request:string}};
 type Sample={method?:string;tender?:number|null;subtotal:number;saving:number;scope:string;total:number;linePromo:boolean;points:number;pilot:boolean;
  lines:Pick<Detail,"product"|"sku"|"color"|"size"|"qty"|"price"|"rack"|"discount">[]};
@@ -196,6 +196,9 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
      if(t.op==="request"){
        setNote("Pengajuan "+String(t.p.kind)+" berhasil. Menunggu persetujuan supervisor.");
        setTab("Riwayat");setHistory([]);await load("Riwayat",id.trim());await refresh();
+     }else if(["approve","decline","execute"].includes(t.op)){
+       setNote(t.op==="approve"?"Pengajuan berhasil disetujui. Pelaksanaan belum diproses.":t.op==="decline"?"Pengajuan berhasil ditolak.":"Pelaksanaan koreksi berhasil dicatat.");
+       setTab("Persetujuan");setCases([]);await load("Persetujuan");await refresh();
      }else{
        setTab("");setNote("Tercatat · "+t.p.request+(result.difference!=null?" · Selisih "+rp(result.difference):""));await refresh();
      }
@@ -299,14 +302,29 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
  <button disabled={kind!=="Void"&&(!line||!rack||!/^\d+$/.test(qty)||+qty<1||+qty>remainingQty(ticket,line)||kind==="Tukar"&&(!swap||swap.qty<+qty))} onClick={()=>send("request",{sale:ticket.request,kind,reason,parts:[{movement:line?.movement,qty:+qty,location:dest,qc:rack?.qc}],replacement:kind==="Tukar"?swap:null})}>Ajukan {kind}</button>
  </fieldset>}</>}
  {tab==="Persetujuan"&&<>
+ <div className="approvalIntro">
+ <div className="approvalIntroTitle"><b>Tinjau pengajuan koreksi</b><span className="correctionBadge pending">{cases.filter(c=>c.status==="Menunggu").length} menunggu</span>{cases.some(c=>c.status==="Disetujui")&&<span className="correctionBadge approved">{cases.filter(c=>c.status==="Disetujui").length} disetujui</span>}</div>
+ <p>Tinjau barang, nominal dan bukti sebelum menyetujui.</p>
+ <p className="approvalNotice">Persetujuan tidak otomatis mengembalikan dana atau stok. Pelaksanaan tetap terpisah.</p>
+ </div>
  {!cases.length&&<p>Tidak ada pengajuan aktif.</p>}
- {cases.map(c=><article key={c.id}><div><b>{c.kind} · {c.reason} · {c.status}</b>{c.sale_id}
- {c.parts.map(l=><p key={l.movement}>{l.sku} × {l.qty} → {l.qc} {l.destination}</p>)}
- {c.replacement&&<p>Pengganti {c.replacement.sku} × {c.replacement.qty} · {c.replacement.rack}</p>}
- {flow(c.delta)} · {c.method}
- {desk.supervisor&&desk.reversals&&!c.mine&&c.status==="Menunggu"&&<><button disabled={locked} onClick={()=>send("approve",{case:c.id})}>Setujui</button><button className="light" disabled={locked} onClick={()=>send("decline",{case:c.id})}>Tolak</button></>}
+ {cases.slice().sort((a,b)=>Number(b.status==="Menunggu")-Number(a.status==="Menunggu")||(a.requested??"").localeCompare(b.requested??"")).map(c=>{
+ const receipt=c.receipt_no||(c.sale_id.startsWith("POS-STORE-")?c.sale_id:"ID lama · "+c.sale_id.slice(0,8));
+ const decide=(op:"approve"|"decline")=>{if(window.confirm((op==="approve"?"Setujui ":"Tolak ")+c.kind+" · "+receipt+" · "+flow(c.delta)+"? Persetujuan tidak memproses dana atau stok."))send(op,{case:c.id});};
+ return <article key={c.id} className="approvalCard">
+ <div className="approvalTop"><b>{c.kind.toUpperCase()}</b><span className={"correctionBadge "+(c.status==="Menunggu"?"pending":"approved")}>{c.status==="Menunggu"?"Menunggu persetujuan":"Disetujui · belum diproses"}</span></div>
+ <h3>{receipt}</h3>
+ <div className="approvalMeta">{c.sale_time&&<span>Transaksi: {when(c.sale_time)} WIB</span>}{c.requested&&<span>Diajukan: {when(c.requested)} WIB</span>}</div>
+ <p>Diajukan oleh: <b>{c.requester_name||"Nama tidak tercatat"}</b>{c.mine&&" (Anda)"}</p>
+ <p>Alasan: <b>{c.reason}</b></p>
+ <div className="approvalItems">{c.parts.map(l=><p key={l.movement}><b>{l.sku} × {l.qty}</b> → {l.qc} · Rak {l.destination}</p>)}
+ {c.replacement&&<p>Pengganti <b>{c.replacement.sku} × {c.replacement.qty}</b> · Rak {c.replacement.rack}</p>}</div>
+ <div className="approvalBottom"><div className="approvalMoney"><small>{c.delta<0?"Pengembalian":c.delta>0?"Tambahan":"Tanpa selisih"}</small><strong>{rp(Math.abs(c.delta))}</strong><span>{c.method}{c.edc_bank?" · EDC "+c.edc_bank:""}</span></div>
+ {desk.supervisor&&desk.reversals&&!c.mine&&c.status==="Menunggu"&&<div className="approvalActions"><button className="light" disabled={locked} onClick={()=>decide("decline")}>Tolak</button><button disabled={locked} onClick={()=>decide("approve")}>Setujui</button></div>}
+ {c.mine&&c.status==="Menunggu"&&<small>Perlu supervisor lain</small>}
  {!desk.correction_only&&c.mine&&c.status==="Disetujui"&&<button disabled={locked||!desk.shift} onClick={()=>{setChosen(c);setPhysical(false);setChecked(false);setEvidence("");}}>Periksa pelaksanaan</button>}
- </div></article>)}
+ </div><details className="approvalDetails"><summary>Detail referensi</summary><p>ID pengajuan: {c.id}</p><p>ID transaksi: {c.sale_id}</p></details>
+ </article>;})}
  {chosen&&<fieldset disabled={locked||!desk.shift||!desk.reversals}><b>{chosen.sale_id} · {flow(chosen.delta)} · {chosen.method}</b>
  <p>{chosen.method==="Gratis"?"Struk gratis. Tidak ada dana yang dikembalikan.":"Dana diproses di luar POS. Gunakan metode asal dan periksa bukti. Jangan masukkan data kartu atau data pribadi."}</p>
  {!!chosen.delta&&chosen.method!=="Tunai"&&<input placeholder={chosen.method==="Transfer"?"Referensi transfer pengembalian":"Referensi eksternal"} value={evidence} onChange={e=>{setEvidence(e.target.value);setChecked(false);}}/>}

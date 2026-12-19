@@ -460,7 +460,7 @@ export default function Store(){
    finally{lock.current=false;setBusy(false);}
  }
  async function rpc(op:string,fields:object){
-   const p={store:access?.store,...fields};
+   const p=access?.correction_only&&op==="access"?{}:{store:access?.store,...fields};
    const r=access?.correction_only?await db.rpc("wms_pos_store_supervisor_v1",{op,p}):op==="report"?await db.rpc("wms_pos_store_report_v1",{p}):await db.rpc("wms_pos_store_v1",{op,p});
    if(r.error&&(op==="find"||op==="create")){
      const allowed=["Nomor HP tidak valid","Nomor terdaftar. Gunakan Cari.","Persetujuan simpan profil wajib","Tanggal lahir tidak valid","Nama pelanggan tidak valid","CRM terkunci","CRM belum aktif"];
