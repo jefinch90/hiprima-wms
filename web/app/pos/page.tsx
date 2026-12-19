@@ -95,7 +95,7 @@ export default function Store(){
  const [query,setQuery]=useState(""),[items,setItems]=useState<Row[]>([]),[searched,setSearched]=useState(false);
  const [cart,setCart]=useState<Line[]>([]),[pending,setPending]=useState<Order|null>(null);
  const [customer,setCustomer]=useState<Customer|null>(null),[phone,setPhone]=useState(""),[name,setName]=useState("");
- const [guest,setGuest]=useState(false);
+ const [guest,setGuest]=useState(false),[crmOpen,setCrmOpen]=useState(false);
  const [birthday,setBirthday]=useState(""),[consent,setConsent]=useState(false),[adding,setAdding]=useState(false);
  const [method,setMethod]=useState("Tunai"),[cash,setCash]=useState(""),[edc,setEdc]=useState<""|"BCA"|"BNI">(""),[confirmed,setConfirmed]=useState(false);
  const [armed,setArmed]=useState<Order|null>(null);
@@ -575,14 +575,14 @@ export default function Store(){
    });
  }
  function chooseGuest(focus=true){
-   setCustomer(null);setName("");setPhone("");setBirthday("");setConsent(false);setAdding(false);setGuest(true);clearRewards();
+   setCustomer(null);setName("");setPhone("");setBirthday("");setConsent(false);setAdding(false);setCrmOpen(false);setGuest(true);clearRewards();
    if(focus){scan.current?.focus();scan.current?.select();}
  }
  function profile(op:"find"|"create"){
    void run(async()=>{
      const r=await rpc(op,{phone,...(op==="create"?{name,birthday,profile_consent:consent}:{})});
      if(!r?.id){setAdding(true);setError("Nomor belum terdaftar. Lengkapi profil atau lanjut sebagai tamu.");return;}
-     clearRewards();setCustomer(r);setAdding(false);setGuest(false);setConsent(false);setBirthday("");setName("");setPhone("");
+     clearRewards();setCustomer(r);setAdding(false);setCrmOpen(false);setGuest(false);setConsent(false);setBirthday("");setName("");setPhone("");
      refocus.current=true;
    });
  }
@@ -762,18 +762,20 @@ export default function Store(){
  {!pending&&!armed&&<div className="panels"><section>
  {access.crm&&<div className="crmStart" aria-label="Pelanggan">
  <div className="crmTitle"><h2>Pelanggan</h2><small>{customer?.name??(guest?"Tamu":"Opsional")}</small></div>
- {customer||guest?<button type="button" className="light" disabled={frozen} onClick={()=>{chooseGuest(false);setGuest(false);setAdding(!customer);}}>
- {customer?"Ganti pelanggan":"Tambahkan pelanggan"}
- </button>:<>
- <p><b>Sapa pelanggan dulu:</b> “Halo, Kak. Boleh tahu namanya?”</p>
+ {!crmOpen?<div className="crmCompact">
+ {!customer&&!guest&&<p>Halo, Kak! Boleh tahu namanya?</p>}
+ <div className="crmQuick">
+ <button type="button" className="light" aria-expanded={false} disabled={frozen} onClick={()=>setCrmOpen(true)}>{customer||guest?"Ubah pelanggan":"Pilih pelanggan"}</button>
+ {!guest&&<button type="button" className="light" disabled={frozen} onClick={()=>{setError("");chooseGuest();}}>Tamu</button>}
+ </div></div>:<>
  <div className="row crmFields">
- <label>Nama pelanggan<input autoComplete="off" value={name} maxLength={80} disabled={frozen} onChange={e=>setName(e.target.value)} placeholder="Nama pelanggan"/></label>
+ <label>Nama pelanggan<input autoComplete="off" value={name} maxLength={80} disabled={frozen} onChange={e=>{setName(e.target.value);setConsent(false);}} placeholder="Nama pelanggan"/></label>
  <label>Nomor HP<input autoComplete="off" type="tel" value={phone} maxLength={32} disabled={frozen} onChange={e=>{setPhone(e.target.value);setConsent(false);}} placeholder="08… atau +62…"/></label>
  </div>
  <div className="row crmActions">
  <button type="button" disabled={frozen||!phone.trim()} onClick={()=>profile("find")}>Cari nomor</button>
- <button type="button" className="light" disabled={frozen} onClick={()=>setAdding(!adding)}>{adding?"Tutup formulir":"+ Pelanggan baru"}</button>
- <button type="button" className="light" disabled={frozen} onClick={()=>{setError("");chooseGuest();}}>Lanjut sebagai Tamu</button>
+ <button type="button" className="light" disabled={frozen} onClick={()=>setAdding(!adding)}>{adding?"Sembunyikan data tambahan":"+ Pelanggan baru"}</button>
+ <button type="button" className="light" disabled={frozen} onClick={()=>{setCrmOpen(false);setAdding(false);setConsent(false);setError("");}}>Tutup</button>
  </div>
  {adding&&<fieldset className="crmMore" disabled={frozen}>
  <label>Ulang tahun (opsional)<input autoComplete="off" placeholder="MM-DD, contoh 04-23" value={birthday} maxLength={5} onChange={e=>setBirthday(e.target.value)}/></label>

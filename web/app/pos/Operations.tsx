@@ -230,7 +230,10 @@ export function Operations({newTransaction,lastTicket,printable,continuePayment,
    ["Struk",desk.manager?"Logo, header, footer dan cetak tes":"Pratinjau dan cetak tes"],
  ].filter(([name])=>!desk.correction_only||name==="Persetujuan").map(([name,hint])=><button key={name} disabled={busy} onClick={()=>open(name)}>
    <span><b>{name}</b><small>{hint}</small></span><span aria-hidden="true">›</span>
- </button>)}</section>}
+ </button>)}
+ {!desk.correction_only&&<button className="nativePrinterSettings" data-native-printer-settings="true" type="button" disabled={busy}>
+   <span><b>Pengaturan Printer</b><small>Pilih Bluetooth · Cetak tes 58 mm</small></span><span aria-hidden="true">›</span>
+ </button>}</section>}
  {note&&<p role="status" className={note.startsWith("Pengajuan ")||note.startsWith("Pelaksanaan koreksi berhasil")?"correctionSuccess":undefined}>{note}</p>}
  {task&&<aside className="banner">Tertunda · {task.op} · {task.p.request}
  <button disabled={busy} onClick={()=>send(task.op,{},"status")}>Cek status</button>

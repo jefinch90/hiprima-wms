@@ -244,3 +244,13 @@
 .hp-pos .historyCardStatic.isVoided{background:#eceff1;border-color:#d4d9dd;color:#3e4a53}
 .hp-pos .historyCardStatic.isVoided small{color:#4d5860}
 .hp-pos .correctionBadge.voided{background:#d9dfe3;color:#36434d}
+
+/* Compact customer choice, preserve optional profile and scan space. */
+.hp-pos .crmCompact p{font-size:14px;margin:0 0 4px}
+.hp-pos .crmQuick{display:flex;gap:8px;align-items:center}
+.hp-pos .crmQuick button{flex:1;min-height:44px;margin:0;padding:7px 10px;font-size:14px}
+.hp-pos .crmTitle small{min-width:0;text-align:right}
+.hp-pos .crmStart:has(.crmCompact){padding:10px;margin-bottom:10px}
+
+.hp-pos .tools .nativePrinterSettings{display:none}
+html[data-hiprima-native-printer="ready"] .hp-pos .tools .nativePrinterSettings{display:flex}
