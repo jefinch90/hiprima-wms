@@ -155,6 +155,7 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
  const [copyShift,setCopyShift]=useState("");
  const shiftOpened=summary?.opened?new Date(summary.opened):null;
  const [history,setHistory]=useState<Ticket[]>([]),[ticket,setTicket]=useState<Ticket>(),[id,setId]=useState("");
+ const [focusedCase,setFocusedCase]=useState<{id:string;receipt:string}|null>(null);
  const [cases,setCases]=useState<Case[]>([]),[racks,setRacks]=useState<Rack[]>([]),[chosen,setChosen]=useState<Case>();
  const [kind,setKind]=useState("Retur"),[reason,setReason]=useState("Ukuran"),[index,setIndex]=useState(0),[qty,setQty]=useState("1"),[dest,setDest]=useState("");
  const [query,setQuery]=useState(""),[options,setOptions]=useState<Detail[]>([]),[swap,setSwap]=useState<Detail>();
@@ -173,8 +174,8 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
    if(name==="Persetujuan")setCases(await rpc("queue",{}) as Case[]);
    if(name==="Shift"&&desk.shift)setSummary(await rpc("summary",{shift:desk.shift}) as Close);
  }
- function open(name:string){
-   reset();setNote("");setTab(name);setCases([]);setHistory([]);setId("");
+ function open(name:string,focus?:{id:string;receipt:string}){
+   reset();setFocusedCase(name==="Persetujuan"?focus??null:null);setNote("");setTab(name);setCases([]);setHistory([]);setId("");
    if(name!=="Lainnya")void run(async()=>{await refresh();await load(name);});
  }
  function send(op:string,fields:object={},mode:"new"|"retry"|"status"="new"){
@@ -278,14 +279,15 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
  <form className="historySearch" onSubmit={e=>{e.preventDefault();reset();void run(()=>load(tab,id.trim()));}}><input aria-label="Nomor struk atau ID lama" aria-describedby="historyHelp" placeholder="POS-STORE-YYYYMMDD-0001" maxLength={64} value={id} onChange={e=>setId(e.target.value)}/><button disabled={busy}>Cari</button></form>
  {!history.length&&<p>Belum ada hasil.</p>}
  {history.map(t=>t.action==="close"?<p key={t.request}>{when(t.time)} · Tutup shift · Kas {rp(t.counted!)} · Selisih {rp(t.difference!)} · {Object.entries(t.net!).map(([k,v])=>k+" "+rp(v)).join(" / ")}</p>:
- <button key={t.request} className="light correctionHistoryCard" disabled={busy} onClick={()=>{reset();setKind("Retur");setTicket(t);const first=t.lines?.findIndex(l=>remainingQty(t,l)>0)??-1;setIndex(Math.max(0,first));if(desk.reversals&&t.remaining&&!activeCorrection(t)&&remainingTotal(t)>0)void run(async()=>setRacks(await rpc("racks",{}) as Rack[]));}}>
+ <div key={t.request} className="correctionHistoryGroup"><button className="light correctionHistoryCard" disabled={busy} onClick={()=>{reset();setKind("Retur");setTicket(t);const first=t.lines?.findIndex(l=>remainingQty(t,l)>0)??-1;setIndex(Math.max(0,first));if(desk.reversals&&t.remaining&&!activeCorrection(t)&&remainingTotal(t)>0)void run(async()=>setRacks(await rpc("racks",{}) as Rack[]));}}>
  <span className="correctionHistoryHead"><b>{t.receipt_no||t.request.slice(0,8)}</b><b>{rp(t.total??t.delta)}</b></span>
  <small>{when(t.time)} · {t.method}{t.edc_bank?" · EDC "+t.edc_bank:""}{t.promo&&" · "+t.promo.title}</small>
  {t.action==="checkout"&&<span className={"correctionBadge "+correctionLabel(t).tone}>{correctionLabel(t).text}</span>}
- {t.action==="checkout"&&activeCorrection(t)&&<small>Lihat pengajuan ›</small>}
- </button>)}
+ </button>
+ {t.action==="checkout"&&activeCorrection(t)&&t.correction&&<button type="button" className="light correctionHistoryLink" aria-label={"Lihat pengajuan "+(t.receipt_no||t.request.slice(0,8))} disabled={locked} onClick={()=>open("Persetujuan",{id:t.correction!.id,receipt:t.receipt_no||t.request.slice(0,8)})}>Lihat pengajuan ›</button>}
+ </div>)}
  {ticket?.action==="checkout"&&<p className={"correctionBadge "+correctionLabel(ticket).tone}>{correctionLabel(ticket).text}</p>}
- {ticket?.action==="checkout"&&activeCorrection(ticket)&&<div><p>Pengajuan sudah tercatat. Tidak perlu ajukan lagi.</p><button className="light" disabled={busy||pending} onClick={()=>open("Persetujuan")}>Lihat pengajuan</button></div>}
+ {ticket?.action==="checkout"&&activeCorrection(ticket)&&<div><p>Pengajuan sudah tercatat. Tidak perlu ajukan lagi.</p><button className="light" disabled={busy||pending} onClick={()=>open("Persetujuan",{id:ticket.correction!.id,receipt:ticket.receipt_no||ticket.request.slice(0,8)})}>Lihat pengajuan</button></div>}
  {ticket?.action==="checkout"&&ticket.remaining&&!activeCorrection(ticket)&&remainingTotal(ticket)===0&&<p>Seluruh barang pada struk ini sudah dikoreksi.</p>}
  {ticket?.action==="checkout"&&ticket.remaining&&!activeCorrection(ticket)&&remainingTotal(ticket)>0&&<fieldset disabled={locked||!desk.reversals||!desk.shift}>
  <h3>Ajukan koreksi · perlu supervisor lain</h3>
@@ -307,8 +309,10 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
  <p>Tinjau barang, nominal dan bukti sebelum menyetujui.</p>
  <p className="approvalNotice">Persetujuan tidak otomatis mengembalikan dana atau stok. Pelaksanaan tetap terpisah.</p>
  </div>
- {!cases.length&&<p>Tidak ada pengajuan aktif.</p>}
- {cases.slice().sort((a,b)=>Number(b.status==="Menunggu")-Number(a.status==="Menunggu")||(a.requested??"").localeCompare(b.requested??"")).map(c=>{
+ {focusedCase&&<div className="approvalFocused"><b>Pengajuan terpilih: {focusedCase.receipt}</b><button className="light" disabled={busy} onClick={()=>{setFocusedCase(null);setChosen(undefined);}}>Lihat semua pengajuan</button></div>}
+ {focusedCase&&!cases.some(c=>c.id===focusedCase.id)&&<p role="status">{busy?"Memuat pengajuan…":"Pengajuan terpilih tidak lagi aktif atau tidak tersedia untuk akun ini. Lihat semua pengajuan atau Riwayat."}</p>}
+ {!focusedCase&&!cases.length&&<p>Tidak ada pengajuan aktif.</p>}
+ {cases.filter(c=>!focusedCase||c.id===focusedCase.id).sort((a,b)=>Number(b.status==="Menunggu")-Number(a.status==="Menunggu")||(a.requested??"").localeCompare(b.requested??"")).map(c=>{
  const receipt=c.receipt_no||(c.sale_id.startsWith("POS-STORE-")?c.sale_id:"ID lama · "+c.sale_id.slice(0,8));
  const decide=(op:"approve"|"decline")=>{if(window.confirm((op==="approve"?"Setujui ":"Tolak ")+c.kind+" · "+receipt+" · "+flow(c.delta)+"? Persetujuan tidak memproses dana atau stok."))send(op,{case:c.id});};
  return <article key={c.id} className="approvalCard">

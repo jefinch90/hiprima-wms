@@ -182,3 +182,9 @@
 .hp-pos .approvalActions button{min-height:44px;min-width:86px}
 .hp-pos .approvalDetails{font-size:12px;color:#62796d;margin-top:7px;overflow-wrap:anywhere}
 @media(max-width:520px){.hp-pos .approvalActions{width:100%;margin-left:0}.hp-pos .approvalActions button{flex:1;min-width:0}.hp-pos .approvalCard h3{font-size:15px}}
+
+.hp-pos .correctionHistoryGroup{border:1px solid var(--edge);border-radius:10px;background:#e2eee7;margin:6px 0;overflow:hidden}
+.hp-pos .correctionHistoryGroup .correctionHistoryCard{margin:0;border:0;border-radius:0}
+.hp-pos .correctionHistoryGroup .correctionHistoryLink{display:block;text-align:left;width:100%;margin:0;padding:8px 12px;min-height:44px;border-top:1px solid var(--edge);border-radius:0;font-weight:600}
+.hp-pos .correctionHistoryGroup .correctionHistoryLink:focus-visible{outline:2px solid #0a8588;outline-offset:-3px}
+.hp-pos .approvalFocused{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 12px;background:#eaf3ee;border-radius:8px;margin:10px 0}
