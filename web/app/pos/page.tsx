@@ -5,6 +5,7 @@ import Sidebar from "@/components/Sidebar";
 import {createClient} from "@/utils/supabase/client";
 import {Operations,type Desk,type Ticket} from "./Operations";
 import {available,isDisplayRack,pickRack,validateDisplay,variantGroups} from "./rack-priority";
+import CameraScanner,{validCameraCode} from "./CameraScanner";
 import "./pos.css";
 
 type Row={variant:string;location:string;sku:string;barcode:string|null;product:string;color:string;size:string;source:string;rack:string;qty:number;price:number};
@@ -350,6 +351,43 @@ export default function Store(){
    if(!Array.isArray(rows)||rows.length>=60)throw Error("Stok semua rak belum bisa dipastikan. Minta supervisor memeriksa.");
    return rows.filter(x=>x.variant===r.variant&&x.sku===r.sku);
  }
+ function searchProduct(raw:string,fromCamera=false){
+   const q=raw.trim();
+   if(!q||frozen)return;
+   const token=++serial.current;setSearchMessage("");
+   if(q.length>80||fromCamera&&!validCameraCode(q)){setItems([]);setSearched(true);setSearchMessage("Kode barcode tidak valid. Periksa label produk.");return;}
+   void run(async()=>{
+   if(token!==serial.current)return;try{
+   refocus.current=true;
+   setItems([]);setPhotos({});setSearched(false);
+   const rows:Row[]=await rpc("search",{q});
+   if(token!==serial.current)return;
+   if(!Array.isArray(rows))throw Error("Hasil pencarian tidak valid");
+   const barcodeRows=rows.filter(r=>r.barcode===q);
+   const exactRows=barcodeRows.length?barcodeRows:fromCamera?rows.filter(r=>r.sku?.toUpperCase()===q.toUpperCase()):[];
+   if((fromCamera||barcodeRows.length>0)&&(!exactRows.length||new Set(exactRows.map(r=>r.variant)).size!==1||exactRows.length>=60)){
+     setSearched(true);
+     setSearchMessage(!exactRows.length?"Barcode tidak ditemukan pada stok siap jual. Periksa label atau cari SKU manual.":"Barcode ambigu atau rak belum lengkap. Cari SKU manual dan laporkan ke admin.");
+     return;
+   }
+   let extra:Row[]=[];
+   if(!fromCamera&&!barcodeRows.length&&rows.length===60&&/^[a-z0-9][a-z0-9_-]{0,78}$/i.test(q)&&!q.endsWith("-")){
+     try{extra=await rpc("search",{q:q+"-"});}catch{}
+   }
+   if(token!==serial.current)return;
+   const matches=rankMatches(q,fromCamera||barcodeRows.length?exactRows:rows,extra,!eventId);
+   setItems(matches);setSearched(true);
+   if(trial&&cart.some(line=>matches.some(r=>key(r)===key(line)&&(r.qty<line.count||r.price!==line.price))))resetQuote();
+   setCart(prev=>prev.map(line=>{
+     const fresh=matches.find(r=>key(r)===key(line));
+     return fresh?{...line,qty:fresh.qty}:line;
+   }));
+   // Physical scanner keeps existing singleton auto-add. Camera always shows the matched product first.
+   const r=rows[0];
+   if(!fromCamera&&rows.length===1&&(eventId||!isDisplayRack(r))&&r.barcode===raw&&raw===q&&r.variant&&r.location&&r.rack?.trim()&&available(r,cart)>0)change(r,1);
+   }catch{if(token===serial.current)setSearchMessage(eventId?"Periksa periode, persetujuan, stok dan akses event.":"Pencarian gagal. Periksa kode dan koneksi.")}
+   });
+ }
  function focusSearch(){scan.current?.focus();scan.current?.select();}
  function addRack(r:Row){
    if(frozen)return;
@@ -383,10 +421,12 @@ export default function Store(){
  }
  const serial=useRef(0);
  const [searchMessage,setSearchMessage]=useState("");
+ const [cameraOpen,setCameraOpen]=useState(false);
  const matchGroups=eventId?items.map(r=>[r]):variantGroups(items);
  const cartGroups=eventId?cart.map(r=>[r]):variantGroups(cart);
  const scan=useRef<HTMLInputElement>(null),refocus=useRef(false);
  const [photos,setPhotos]=useState<Record<string,Photo>>({});
+ useEffect(()=>{if(cameraOpen&&(panel||frozen||step!==0||!access))setCameraOpen(false);},[cameraOpen,panel,frozen,step,access]);
  useEffect(()=>{
    if(!frozen&&!panel&&refocus.current){
      refocus.current=false;scan.current?.focus();scan.current?.select();
@@ -728,36 +768,9 @@ export default function Store(){
  </>}
  </div>}
  {access.sc_correction&&<a className="light reviewOrder" href="/pos/?persetujuan=1">Persetujuan Koreksi STORE</a>}
- <h2>Scan atau cari produk</h2>
- <form onSubmit={e=>{e.preventDefault();if(!query.trim()||frozen)return;const token=++serial.current;setSearchMessage("");void run(async()=>{
-   if(token!==serial.current)return;try{
-   refocus.current=true;
-   setItems([]);setPhotos({});setSearched(false);
-   const q=query.trim();
-   if(q.length>80)throw Error("Maksimal 80 karakter. Periksa barcode.");
-   const rows:Row[]=await rpc("search",{q});
-   if(token!==serial.current)return;
-   // The RPC limits substring matches to 60. Try the narrower family query once
-   // for capped SKU searches. Supplemental rows must never trigger auto-add.
-   let extra:Row[]=[];
-   if(rows.length===60&&/^[a-z0-9][a-z0-9_-]{0,78}$/i.test(q)&&!q.endsWith("-")&&!rows.some(r=>r.barcode===q)){
-     try{extra=await rpc("search",{q:q+"-"});}catch{ /* Keep the original capped result. */ }
-   }
-   if(token!==serial.current)return;
-   const matches=rankMatches(q,rows,extra,!eventId);
-   setItems(matches);setSearched(true);
-   if(trial&&cart.some(line=>matches.some(r=>key(r)===key(line)&&(r.qty<line.count||r.price!==line.price))))resetQuote();
-   setCart(prev=>prev.map(line=>{
-     const fresh=matches.find(r=>key(r)===key(line));
-     return fresh?{...line,qty:fresh.qty}:line;
-   }));
-   // Search includes substring matches and caps at 60. Auto-add only a singleton.
-   const r=rows[0];
-   if(rows.length===1&&(eventId||!isDisplayRack(r))&&r.barcode===query&&query===q&&r.variant&&r.location&&r.rack?.trim()&&Number.isSafeInteger(r.qty)&&r.qty>0&&Number.isSafeInteger(r.price)&&r.price>0){
-     change(r,1);
-   }
-   }catch{if(token===serial.current)setSearchMessage(eventId?"Periksa periode, persetujuan, stok dan akses event.":"Pencarian gagal. Periksa kata kunci dan koneksi.")}
- })}}><input ref={scan} autoFocus aria-label="SKU atau barcode" placeholder="Barcode, SKU atau nama" enterKeyHint="search" value={query} disabled={frozen} onChange={e=>{setQuery(e.target.value);setSearched(false);setItems([]);}}/><button disabled={frozen||!query.trim()}>Cari</button>
+ <div className="row scanHeading"><h2>Scan atau cari produk</h2><button type="button" className="light cameraTrigger" aria-haspopup="dialog" disabled={frozen} onClick={()=>{setStep(0);setCameraOpen(true);}}>Scan kamera</button></div>
+ {cameraOpen&&!panel&&!frozen&&step===0&&<CameraScanner onClose={()=>{setCameraOpen(false);requestAnimationFrame(()=>scan.current?.focus());}} onScan={value=>{setCameraOpen(false);setQuery(value);searchProduct(value,true);}}/>}
+ <form onSubmit={e=>{e.preventDefault();searchProduct(query);}}><input ref={scan} autoFocus aria-label="SKU atau barcode" placeholder="Barcode, SKU atau nama" enterKeyHint="search" value={query} disabled={frozen} onChange={e=>{serial.current++;setQuery(e.target.value);setSearchMessage("");setSearched(false);setItems([]);}}/><button disabled={frozen||!query.trim()}>Cari</button>
  <button type="button" className="light resetSearch" aria-label="Reset pencarian" onClick={()=>{
    serial.current++;setSearchMessage("");setItems([]);setPhotos({});setSearched(false);setQuery("");
    refocus.current=true;scan.current?.focus();
