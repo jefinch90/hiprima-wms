@@ -1,5 +1,6 @@
 "use client";
 import EventAdmin from "./EventAdmin";
+import type {Row} from 'exceljs';
 import {Calculator,ClipboardCheck,Upload,Download,X} from 'lucide-react';
 import {useState,useEffect,useMemo,useRef} from 'react';
 import {createClient} from '@/utils/supabase/client';
@@ -49,16 +50,42 @@ export function Bulk({catalog,matchIds,choices,apply,amount,special}:{catalog:Pr
  </div>
 }
 const headers=['SKU','QC','HARGA_EVENT','LAYAK_JUAL'];
+const guideName='Panduan Pengisian';
 async function template(){
- const Excel=await import('exceljs');const book=new Excel.Workbook(),sheet=book.addWorksheet('Harga');
- sheet.addRow(headers);sheet.columns.forEach(c=>c.width=22);sheet.getColumn(1).numFmt='@';sheet.getRow(1).font={bold:true};
+ const Excel=await import('exceljs');const book=new Excel.Workbook();
+ const guide=book.addWorksheet(guideName),sheet=book.addWorksheet('Harga');
+ const shade=(row:Row)=>{row.font={bold:true,color:{argb:'FFFFFFFF'}};row.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF165247'}};row.alignment={vertical:'middle',wrapText:true};row.height=26;};
+ guide.columns=[{width:24},{width:18},{width:20},{width:28}];
+ function info(title:string,body:string,height=42){
+  const row=guide.addRow([title,body]);guide.mergeCells(row.number,2,row.number,4);
+  row.getCell(1).font={bold:true,color:{argb:'FF165247'}};row.alignment={vertical:'middle',wrapText:true};row.height=height;
+ }
+ function band(title:string){const row=guide.addRow([title]);guide.mergeCells(row.number,1,row.number,4);shade(row);}
+ band('HI.PRIMA | Panduan Pengisian Harga Event');
+ info('Mulai di tab Harga','Isi data mulai baris 2. Satu baris untuk satu SKU dan satu kondisi. Jangan mengubah header.',42);
+ info('SKU','Salin SKU varian persis dari WMS (warna dan ukuran). Jangan memakai nama produk atau kode model saja.',42);
+ info('QC','Isi NORMAL untuk slow moving atau DEFECT untuk barang yang telah diperiksa dan layak dijual. REJECT tidak dijual.',48);
+ info('HARGA_EVENT','Harga jual akhir per pcs, bukan nominal potongan. Isi angka bulat positif tanpa Rp atau rumus, contoh 100000. Harus lebih rendah dari harga master.',58);
+ info('LAYAK_JUAL','Isi YA untuk barang yang sudah diperiksa dan boleh dijual. Jangan masukkan barang yang tidak layak jual.',42);
+ info('SKU & QC','SKU yang sama boleh muncul dua kali jika QC berbeda. Jangan gandakan kombinasi SKU dan QC.',42);
+ info('Jumlah barang','Tidak perlu diisi di file harga. Jumlah dan lokasi stok dicatat melalui Smart Transfer.',42);
+ band('CONTOH SAJA — JANGAN SALIN TANPA MEMERIKSA SKU DAN HARGA');
+ shade(guide.addRow(headers));
+ guide.addRows([['CONTOH-SKU-01','NORMAL',100000,'YA'],['CONTOH-SKU-01','DEFECT',75000,'YA']]);
+ band('CARA IMPOR');
+ info('1. Simpan','Simpan workbook sebagai .xlsx. Pertahankan kedua tab. Jangan menambah kolom atau sheet.',42);
+ info('2. Impor','WMS → Manajemen Promo → Harga Event → Import Excel. Pilih file ini. Tab panduan otomatis diabaikan.',42);
+ info('3. Periksa','Validasi daftar, pastikan SKU, QC dan harga benar, lalu ajukan harga untuk persetujuan. Aktivasi event terpisah.',48);
+ sheet.addRow(headers);sheet.columns.forEach(c=>c.width=22);sheet.getColumn(1).numFmt='@';shade(sheet.getRow(1));sheet.views=[{state:'frozen',ySplit:1}];
  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([await book.xlsx.writeBuffer() as ArrayBuffer]));link.download='Harga_Event.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000)
 }
 async function readBook(file:File){
  if(!/\.xlsx$/i.test(file.name)||file.size>5000000)throw Error('Gunakan XLSX maksimal 5 MB');
  const Excel=await import('exceljs'),book=new Excel.Workbook();await book.xlsx.load(await file.arrayBuffer() as Parameters<typeof book.xlsx.load>[0]);
- const sheet=book.worksheets[0];
- if(!sheet||book.worksheets.length!==1||sheet.rowCount>20001||sheet.columnCount!==4)throw Error('Gunakan satu sheet sesuai template');
+ const sheets=book.worksheets;
+ // One-sheet legacy templates remain supported. For the new workbook, import only Harga.
+ const sheet=sheets.length===1?sheets[0]:sheets.length===2&&book.getWorksheet(guideName)?book.getWorksheet('Harga'):undefined;
+ if(!sheet||sheet.name===guideName||sheet.rowCount>20001||sheet.columnCount!==4)throw Error('Gunakan tab Harga sesuai template (tab Panduan Pengisian boleh disertakan).');
  const table=Array.from({length:sheet.rowCount},(_,i)=>headers.map((_,j)=>{
   const v=sheet.getCell(i+1,j+1).value;
   if(v==null)return '';
@@ -165,10 +192,10 @@ export function EventPrices({store,actor,boss,catalog,approval,visible}:Props){
  <button type="button" className={secondary} onClick={()=>run(template)}><Download size={16} className="inline mr-2"/>Download Template Excel</button>
  <button type="button" className={secondary} onClick={()=>setImportOpen(true)}><Upload size={16} className="inline mr-2"/>Import Excel</button>
  </div>
- <p className="text-sm text-slate-600">Unduh, isi SKU, QC (NORMAL/DEFECT), harga akhir per unit dan LAYAK_JUAL (YA). Simpan sebagai XLSX, lalu impor. Jangan ubah header.</p>
+ <p className="text-sm text-slate-600">Unduh dan baca tab Panduan Pengisian. Isi tab Harga, simpan sebagai XLSX, lalu impor. Jangan ubah header.</p>
  <div hidden={!importOpen} className="fixed inset-0 z-50 bg-slate-900/50 p-4 overflow-auto"><section role="dialog" aria-label="Import harga event" className="mx-auto mt-16 max-w-xl rounded-xl bg-white p-5 space-y-3"><div className="flex justify-between"><b>Import harga event</b><button aria-label="Tutup" onClick={()=>setImportOpen(false)}><X size={20}/></button></div><button className={secondary} onClick={()=>run(template)}><Download size={16} className="inline mr-2"/>Unduh template Excel</button>
  <label className="block">Impor XLSX <input type="file" accept=".xlsx" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void run(async()=>{const text=await readBook(file);set(old=>({...old,text:[old.text,text].filter(Boolean).join('\n')}))})}}/></label>
- <p className="text-sm">Tempel 4 kolom dari Excel tanpa header. NORMAL khusus slow moving. Untuk DEFECT, isi YA hanya setelah barang diperiksa dan layak jual.</p>
+ <p className="text-sm">File baru berisi tab Panduan Pengisian dan Harga. Hanya tab Harga yang dibaca. Tempel 4 kolom dari Excel tanpa header. NORMAL khusus slow moving. Untuk DEFECT, isi YA hanya setelah barang diperiksa dan layak jual.</p>
  <textarea className={input+' font-mono text-sm'} aria-label="Daftar harga" rows={5} placeholder="SKU    QC    HARGA_EVENT    LAYAK_JUAL" value={form.text} onChange={e=>set({...form,text:e.target.value})}/>
  {form.text&&parsed.errors.length>0&&<p role="alert" className="text-red-800">{parsed.errors.length} masalah · {parsed.errors.slice(0,5).join(' / ')}</p>}
  <button className={primary} onClick={()=>{if(!parsed.errors.length&&parsed.rows.length)setImportOpen(false)}}>Validasi &amp; tutup</button></section></div>
