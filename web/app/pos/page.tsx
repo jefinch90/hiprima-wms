@@ -4,7 +4,7 @@ import Clearance from "./Clearance";
 import Sidebar from "@/components/Sidebar";
 import {createClient} from "@/utils/supabase/client";
 import {Operations,type Desk,type Ticket} from "./Operations";
-import {available,isDisplayRack,pickRack,validateDisplay,variantGroups} from "./rack-priority";
+import {available,isDisplayRack,pickRack,pickAutoAddRack,validateDisplay,variantGroups} from "./rack-priority";
 import CameraScanner,{validCameraCode} from "./CameraScanner";
 import "./pos.css";
 
@@ -335,10 +335,10 @@ export default function Store(){
    if(!Array.isArray(rows)||rows.length>=60)throw Error("Stok semua rak belum bisa dipastikan. Minta supervisor memeriksa.");
    return rows.filter(x=>x.variant===r.variant&&x.sku===r.sku);
  }
- function searchProduct(raw:string,fromCamera=false){
+ function searchProduct(raw:string,fromCamera=false,scanEnter=false){
    const q=raw.trim();
-   if(!q||frozen)return;
-   const token=++serial.current;setSearchMessage("");
+   if(!q||frozen||lock.current)return;
+   const token=++serial.current;setSearchMessage("");setScanStatus("");
    if(q.length>80||fromCamera&&!validCameraCode(q)){setItems([]);setSearched(true);setSearchMessage("Kode barcode tidak valid. Periksa label produk.");return;}
    void run(async()=>{
    if(token!==serial.current)return;try{
@@ -347,13 +347,14 @@ export default function Store(){
    const rows:Row[]=await rpc("search",{q});
    if(token!==serial.current)return;
    if(!Array.isArray(rows))throw Error("Hasil pencarian tidak valid");
-   const barcodeRows=rows.filter(r=>r.barcode===q);
-   let exactRows=barcodeRows.length?barcodeRows:fromCamera?rows.filter(r=>r.sku?.toUpperCase()===q.toUpperCase()):[];
+   const barcodeRows=rows.filter(r=>r.barcode?.trim().toUpperCase()===q.toUpperCase());
+   const skuRows=rows.filter(r=>r.sku?.trim().toUpperCase()===q.toUpperCase());
+   let exactRows=[...new Map([...barcodeRows,...skuRows].map(r=>[key(r),r])).values()];
    let mappedLegacy=false;
    // Legacy labels can contain spaces/hyphens unlike the canonical SKU.
    // The server checks uniqueness against the entire master, not the currently available search rows.
-   if(!eventId&&!barcodeRows.length&&!rows.some(r=>r.sku?.toUpperCase()===q.toUpperCase())
-       &&(fromCamera||rows.length===0||/[ -]/.test(q))&&validCameraCode(q)&&/[a-z]/i.test(q)&&/[0-9]/.test(q)){
+   if(!eventId&&!exactRows.length
+       &&(fromCamera||scanEnter||rows.length===0||/[ -]/.test(q))&&validCameraCode(q)&&/[a-z]/i.test(q)&&/[0-9]/.test(q)){
      const legacy=await db.rpc("wms_pos_legacy_barcode_v1",{p:{store:access?.store,q}});
      if(token!==serial.current)return;
      if(legacy.error)throw Error("Pencarian barcode lama gagal. Coba cari SKU manual.");
@@ -369,22 +370,33 @@ export default function Store(){
        exactRows=answer.rows;mappedLegacy=true;
      }else if(answer?.status!=="unknown")throw Error("Pemetaan barcode tidak valid");
    }
-   if((fromCamera||barcodeRows.length>0||mappedLegacy)&&(!exactRows.length||new Set(exactRows.map(r=>r.variant)).size!==1||exactRows.length>=60)){
+   if((fromCamera||exactRows.length>0||mappedLegacy)&&(!exactRows.length||new Set(exactRows.map(r=>r.variant)).size!==1||exactRows.length>=60)){
      setSearched(true);
      setSearchMessage(!exactRows.length?"Barcode tidak ditemukan pada stok siap jual. Periksa label atau cari SKU manual.":"Barcode ambigu atau rak belum lengkap. Cari SKU manual dan laporkan ke admin.");
      return;
    }
    if(token!==serial.current)return;
-   const matches=[...new Map((fromCamera||barcodeRows.length||mappedLegacy?exactRows:rows).map(r=>[key(r),r])).values()];
+   const matches=[...new Map((exactRows.length||fromCamera||mappedLegacy?exactRows:rows).map(r=>[key(r),r])).values()];
    setItems(matches);setSearched(true);
    if(trial&&cart.some(line=>matches.some(r=>key(r)===key(line)&&(r.qty<line.count||r.price!==line.price))))resetQuote();
    setCart(prev=>prev.map(line=>{
      const fresh=matches.find(r=>key(r)===key(line));
      return fresh?{...line,qty:fresh.qty}:line;
    }));
-   // Physical scanner keeps existing singleton auto-add. Camera always shows the matched product first.
-   const r=rows[0];
-   if(!fromCamera&&!mappedLegacy&&rows.length===1&&(eventId||!isDisplayRack(r))&&r.barcode===raw&&raw===q&&r.variant&&r.location&&r.rack?.trim()&&available(r,cart)>0)change(r,1);
+   // Enter (HID scanner) or camera is an explicit scan action. Cari remains browse-only.
+   // The server resolves the entire master including ambiguity before the search limit.
+   if(!eventId&&(fromCamera||scanEnter)&&exactRows.length){
+     const complete=mappedLegacy||(rows.length<60&&rows.every(r=>r.variant===exactRows[0].variant));
+     const chosen=complete?pickAutoAddRack(matches,cart):undefined;
+     if(chosen&&change(chosen,1)){
+       setScanStatus("Ditambahkan 1 pcs · "+chosen.sku+" · "+source(chosen));
+       setQuery("");setItems([]);setPhotos({});setSearched(false);refocus.current=true;
+     }else if(!chosen){
+       setScanStatus("SKU ditemukan. Periksa rak dan pilih manual; display tidak ditambahkan otomatis.");
+     }
+   }else if(!eventId&&scanEnter&&!exactRows.length&&matches.length){
+     setScanStatus("Belum ada kecocokan SKU persis. Pilih manual setelah memeriksa label.");
+   }
    }catch(e){if(token===serial.current)setSearchMessage(e instanceof Error&&e.message.includes("ambigu")?e.message:eventId?"Periksa periode, persetujuan, stok dan akses event.":"Pencarian gagal. Periksa kode dan koneksi.")}
    });
  }
@@ -420,7 +432,7 @@ export default function Store(){
    });
  }
  const serial=useRef(0);
- const [searchMessage,setSearchMessage]=useState("");
+ const [searchMessage,setSearchMessage]=useState(""),[scanStatus,setScanStatus]=useState("");
  const [cameraOpen,setCameraOpen]=useState(false);
  const matchGroups=eventId?items.map(r=>[r]):variantGroups(items);
  const cartGroups=eventId?cart.map(r=>[r]):variantGroups(cart);
@@ -541,14 +553,15 @@ export default function Store(){
    return r.data;
  }
  function change(r:Row,delta:number){
-   if(frozen)return;
+   if(frozen)return false;
    setReceipt("");setConfirmed(false);setEdc("");
    const found=cart.find(x=>key(x)===key(r));
-   if(found&&found.price!==r.price){setError("Harga berubah. Hapus baris lama dahulu.");return;}
+   if(found&&found.price!==r.price){setError("Harga berubah. Hapus baris lama dahulu.");return false;}
    const count=(found?.count??0)+delta;
-   if((delta>0&&count>Math.min(r.qty,9999))||(!found&&cart.length>=100)){setError("Batas jumlah tercapai.");return;}
+   if((delta>0&&count>Math.min(r.qty,9999))||(!found&&cart.length>=100)){setError("Batas jumlah tercapai.");return false;}
    accept("");if(trial)resetQuote();
    setCart(prev=>found?prev.map(x=>key(x)===key(r)?{...x,count}:x).filter(x=>x.count>0):[...prev,{...r,count}]);
+   return true;
  }
  function clearRewards(){
    setRedemption("");setOptIn(false);setConfirmed(false);setEdc("");
@@ -657,7 +670,7 @@ export default function Store(){
      }
      if(r?.request!==order.request||(order.method===giftMethod&&(r.method!==giftMethod||r.paid!==0))||(order.payment_source&&(r.payment_source!==order.payment_source||r.method!==order.method||(order.payment_source==="staff_confirmed"&&(r.edc_bank??null)!==(order.edc_bank??null))))||r.total!==order.total||r.spent!==(order.redeem??0)||r.change!==order.paid-order.total||
        r.lines?.length!==order.lines.length||!r.lines.every((x:{movement:string})=>x.movement))throw Error("Bukti belum terverifikasi.");
-     localStorage.removeItem(storage);localStorage.removeItem(storage+":prepared");setJournal(false);setCanRetryPending(false);setPending(null);setArmed(null);setRemoved(undefined);setCart([]);setStep(0);setCash("");setEdc("");setConfirmed(false);chooseGuest(false);setGuest(false);setItems([]);setSearched(false);
+     localStorage.removeItem(storage);localStorage.removeItem(storage+":prepared");setJournal(false);setCanRetryPending(false);setPending(null);setArmed(null);setRemoved(undefined);setScanStatus("");setCart([]);setStep(0);setCash("");setEdc("");setConfirmed(false);chooseGuest(false);setGuest(false);setItems([]);setSearched(false);
      if(r.action==="checkout"&&r.time&&r.style){
        setCompleted({owner:identity,ticket:r as Ticket});
        showPanel("Struk transaksi");
@@ -772,12 +785,12 @@ export default function Store(){
  {access.sc_correction&&<a className="light reviewOrder" href="/pos/?persetujuan=1">Persetujuan Koreksi STORE</a>}
  <div className="row scanHeading"><h2>Scan atau cari produk</h2><button type="button" className="light cameraTrigger" aria-haspopup="dialog" disabled={frozen} onClick={()=>{setStep(0);setCameraOpen(true);}}>Scan kamera</button></div>
  {cameraOpen&&!panel&&!frozen&&step===0&&<CameraScanner onClose={()=>{setCameraOpen(false);requestAnimationFrame(()=>scan.current?.focus());}} onScan={value=>{setCameraOpen(false);setQuery(value);searchProduct(value,true);}}/>}
- <form onSubmit={e=>{e.preventDefault();searchProduct(query);}}><input ref={scan} autoFocus aria-label="SKU atau barcode" placeholder="Barcode, SKU atau nama" enterKeyHint="search" value={query} disabled={frozen} onChange={e=>{serial.current++;setQuery(e.target.value);setSearchMessage("");setSearched(false);setItems([]);}}/><button disabled={frozen||!query.trim()}>Cari</button>
+ <form onSubmit={e=>{e.preventDefault();searchProduct(query);}}><input ref={scan} autoFocus aria-label="SKU atau barcode" placeholder="Barcode, SKU atau nama" enterKeyHint="search" value={query} disabled={frozen} onKeyDown={e=>{if(e.key==="Enter"&&!e.nativeEvent.isComposing){e.preventDefault();if(!e.repeat)searchProduct(query,false,true);}}} onChange={e=>{serial.current++;setQuery(e.target.value);setSearchMessage("");setScanStatus("");setSearched(false);setItems([]);}}/><button disabled={frozen||!query.trim()}>Cari</button>
  <button type="button" className="light resetSearch" aria-label="Reset pencarian" onClick={()=>{
-   serial.current++;setSearchMessage("");setItems([]);setPhotos({});setSearched(false);setQuery("");
+   serial.current++;setSearchMessage("");setScanStatus("");setItems([]);setPhotos({});setSearched(false);setQuery("");
    refocus.current=true;scan.current?.focus();
- }}>Reset</button></form>{searchMessage&&<p role="alert">{searchMessage}</p>}
- <p>{eventId?"Simulasi harga event · Pilih QC dan rak fisik. Tanpa diskon tambahan.":"Satu kartu per SKU. Ambil Lt. 2 dulu; display hanya bila diperlukan."}</p>
+ }}>Reset</button></form>{searchMessage&&<p role="alert">{searchMessage}</p>}{scanStatus&&<p role="status" className="rounded-lg bg-teal-50 p-2 font-semibold text-teal-900">{scanStatus}</p>}
+ <p>{eventId?"Simulasi harga event · Pilih QC dan rak fisik. Tanpa diskon tambahan.":"Scan / Enter kode persis: tambah 1 pcs dari Lt. 2. Klik Cari untuk lihat saja. Display selalu dikonfirmasi."}</p>
  {items.length>=60&&<p role="status">Hasil dibatasi. Ketik SKU lebih lengkap untuk mencari varian lain.</p>}
  {!items.length&&<div className="empty">{searched?"Tidak ada varian siap jual. Cek SKU, stok dan harga.":eventId?"Scan lalu pilih kondisi dan rak.":"Tekan Enter setelah scan. Ikuti rak yang disarankan."}</div>}
  {matchGroups.map(group=>{
