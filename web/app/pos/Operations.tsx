@@ -172,7 +172,7 @@ export function Operations({lastTicket,printable,continuePayment,backToCart,issu
      if((mode==="new")!==!task)return;
      localStorage.setItem(key,JSON.stringify(t));setTask(t);block(true);
      const result=await (mode==="status"?rpc("status",{request:t.p.request,action:t.op,payload:t.p}):rpc(t.op,t.p).catch(e=>{
-       if(!task&&e?.rollback&&localStorage.getItem(key)===JSON.stringify(t)){
+       if(e?.rollback&&localStorage.getItem(key)===JSON.stringify(t)){
          localStorage.removeItem(key);setTask(null);block(false);setChecked(false);setPhysical(false);
        }
        throw e;

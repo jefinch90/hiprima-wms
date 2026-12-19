@@ -466,6 +466,8 @@ export default function Store(){
      const allowed=["Nomor HP tidak valid","Nomor terdaftar. Gunakan Cari.","Persetujuan simpan profil wajib","Tanggal lahir tidak valid","Nama pelanggan tidak valid","CRM terkunci","CRM belum aktif"];
      throw Error(allowed.includes(r.error.message)?r.error.message:"Profil belum bisa diproses. Periksa koneksi dan cari nomor dahulu.");
    }
+   if(r.error&&["request","approve","decline","execute"].includes(op)&&r.error.code==="22P02")
+     throw Object.assign(Error("Data koreksi tidak dapat dibaca. Tidak ada perubahan dari percobaan ini. Hubungi supervisor."),{rollback:true});
    if(r.error&&["P0001","P0002","23505","23514"].includes(r.error.code)&&r.error.message!=="Konflik request")
      throw Object.assign(Error(r.error.message?.startsWith("Promo berubah")?"Promo berubah. Pilih ulang dan tinjau pesanan.":"Ditolak server. Periksa akses, shift, stok dan bukti sebelum melanjutkan."),{rollback:true});
    if(r.error)throw Error(op==="create"?"Profil belum tersimpan. Cari nomor dahulu.":"Tidak dapat memverifikasi respons. Periksa akses dan koneksi.");
