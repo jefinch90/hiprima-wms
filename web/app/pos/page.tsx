@@ -364,18 +364,38 @@ export default function Store(){
    if(token!==serial.current)return;
    if(!Array.isArray(rows))throw Error("Hasil pencarian tidak valid");
    const barcodeRows=rows.filter(r=>r.barcode===q);
-   const exactRows=barcodeRows.length?barcodeRows:fromCamera?rows.filter(r=>r.sku?.toUpperCase()===q.toUpperCase()):[];
-   if((fromCamera||barcodeRows.length>0)&&(!exactRows.length||new Set(exactRows.map(r=>r.variant)).size!==1||exactRows.length>=60)){
+   let exactRows=barcodeRows.length?barcodeRows:fromCamera?rows.filter(r=>r.sku?.toUpperCase()===q.toUpperCase()):[];
+   let mappedLegacy=false;
+   // Legacy labels can contain spaces/hyphens unlike the canonical SKU.
+   // The server checks uniqueness against the entire master, not the currently available search rows.
+   if(!eventId&&!barcodeRows.length&&!rows.some(r=>r.sku?.toUpperCase()===q.toUpperCase())
+       &&(fromCamera||rows.length===0||/[ -]/.test(q))&&validCameraCode(q)&&/[a-z]/i.test(q)&&/[0-9]/.test(q)){
+     const legacy=await db.rpc("wms_pos_legacy_barcode_v1",{p:{store:access?.store,q}});
+     if(token!==serial.current)return;
+     if(legacy.error)throw Error("Pencarian barcode lama gagal. Coba cari SKU manual.");
+     const answer=legacy.data;
+     if(answer?.status==="ambiguous"||answer?.status==="not_ready"){
+       setSearched(true);setSearchMessage(answer.status==="ambiguous"
+         ?"Barcode lama ambigu. Cari SKU manual dan laporkan ke admin."
+         :"SKU dikenali, tetapi tidak ada stok STORE siap jual atau harga belum valid.");
+       return;
+     }
+     if(answer?.status==="match"){
+       if(!Array.isArray(answer.rows)||!answer.rows.length||answer.rows.length>=60||new Set(answer.rows.map((r:Row)=>r.variant)).size!==1)throw Error("Pemetaan barcode tidak valid");
+       exactRows=answer.rows;mappedLegacy=true;
+     }else if(answer?.status!=="unknown")throw Error("Pemetaan barcode tidak valid");
+   }
+   if((fromCamera||barcodeRows.length>0||mappedLegacy)&&(!exactRows.length||new Set(exactRows.map(r=>r.variant)).size!==1||exactRows.length>=60)){
      setSearched(true);
      setSearchMessage(!exactRows.length?"Barcode tidak ditemukan pada stok siap jual. Periksa label atau cari SKU manual.":"Barcode ambigu atau rak belum lengkap. Cari SKU manual dan laporkan ke admin.");
      return;
    }
    let extra:Row[]=[];
-   if(!fromCamera&&!barcodeRows.length&&rows.length===60&&/^[a-z0-9][a-z0-9_-]{0,78}$/i.test(q)&&!q.endsWith("-")){
+   if(!fromCamera&&!mappedLegacy&&!barcodeRows.length&&rows.length===60&&/^[a-z0-9][a-z0-9_-]{0,78}$/i.test(q)&&!q.endsWith("-")){
      try{extra=await rpc("search",{q:q+"-"});}catch{}
    }
    if(token!==serial.current)return;
-   const matches=rankMatches(q,fromCamera||barcodeRows.length?exactRows:rows,extra,!eventId);
+   const matches=rankMatches(q,fromCamera||barcodeRows.length||mappedLegacy?exactRows:rows,extra,!eventId);
    setItems(matches);setSearched(true);
    if(trial&&cart.some(line=>matches.some(r=>key(r)===key(line)&&(r.qty<line.count||r.price!==line.price))))resetQuote();
    setCart(prev=>prev.map(line=>{
@@ -384,7 +404,7 @@ export default function Store(){
    }));
    // Physical scanner keeps existing singleton auto-add. Camera always shows the matched product first.
    const r=rows[0];
-   if(!fromCamera&&rows.length===1&&(eventId||!isDisplayRack(r))&&r.barcode===raw&&raw===q&&r.variant&&r.location&&r.rack?.trim()&&available(r,cart)>0)change(r,1);
+   if(!fromCamera&&!mappedLegacy&&rows.length===1&&(eventId||!isDisplayRack(r))&&r.barcode===raw&&raw===q&&r.variant&&r.location&&r.rack?.trim()&&available(r,cart)>0)change(r,1);
    }catch{if(token===serial.current)setSearchMessage(eventId?"Periksa periode, persetujuan, stok dan akses event.":"Pencarian gagal. Periksa kode dan koneksi.")}
    });
  }
