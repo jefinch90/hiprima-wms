@@ -59,7 +59,11 @@ function rankMatches(q:string,rows:Row[],extra:Row[],regular:boolean){
  return [...matches.values()].sort((a,b)=>rank(a)-rank(b)||
    (regular?Number(isDisplayRack(a))-Number(isDisplayRack(b)):0));
 }
-const displayRackPattern=/^D1-T(?:0[1-9]|1[0-8])$/i;
+const displayRackPattern=/^D1-(?:T(?:0[1-9]|1[0-8])|DINDING|RAK-HITAM|P0[1-5])$/i;
+const displayRackNames:Record<string,string>={
+ "D1-DINDING":"Dinding","D1-RAK-HITAM":"Rak Hitam",
+ "D1-P01":"Patung 1","D1-P02":"Patung 2","D1-P03":"Patung 3","D1-P04":"Patung 4","D1-P05":"Patung 5"
+};
 const storeRackPattern=/^S2-R[0-9]{2}-[A-Z]$/i;
 function isDisplayRack(r:Row){
  return displayRackPattern.test(r.rack?.trim()??"");
@@ -68,7 +72,7 @@ function source(r:Row,regular=true){
  const code=r.rack?.trim(),name=r.source?.trim();
  if(!code)return name||"Rak belum diketahui";
  if(!regular)return [name?.toLowerCase()!==code.toLowerCase()?name:null,"Rak "+code].filter(Boolean).join(" · ");
- if(isDisplayRack(r))return "Display Lt. 1 · "+code.toUpperCase();
+ if(isDisplayRack(r))return "Display Lt. 1 · "+(displayRackNames[code.toUpperCase()]??code.toUpperCase());
  const standard=name?.split(" / ",1)[0];
  if(standard&&storeRackPattern.test(standard))return "Gudang Lt. 2 · "+standard.toUpperCase();
  return name&&name.toLowerCase()!==code.toLowerCase()?name:"Rak "+code;
