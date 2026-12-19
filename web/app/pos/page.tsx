@@ -504,9 +504,17 @@ export default function Store(){
      if(a.error||!a.data?.store)throw Error();
      const id=data.user.id+":"+a.data.store;
      const params=new URLSearchParams(window.location.search);
-     const event=params.get("event")||"";
+     let event=params.get("event")||"";
+     if(!a.data.correction_only&&!a.data.sales){
+       const mode=await db.rpc("wms_clearance_admin_v3",{op:"route",p:{}});
+       if(!live)return;
+       if(!mode.error&&mode.data?.event){
+        if(!mode.data.cashier){setError("Mode Event aktif. Hanya dua kasir yang ditugaskan boleh bertransaksi. Owner/Admin dapat mengelola event di Manajemen Promo.");return;}
+        if(event&&event!==mode.data.event)throw Error();event=mode.data.event;
+       }
+     }
      const saved=localStorage.getItem("pos-v1:"+id);
-     if(params.has("event")&&!a.data.correction_only){
+     if((params.has("event")||event)&&!a.data.correction_only){
       if(!/^[a-f0-9-]{36}$/i.test(event)||a.data.sales!==false||a.data.loyalty!==false||saved||localStorage.getItem("pos-v1:"+id+":ops"))throw Error();
       setEventId(event);
      }

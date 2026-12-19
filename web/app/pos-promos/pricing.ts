@@ -13,12 +13,11 @@ export function validate(input:string[][],catalog:Product[]){
  for(const p of catalog){const k=key(p.sku);map.set(k,map.has(k)?null:p)}
  input.forEach(([s='',q='',raw='',ok='',...rest],i)=>{
   if(![s,q,raw,ok,...rest].some(x=>x.trim()))return;
-  const sku=key(s),qc=key(q),p=map.get(sku),cut=parsePrice(raw),price=(p?.master??0)-cut,k=sku+'|'+qc;
-  const reason=rest.some(x=>x.trim())?'Kolom berlebih':!p?'SKU tidak dikenal atau ambigu':!['NORMAL','DEFECT'].includes(qc)?'QC tidak valid':seen.has(k)?'SKU dan QC ganda':!Number.isSafeInteger(p.master)||p.master<1?'Harga master harus rupiah bulat':!Number.isSafeInteger(cut)||cut<1||price<1?'Potongan wajib positif dan di bawah master':qc!=='NORMAL'&&key(ok)!=='YA'?'Konfirmasi layak jual dengan YA':'';
+  const sku=key(s),qc=key(q),p=map.get(sku),price=parsePrice(raw),k=sku+'|'+qc;
+  const reason=rest.some(x=>x.trim())?'Kolom berlebih':!p?'SKU tidak dikenal atau ambigu':!['NORMAL','DEFECT'].includes(qc)?'QC tidak valid':seen.has(k)?'SKU dan QC ganda':!Number.isSafeInteger(p.master)||p.master<1?'Harga master harus rupiah bulat':!Number.isSafeInteger(price)||price<1||price>=p.master?'Harga event wajib rupiah bulat positif di bawah master':qc!=='NORMAL'&&key(ok)!=='YA'?'Konfirmasi layak jual dengan YA':'';
   if(reason||!p)errors.push('Baris '+(i+1)+' · '+sku+' · '+reason);
   else {seen.add(k);rows.push({id:p.id,sku:p.sku,qc,price,master:p.master,eligible:true})}
  });
- const prices=new Map<string,number>();for(const r of rows){if(prices.has(r.id)&&prices.get(r.id)!==r.price)errors.push(r.sku+" · Potongan berbeda antar QC");prices.set(r.id,r.price)}
  if(!rows.length&&!errors.length)errors.push('Belum ada harga');
  if(rows.length>20000)errors.push('Maksimal 20.000 baris');
  return {rows,errors};

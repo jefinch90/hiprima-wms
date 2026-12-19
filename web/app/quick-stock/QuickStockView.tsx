@@ -38,14 +38,14 @@ function rackLabel(value:string,w:Warehouse){
  return rack+" - "+qty+" pcs";
 }
 function stockBreakdown(r:Row,w:Warehouse){
- const groups:{title:string;qty:number;locations:string[]}[]=[{title:"Gudang Lt. 2",qty:0,locations:[]},{title:"Display Lt. 1",qty:0,locations:[]},{title:"Lokasi lain / belum terklasifikasi",qty:0,locations:[]}];
+ const groups:{title:string;qty:number;locations:string[]}[]=[{title:"Gudang Lt. 2",qty:0,locations:[]},{title:"Display Lt. 1",qty:0,locations:[]},{title:"Lokasi lain / bukan stok jual Reguler",qty:0,locations:[]}];
  let valid=Number.isSafeInteger(Number(r.normal_qty))&&Number(r.normal_qty)>=0;
  for(const loc of splitLocations(r.normal_locations)){
   const m=rackCode(loc,w).match(/^(.*?) - (-?\d+) pcs$/);
   if(!m||!Number.isSafeInteger(Number(m[2]))||Number(m[2])<0){valid=false;continue;}
   const rack=m[1].trim();
   const group=/^(?:S2-R\d{2}-[A-Z]|\d{1,2}[A-Z])$/i.test(rack)?groups[0]:/^(?:D1-(?:T(?:0[1-9]|1[0-8])|DINDING|RAK-HITAM|P0[1-5])|LEMARI HIJAB [A-E])$/i.test(rack)?groups[1]:groups[2];
-  group.qty+=Number(m[2]);group.locations.push(rackLabel(loc,w));
+  group.qty+=Number(m[2]);group.locations.push(/^EVENT-/i.test(rack)?"EVENT (terpisah) · "+rackLabel(loc,w):rackLabel(loc,w));
  }
  return valid&&groups.reduce((n,g)=>n+g.qty,0)===Number(r.normal_qty)?groups:null;
 }
