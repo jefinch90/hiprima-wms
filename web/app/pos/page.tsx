@@ -1,7 +1,8 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
 import Clearance from "./Clearance";
-import {Camera, ScanLine, ShoppingBag, Boxes, Maximize2, Minimize2, MoreHorizontal, Smile} from "lucide-react";
+import {Camera, ScanLine, ShoppingBag} from "lucide-react";
+import {CashierHeader,CashierSteps,WelcomeReminder} from "./CashierChrome";
 import {SearchPhoto,photoColorKey,photoPath,type Photo,type PhotoRow} from "./ProductPhoto";
 import QuickStockView from "../quick-stock/QuickStockView";
 import Sidebar from "@/components/Sidebar";
@@ -56,9 +57,6 @@ function source(r:Row,regular=true){
 }
 const details=(r:Row)=>[r.color,r.size,r.sku].filter(Boolean).join(" · ");
 const methods=["Tunai","QRIS","Debit","Kredit","Transfer"];
-function WelcomeReminder(){
- return <div className="welcomeReminder"><span className="welcomeIcon"><Smile size={25} strokeWidth={1.8} aria-hidden="true" focusable="false"/></span><div><b>Make Every Customer Feel Welcome</b><p>Senyum · Sapa · Perkenalkan diri · Tanyakan nama pelanggan</p></div></div>;
-}
 const banks=["BCA","BNI"] as const;
 const digits=(s:string)=>s.replace(/\D/g,"");
 const rupiah=(v:string)=>v?money(Number(v)):"";
@@ -717,15 +715,11 @@ export default function Store(){
  if(quickStock&&!eventId&&!frozen&&!panel&&step<2)return <QuickStockView onBack={()=>{setQuickStock(false);requestAnimationFrame(()=>scan.current?.focus());}}/>;
  if(eventId)return <div className="flex min-h-screen" data-pos-full={full}><Sidebar/><Clearance key={identity+eventId} id={eventId} store={access.store} identity={identity} cashierName={access.cashier_name} style={access.style} toggle={toggleScreen} full={full}/></div>;
  return <div className="flex min-h-screen" data-pos-full={full}><Sidebar/><main className="hp-pos hp-pos-workspace" data-step={step} data-tools={!!panel} data-reviewed={accepted||!!armed}>
- <header className="cashierHeader"><div className="cashierIdentity"><div className="cashierTitle"><small>POS Reguler<span className="cashierWarehouseLabel"> · Offline Store</span></small><h1>Kasir Store</h1></div>
- <p className="cashierMeta"><b>{access.cashier_name||"Nama akun belum diisi"}</b><span className="shiftBadge" data-open={!!access.shift}>{access.shift?"Shift aktif":"Belum buka shift"}</span></p></div><div className="cashierActions">
- {!frozen&&!panel&&step<2&&<button type="button" onClick={()=>{setCameraOpen(false);setQuickStock(true);window.scrollTo(0,0);}} className="light cashierTool" title="Cek stok tanpa mengubah keranjang"><Boxes size={17} aria-hidden="true"/> Cek stok</button>}
- <button className="screenMode light cashierTool" type="button" aria-pressed={full} onClick={toggleScreen}>{full?<Minimize2 size={16} aria-hidden="true"/>:<Maximize2 size={16} aria-hidden="true"/>}{full?"Keluar layar penuh":"Layar penuh"}</button>
- {panel!=="Struk transaksi"&&<button className="more" aria-expanded={!!panel} disabled={busy||!!armed} onClick={()=>showPanel(panel?"":"Lainnya")}>{panel?<ActionLabel icon="back">Ke kasir</ActionLabel>:<>Lainnya <MoreHorizontal size={17} aria-hidden="true"/></>}</button>}</div></header>
+ <CashierHeader mode="Reguler" context="Offline Store" name={access.cashier_name||"Nama akun belum diisi"} shift={!!access.shift} full={full} toggle={toggleScreen} panel={panel} showMore={panel!=="Struk transaksi"} moreDisabled={busy||!!armed} onMore={()=>showPanel(panel?"":"Lainnya")} onStock={!frozen&&!panel&&step<2?()=>{setCameraOpen(false);setQuickStock(true);window.scrollTo(0,0);}:undefined}/>
  {screenHint&&<p role="status">{screenHint}</p>}
  {!access.sales&&<p className="banner pilot"><b>Pilot · Penjualan terkunci</b> · Stok tidak dipesan.</p>}
  <Operations newTransaction={newTransaction} lastTicket={lastTicket} printable={accepted&&!!sample?.pilot} sample={sample} continuePayment={continuePayment} backToCart={backToCart} issue={promoIssue} tab={panel} setTab={showPanel} key={identity} desk={access} storage={storage} busy={busy} pending={!!pending||!!armed} refresh={refresh} run={run} rpc={rpc} block={setBlocked}/>
- {!pending&&<nav className="steps">{["Produk","Keranjang","Bayar"].map((label,n)=><button key={label} aria-pressed={step===n} disabled={!!armed} onClick={()=>navigate(n)}><ActionLabel icon={n===0?"scan":n===1?"cart":"wallet"}>{label}</ActionLabel></button>)}</nav>}
+ {!pending&&<CashierSteps step={step} go={navigate} disabled={()=>!!armed}/>}
  {!panel&&access.sales&&!access.shift&&<div className="banner shiftStart"><div><b>Shift belum dibuka</b><p>Buka shift dengan modal awal aktual sebelum menerima pembayaran.</p></div><button type="button" disabled={frozen} onClick={()=>showPanel("Shift")}><ActionLabel icon="open">Buka shift</ActionLabel></button></div>}
  {panel==="Pembatalan tertunda"&&access.supervisor&&!access.correction_only&&<div className="desk" aria-label="Antrean pembatalan">
    <button className="light" disabled={busy} onClick={()=>void run(readCancelQueue)}><ActionLabel icon="refresh">Muat permintaan</ActionLabel></button>

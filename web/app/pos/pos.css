@@ -459,3 +459,21 @@ html[data-hiprima-native-printer="ready"] .hp-pos .tools .nativePrinterSettings{
 }
 
 @media(max-height:720px){.posCameraVideo video{height:min(40vh,420px);height:min(40dvh,420px)}.posCameraDialog{padding:10px}.posCameraDialog p{margin:7px 0 3px}.posCameraHeader{margin-bottom:8px}}
+
+/* Event shares the regular workspace. Keep the Event cart visible at step 1 even before its conditional payment panel mounts. */
+@media screen{
+.hp-event.hp-pos-workspace .eventWelcome{background:#f7faf8;border:1px solid #e1eae5;border-radius:12px;padding:10px 12px;margin-bottom:16px}
+.hp-event.hp-pos-workspace[data-reviewed=true] .eventBillTop{display:none}
+.hp-event.hp-pos-workspace .eventCartSum{display:none}
+@media(max-width:960px){
+.hp-event.hp-pos-workspace:not([data-tools=true])[data-step="1"] .rail>section.cartPanel{display:block}
+.hp-event.hp-pos-workspace[data-step="1"] .eventCartSum{display:flex}
+.hp-event.hp-pos-workspace[data-step="2"] .eventBillTop{display:none}
+}
+}
+
+@media screen{
+/* Selection must switch foreground and background together, including fast cashier taps. */
+.hp-pos-workspace :is(.steps,.methods,[aria-label="Mesin EDC Debit"]) button[aria-pressed]{transition:none!important}
+.hp-event.hp-pos-workspace .eventPriceNote{display:block;margin:7px 0}
+}

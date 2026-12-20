@@ -4,8 +4,8 @@ import {createPortal} from "react-dom";
 
 export type Style={logo:boolean;bits?:string;header:string;footer:string};
 import SalesReport from "./SalesReport";
-import {ActionLabel,PosIcon,type PosIconName} from "./ActionLabel";
-const toolIcons:Record<string,PosIconName>={"Shift":"shift","Riwayat":"history","Laporan penjualan":"report","Persetujuan":"approval","Pembatalan tertunda":"cancel","Struk":"receipt"};
+import {ActionLabel} from "./ActionLabel";
+import {CashierTool} from "./CashierChrome";
 export type Desk={cashier_name?:string|null;store:string;manager:boolean;supervisor:boolean;self_approval?:boolean;correction_only?:boolean;shift:string|null;style:Style;sales:boolean;reversals:boolean};
 type Rack={location:string;qc:string;rack:string};
 type Detail={net?:number;discount?:number;movement:string;product:string;sku:string;color?:string;size?:string;qty:number;price:number;location:string;variant:string;rack:string;qc?:string;destination?:string};
@@ -250,10 +250,10 @@ export function Operations({newTransaction,lastTicket,printable,continuePayment,
    ...(desk.supervisor&&!desk.correction_only?[["Pembatalan tertunda","Periksa checkout yang belum tercatat"]]:[]),
    ["Struk",desk.manager?"Logo, header, footer dan cetak tes":"Pratinjau dan cetak tes"],
  ].filter(([name])=>!desk.correction_only||name==="Persetujuan").map(([name,hint])=><button key={name} disabled={busy} onClick={()=>open(name)}>
-   <span className="posToolEntry"><span className="posToolIcon"><PosIcon name={toolIcons[name]||"list"} size={21}/></span><span><b>{name}</b><small>{hint}</small></span></span><span aria-hidden="true">›</span>
+   <CashierTool title={name} hint={hint}/>
  </button>)}
  {!desk.correction_only&&<button className="nativePrinterSettings" data-native-printer-settings="true" type="button" disabled={busy}>
-   <span className="posToolEntry"><span className="posToolIcon"><PosIcon name="print" size={21}/></span><span><b>Pengaturan Printer</b><small>Pilih Bluetooth · Cetak tes 58 mm</small></span></span><span aria-hidden="true">›</span>
+   <CashierTool title="Pengaturan Printer" hint="Pilih Bluetooth · Cetak tes 58 mm"/>
  </button>}</section>}
  {note&&<p role="status" className={note.startsWith("Pengajuan ")||note.startsWith("Koreksi berhasil diselesaikan")?"correctionSuccess":undefined}>{note}</p>}
  {task&&<aside className="banner">Tertunda · {task.op} · {task.p.request}
