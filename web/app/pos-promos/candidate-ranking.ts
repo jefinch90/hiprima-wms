@@ -46,3 +46,21 @@ export function coverLabel(r:Ranked):string{
  if(r.sold30===0)return "0 jual 30h";
  return "—";
 }
+
+/** Value of the currently displayed physical balance at master HPP, not the planned sale quantity. */
+export function hppValue(r:Candidate):number|null{
+ const v=r.hpp;
+ if(typeof v!=="number"||!Number.isFinite(v)||v<=0||!Number.isSafeInteger(r.qty)||r.qty<=0)return null;
+ const n=v*r.qty;
+ return Number.isFinite(n)&&n<=Number.MAX_SAFE_INTEGER?n:null;
+}
+export function hppSummary(rows:Candidate[]){
+ let value=0,knownRows=0,missingQty=0;
+ for(const r of rows){const n=hppValue(r);if(n==null)missingQty+=r.qty;else{value+=n;knownRows++;}}
+ return {value:knownRows||!rows.length?value:null,missingQty};
+}
+export type CandidateSort="recommendation"|"qty"|"hpp";
+export function sortCandidates(rows:Ranked[],sort:CandidateSort):Ranked[]{
+ if(sort==="recommendation")return rows;
+ return [...rows].sort((a,b)=>sort==="qty"?b.qty-a.qty:(hppValue(b)??-1)-(hppValue(a)??-1)||b.qty-a.qty);
+}
