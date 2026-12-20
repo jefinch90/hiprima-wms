@@ -134,4 +134,19 @@ body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"][data-expanded] [da
 body[data-hp-theme="jakarta"] main[data-hp-theme-surface="supply"] > header > p {color:#435d59;}
 /* Keep primary and selected neutral buttons legible; semantic status colors remain untouched. */
 body[data-hp-theme="jakarta"] main:not([data-wms-executive]) :is(button,a):is(.bg-wms-teal,.bg-violet-600,.bg-indigo-600,.bg-blue-600):not([aria-pressed],[role="tab"]) {background-color:#235c59;color:#fff;}
+
+/* Mobile navigation is kept in flow, but pinned at the viewport top on scroll.
+   Content and active dashboard filters stay below it; modal layers remain above. */
+@media(max-width:1023.98px) {
+ html:has(body[data-hp-theme="jakarta"] [data-hp-mobile-toolbar]) {scroll-padding-top:70px;}
+ body[data-hp-theme="jakarta"] :has(> [data-hp-mobile-toolbar]) {overflow-x:clip;overflow-y:visible;}
+ body[data-hp-theme="jakarta"] [data-hp-mobile-toolbar] {
+   position:sticky;top:0;z-index:40;flex:none;min-height:62px;
+   box-shadow:0 3px 12px #0f2a2e20;
+ }
+ body[data-hp-theme="jakarta"] [data-dashboard-redesign] [data-dashboard-nav] {top:62px;}
+ body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"][role="dialog"] {
+   position:fixed;inset:0 auto 0 0;z-index:110;height:100dvh;max-height:100dvh;
+ }
+}
 }
