@@ -1,0 +1,68 @@
+/* Hi.PRIMA login screen. Login flow and password recovery remain unchanged. */
+@font-face{font-family:"Dashboard Jakarta";font-style:normal;font-weight:400 800;font-display:swap;src:url("/fonts/dashboard-plus-jakarta-sans.woff2") format("woff2")}
+#hp-login {
+  --login-ink:#0f2a2e;--login-muted:#52666a;--login-teal:#2a736f;
+  padding:0!important;margin:0;min-height:100vh;min-height:100dvh;width:100%;max-width:100%;
+  display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,1fr);color:var(--login-ink);
+  background:#f4f7f6;font-family:"Dashboard Jakarta",Arial,sans-serif;
+}
+#hp-login .hp-login-brand{position:relative;isolation:isolate;overflow:hidden;min-width:0;display:flex;align-items:center;justify-content:flex-start;padding:clamp(36px,5vw,86px);color:white;background:
+  radial-gradient(circle at 86% 15%,rgba(255,255,255,.055) 0 31%,transparent 31.2%),
+  radial-gradient(circle at 4% 95%,rgba(255,255,255,.06) 0 24%,transparent 24.2%),
+  linear-gradient(145deg,#102f34 0%,#1b464a 47%,#397c76 100%);
+}
+#hp-login .hp-login-message{position:relative;width:100%;max-width:660px;min-width:0;}
+#hp-login .hp-login-kicker{display:block;color:#b7dfd8;font-size:clamp(10px,1vw,13px);font-weight:750;letter-spacing:.14em;margin-bottom:20px}
+#hp-login .hp-login-tagline{margin:0;color:#fff;font-size:clamp(32px,3.3vw,57px);line-height:1.15;font-weight:800;letter-spacing:-.045em;overflow-wrap:normal}
+#hp-login .hp-login-tagline span{color:#a7d9ce;}
+#hp-login .hp-login-values{display:flex;gap:10px;flex-wrap:wrap;margin-top:32px}
+#hp-login .hp-login-values span{display:inline-flex;align-items:center;gap:9px;color:#f4fffd;padding:12px 15px;border:1px solid #ffffff29;border-radius:14px;background:#ffffff12;font-weight:650;font-size:13px;white-space:nowrap}
+#hp-login .hp-login-values svg{color:#bde6db;flex:none}
+#hp-login .hp-login-company{position:absolute;bottom:clamp(28px,5vw,74px);left:clamp(36px,5vw,86px);margin:0;color:#c6e7e0;font-weight:650;font-size:12px;letter-spacing:.11em}
+#hp-login .hp-login-form-area{display:grid;place-items:center;min-width:0;padding:32px clamp(24px,4vw,60px);background:radial-gradient(ellipse at 10% 10%,#e4eee9 0,transparent 58%),#f3f6f5}
+#hp-login .hp-login-card{width:100%;max-width:450px;background:#fff;border:1px solid #e1eae6;border-radius:28px;padding:clamp(26px,3.3vw,46px);box-shadow:0 22px 55px -23px #163e4245}
+#hp-login .hp-login-intro{text-align:center;margin:0 0 30px}
+#hp-login .hp-login-wordmark{display:inline-flex;align-items:baseline;justify-content:center;gap:0;color:#102f34;font-size:40px;line-height:1.05;letter-spacing:-.055em;font-weight:400;white-space:nowrap;margin-bottom:23px}
+#hp-login .hp-login-wordmark strong{font-weight:800}
+#hp-login .hp-login-wordmark small{margin-left:8px;color:#2a736f;font-size:12px;font-weight:800;letter-spacing:.11em}
+#hp-login h1#login-title{font-size:27px;line-height:1.25;font-weight:800;letter-spacing:-.035em;color:#1b464a;margin:0 0 6px}
+#hp-login .hp-login-intro p{font-size:14px;color:var(--login-muted);line-height:1.5;margin:0}
+#hp-login .hp-login-form{display:grid;gap:20px;margin:0;padding:0}
+#hp-login .hp-login-field{display:grid;min-width:0;gap:7px}
+#hp-login .hp-login-field label{font-size:13px;color:#233f42;font-weight:750}
+#hp-login .hp-login-input-wrap{display:flex;align-items:center;position:relative;min-width:0;gap:0}
+#hp-login .hp-login-input-wrap>svg{position:absolute;z-index:1;color:#647e7e;left:15px;pointer-events:none;flex:none}
+#hp-login .hp-login-input-wrap input{display:block;width:100%;min-width:0;min-height:52px;border:1px solid #cddcd8;border-radius:13px;background:#fff;color:#0f2a2e;-webkit-text-fill-color:#0f2a2e;caret-color:#0f2a2e;padding:12px 15px 12px 45px!important;font:500 16px/1.35 "Dashboard Jakarta",Arial,sans-serif;outline:none;box-shadow:none}
+#hp-login .hp-login-input-wrap input::placeholder{color:#6b7e80;-webkit-text-fill-color:#6b7e80;font-size:14px;font-weight:400;opacity:1}
+#hp-login .hp-login-password input{padding-right:55px!important}
+#hp-login .hp-login-input-wrap input:focus{border-color:#2a736f;outline:2px solid #2a736f;outline-offset:1px}
+#hp-login .hp-login-password button{position:absolute;right:5px;top:4px;bottom:4px;width:44px;display:grid;place-items:center;border-radius:10px;background:transparent;color:#52666a}
+#hp-login .hp-login-password button:hover{background:#edf5f2;color:#2a736f}
+#hp-login .hp-login-submit{width:100%;min-height:52px;border:0;border-radius:13px;background:linear-gradient(100deg,#1b464a,#367e76);color:#fff;box-shadow:0 10px 20px -10px #2a736f99;font-size:16px;line-height:1.25;font-weight:750;cursor:pointer}
+#hp-login .hp-login-submit:not(:disabled):hover{background:#225e58}
+#hp-login :is(button,input):disabled{opacity:.6;cursor:not-allowed}
+#hp-login .hp-login-error{border:1px solid #facfc8;border-radius:12px;background:#fff2ef;color:#953a31;font-size:13px;line-height:1.5;padding:11px 13px}
+#hp-login .hp-login-help{text-align:center;font-size:13px;color:#2a736f;margin:21px 0 0;font-weight:700}
+#hp-login .hp-login-help a:hover{text-decoration:underline}
+#hp-login .hp-login-scope{display:flex;align-items:center;justify-content:center;gap:6px;font-size:10px;line-height:1.5;text-align:center;color:#52666a;margin-top:22px}
+#hp-login .hp-login-scope>span{width:7px;height:7px;flex:none;background:#3e9c84;border-radius:50%}
+#hp-login :is(a,button):focus-visible{outline:2px solid #2a736f;outline-offset:3px}
+@media(max-width:780px){
+ #hp-login{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+ #hp-login .hp-login-brand{padding:22px 24px;min-height:0}
+ #hp-login .hp-login-kicker{margin-bottom:9px;font-size:10px}
+ #hp-login .hp-login-tagline{font-size:clamp(23px,5.8vw,32px);letter-spacing:-.035em}
+ #hp-login .hp-login-values{margin-top:13px;gap:5px}
+ #hp-login .hp-login-values span{padding:5px 8px;font-size:10px;gap:4px;border-radius:8px}
+ #hp-login .hp-login-values svg{width:13px;height:13px}
+ #hp-login .hp-login-company{display:none}
+ #hp-login .hp-login-form-area{padding:18px 14px 24px;align-items:start}
+ #hp-login .hp-login-card{padding:23px 21px;border-radius:22px}
+ #hp-login .hp-login-intro{margin-bottom:21px}
+ #hp-login .hp-login-wordmark{font-size:35px;margin-bottom:13px}
+ #hp-login h1#login-title{font-size:24px}
+ #hp-login .hp-login-form{gap:16px}
+ #hp-login .hp-login-help{margin-top:17px}
+ #hp-login .hp-login-scope{margin-top:14px}
+}
+@media(max-width:360px){#hp-login .hp-login-brand{padding:17px 16px}#hp-login .hp-login-values{gap:4px}#hp-login .hp-login-values span{padding:5px 6px}#hp-login .hp-login-card{padding:19px 15px}#hp-login .hp-login-scope{font-size:9px}}

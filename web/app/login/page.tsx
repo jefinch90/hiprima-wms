@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { FormEvent, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { WmsButton } from "@/components/wms/DesignSystem";
+import { Eye, EyeOff, LockKeyhole, Mail, Target, Zap, ShieldCheck } from "lucide-react";
+import "./login-split.css";
 import { createClient } from "@/utils/supabase/client";
 
 export default function LoginPage() {
@@ -41,113 +42,60 @@ export default function LoginPage() {
     }
   }
 
-  const inputClass =
-    "w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 caret-slate-900 outline-none placeholder:text-slate-400 focus:border-slate-900";
-
-  const inputStyle = {
-    WebkitTextFillColor: "#0f172a",
-    caretColor: "#0f172a",
-  };
-
   return (
-    <main data-wms-module="auth" data-hp-v4-login="" className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
-      <div data-hp-v4-login-panel="" className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
-        <div className="mb-8">
-          <p className="text-sm font-medium text-slate-500">
-            PT Prima Berkah Mulia
-          </p>
-
-          <h1 data-wms-page-title="" className="mt-2 text-3xl font-bold text-slate-900">
-            Hi.PRIMA WMS
-          </h1>
-
-          <p className="mt-2 text-sm text-slate-500">
-            Masuk ke sistem manajemen gudang
-          </p>
-          <div className="mt-4 flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-2.5 py-1 text-teal-800"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-teal-600" />Akses internal</span>
-            <span>Gudang Utama &amp; Offline Store</span>
+    <main id="hp-login" data-wms-module="auth" data-hp-login-split="">
+      <aside className="hp-login-brand" aria-label="Hi.PRIMA WMS">
+        <div className="hp-login-message">
+          <span className="hp-login-kicker">HI.PRIMA · WAREHOUSE MANAGEMENT</span>
+          <p className="hp-login-tagline">Smart Inventory.<br/><span>Stronger Operations.</span></p>
+          <div className="hp-login-values" aria-label="Nilai sistem">
+            <span><Target aria-hidden="true" size={19}/>Accuracy</span>
+            <span><Zap aria-hidden="true" size={19}/>Efficiency</span>
+            <span><ShieldCheck aria-hidden="true" size={19}/>Reliability</span>
           </div>
         </div>
-
-        <form data-hp-v4-login-form=""
-          onSubmit={handleLogin}
-          aria-busy={loading}
-          className="space-y-5"
-        >
-          <div>
-            <label htmlFor="login-email" className="mb-2 block text-sm font-medium text-slate-700">
-              Email
-            </label>
-
-            <input
-              id="login-email"
-              type="email"
-              required
-              autoComplete="email"
-              disabled={loading}
-              value={email}
-              onChange={(e) =>
-                setEmail(e.target.value)
-              }
-              className={inputClass}
-              style={inputStyle}
-              placeholder="email@company.com"
-            />
+        <p className="hp-login-company">PT Prima Berkah Mulia</p>
+      </aside>
+      <section className="hp-login-form-area" aria-labelledby="login-title">
+        <div className="hp-login-card">
+          <div className="hp-login-intro">
+            <div className="hp-login-wordmark" aria-label="Hi.PRIMA">Hi.<strong>PRIMA</strong><small>WMS</small></div>
+            <h1 id="login-title">Welcome back!</h1>
+            <p>Masuk ke akun Hi.PRIMA WMS</p>
           </div>
-
-          <div>
-            <div className="mb-2 flex items-center justify-between gap-4">
-              <label htmlFor="login-password" className="block text-sm font-medium text-slate-700">
-                Kata sandi
-              </label>
-
-              <Link
-                href="/forgot-password"
-                className="text-sm font-medium text-slate-600 hover:text-slate-900"
-              >
-                Lupa kata sandi?
-              </Link>
+          <form onSubmit={handleLogin} aria-busy={loading} className="hp-login-form">
+            <div className="hp-login-field">
+              <label htmlFor="login-email">Email</label>
+              <div className="hp-login-input-wrap">
+                <Mail aria-hidden="true" size={19}/>
+                <input id="login-email" type="email" required autoComplete="email" disabled={loading}
+                  value={email} onChange={(e)=>setEmail(e.target.value)}
+                  placeholder="Alamat email" />
+              </div>
             </div>
-
-            <div className="relative">
-              <input
-                id="login-password"
-                type={showPassword ? "text" : "password"}
-                required
-                disabled={loading}
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className={inputClass}
-                style={{ ...inputStyle, paddingRight: "5rem" }}
-                placeholder="••••••••"
-              />
-              <button type="button" aria-controls="login-password" aria-pressed={showPassword}
-                aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
-                onClick={() => setShowPassword(value => !value)}
-                className="absolute inset-y-0 right-2 z-10 rounded-lg px-2 text-xs font-semibold text-teal-800 hover:text-teal-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600">
-                {showPassword ? "Sembunyikan" : "Lihat"}
-              </button>
+            <div className="hp-login-field">
+              <label htmlFor="login-password">Kata sandi</label>
+              <div className="hp-login-input-wrap hp-login-password">
+                <LockKeyhole aria-hidden="true" size={19}/>
+                <input id="login-password" type={showPassword?"text":"password"} required
+                  disabled={loading} autoComplete="current-password" value={password}
+                  onChange={(e)=>setPassword(e.target.value)} placeholder="Masukkan kata sandi"/>
+                <button type="button" aria-controls="login-password" aria-pressed={showPassword}
+                  aria-label={showPassword?"Sembunyikan kata sandi":"Tampilkan kata sandi"}
+                  onClick={()=>setShowPassword(value=>!value)} disabled={loading}>
+                  {showPassword?<EyeOff aria-hidden="true" size={20}/>:<Eye aria-hidden="true" size={20}/>}
+                </button>
+              </div>
             </div>
-          </div>
-
-          {error && (
-            <div role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
-              {error}
-            </div>
-          )}
-
-          <WmsButton
-            type="submit"
-            disabled={loading}
-            className="w-full"
-          >
-            {loading ? <span role="status" className="inline-flex items-center justify-center gap-2"><span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white motion-reduce:animate-none" />Memproses...</span> : "Masuk"}
-          </WmsButton>
-        </form>
-        <p className="mt-5 text-center text-xs text-slate-500">Hi.PRIMA WMS · PT Prima Berkah Mulia</p>
-      </div>
+            {error&&<div role="alert" className="hp-login-error">{error}</div>}
+            <button type="submit" className="hp-login-submit" disabled={loading}>
+              {loading?<span role="status" className="hp-login-loading">Memproses...</span>:"Masuk"}
+            </button>
+          </form>
+          <p className="hp-login-help"><Link href="/forgot-password">Lupa kata sandi?</Link></p>
+          <div className="hp-login-scope"><span aria-hidden="true"/> Akses internal · Gudang Utama &amp; Offline Store</div>
+        </div>
+      </section>
     </main>
   );
 }
