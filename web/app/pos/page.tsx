@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
 import Clearance from "./Clearance";
+import {SearchPhoto,photoColorKey,photoPath,type Photo,type PhotoRow} from "./ProductPhoto";
 import QuickStockView from "../quick-stock/QuickStockView";
 import Sidebar from "@/components/Sidebar";
 import {createClient} from "@/utils/supabase/client";
@@ -11,39 +12,6 @@ import "./pos.css";
 
 type Row={variant:string;location:string;sku:string;barcode:string|null;product:string;color:string;size:string;source:string;rack:string;qty:number;price:number};
 type Line=Row&{count:number};
-type PhotoProduct={image_path?:string|null;color_image_paths?:unknown};
-type PhotoRow={id:string;color?:string|null;products:PhotoProduct|PhotoProduct[]|null};
-type Photo={src:string;cover?:string;reference:boolean};
-function SearchPhoto({photo,label}:{photo?:Photo;label:string}){
- const [failed,setFailed]=useState(0);
- const dialog=useRef<HTMLDialogElement>(null);
- const src=failed===0?photo?.src:failed===1?photo?.cover:undefined;
- const reference=Boolean(src&&(photo?.reference||failed===1));
- const photoLabel=reference?"Foto referensi · bukan warna varian":"Foto varian";
- const fail=()=>setFailed(v=>Math.max(v,failed+1));
- return <div className="photoTile">
-   {src?<button type="button" className="thumb photoZoomTrigger" aria-label={"Perbesar foto "+label} aria-haspopup="dialog" onClick={()=>dialog.current?.showModal()}>
-      <img key={src} src={src} alt="" loading="lazy" onError={fail}/><span className="photoZoomMark" aria-hidden="true">＋</span>
-   </button>:<span className="thumb" aria-label="Foto belum tersedia">◇</span>}
-   {reference&&<small className="photoReference">Foto referensi · bukan warna varian</small>}
-   {src&&<dialog ref={dialog} className="posPhotoPreview" aria-label={"Foto "+label} onClick={e=>{if(e.target===e.currentTarget)dialog.current?.close();}}>
-      <div className="posPhotoContent">
-       <div className="row"><b>{label}</b><button type="button" className="light" autoFocus onClick={()=>dialog.current?.close()}>Tutup</button></div>
-       <small>{photoLabel}</small>
-       <img key={src} src={src} alt={photoLabel+" "+label} loading="lazy" onError={fail}/>
-      </div>
-   </dialog>}
- </div>;
-}
-function photoColorKey(raw:unknown){
- if(typeof raw!=="string"||!/^[a-z0-9 _-]+$/i.test(raw.trim()))return "";
- return raw.trim().toLowerCase().replace(/[ _-]+/g,"");
-}
-function photoPath(raw:unknown){
- if(typeof raw!=="string")return "";
- const p=raw.trim();
- return p&&p.length<300&&!p.startsWith("/")&&!p.includes(":")&&!p.includes("\\")&&!p.split("/").some(v=>v===".."||v==="."||!v)?p:"";
-}
 type Access=Desk&{sc_correction?:boolean;promo_live?:boolean;staff_payments?:boolean;store:string;sales:boolean;crm:boolean;loyalty:boolean;earn_step:number|null;redeem_value:number|null};
 // Persist only a safe menu name for this browser tab, account, warehouse and mode.
 // Never persist a payment review, receipt preview, form, or approval checkbox.
@@ -731,7 +699,7 @@ export default function Store(){
   key={identity} desk={access} storage={storage} busy={busy} pending={false} refresh={refresh} run={run} rpc={rpc} block={setBlocked}/>
  </main></div>;
  if(quickStock&&!eventId&&!frozen&&!panel&&step<2)return <QuickStockView onBack={()=>{setQuickStock(false);requestAnimationFrame(()=>scan.current?.focus());}}/>;
- if(eventId)return <div className="flex min-h-screen" data-pos-full={full}><Sidebar/><Clearance key={identity+eventId} id={eventId} store={access.store} identity={identity} toggle={toggleScreen} full={full}/></div>;
+ if(eventId)return <div className="flex min-h-screen" data-pos-full={full}><Sidebar/><Clearance key={identity+eventId} id={eventId} store={access.store} identity={identity} cashierName={access.cashier_name} style={access.style} toggle={toggleScreen} full={full}/></div>;
  return <div className="flex min-h-screen" data-pos-full={full}><Sidebar/><main className="hp-pos" data-step={step} data-tools={!!panel}>
  <header><div><h1>Kasir Store</h1><small>Gudang Offline Store</small>
  <p className="mt-1 text-sm break-words">Kasir: <b>{access.cashier_name||"Nama akun belum diisi"}</b> · {access.shift?"Shift aktif":"Belum buka shift"}</p></div>

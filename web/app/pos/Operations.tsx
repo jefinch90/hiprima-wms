@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 
-type Style={logo:boolean;bits?:string;header:string;footer:string};
+export type Style={logo:boolean;bits?:string;header:string;footer:string};
 import SalesReport from "./SalesReport";
 export type Desk={cashier_name?:string|null;store:string;manager:boolean;supervisor:boolean;correction_only?:boolean;shift:string|null;style:Style;sales:boolean;reversals:boolean};
 type Rack={location:string;qc:string;rack:string};
@@ -98,7 +98,7 @@ async function encodeLogo(file:File){
    return bits;
  }finally{image.close();}
 }
-function Mark({bits}:{bits?:string}){
+export function Mark({bits}:{bits?:string}){
  const [failed,setFailed]=useState(false);
  if(!bits||bits.length!==6144||!/^[0-9a-f]+$/.test(bits)||failed)return <strong className="wordmark">HI.PRIMA</strong>;
  return <canvas width={256} height={96} role="img" aria-label="Logo STORE" ref={node=>{

@@ -100,6 +100,7 @@ async function template(){
  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([await book.xlsx.writeBuffer() as ArrayBuffer]));link.download='Harga_Event.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000)
 }
 async function readBook(file:File){
+ if(file.name.startsWith('~$'))throw Error('Ini file sementara Excel. Pilih file XLSX asli, bukan file yang diawali ~$');
  if(!/\.xlsx$/i.test(file.name)||file.size>5000000)throw Error('Gunakan XLSX maksimal 5 MB');
  const Excel=await import('exceljs'),book=new Excel.Workbook();await book.xlsx.load(await file.arrayBuffer() as Parameters<typeof book.xlsx.load>[0]);
  const sheets=book.worksheets;
@@ -144,6 +145,21 @@ export function EventPrices({store,actor,boss,catalog,approval,visible}:Props){
  const [q,search]=useState(''),[qc,condition]=useState('NORMAL'),[amount,price]=useState('');
  const gate=useRef(false);
  const [importOpen,setImportOpen]=useState(false);
+ const fileInput=useRef<HTMLInputElement>(null);
+ const [importInfo,setImportInfo]=useState<{name:string;state:'reading'|'read'|'error';count?:number;message?:string}|null>(null);
+ function importWorkbook(file:File){
+  if(gate.current)return;
+  setImportInfo({name:file.name,state:'reading'});
+  void run(async()=>{
+   try{
+    const text=await readBook(file);
+    const count=text.split(/\r?\n/).filter(line=>line.split('\t').some(v=>v.trim())).length;
+    if(!count)throw Error('Tab Harga masih kosong. Isi SKU, QC, HARGA_EVENT dan LAYAK_JUAL dahulu.');
+    set(old=>({...old,text:[old.text,text].filter(Boolean).join('\n')}));
+    setImportInfo({name:file.name,state:'read',count});
+   }catch(e){setImportInfo({name:file.name,state:'error',message:e instanceof Error?e.message:'File tidak bisa dibaca. Gunakan template XLSX terbaru.'});}
+  });
+ }
  useEffect(()=>{if(approval||!visible)setImportOpen(false)},[approval,visible]);
  useEffect(()=>{try{const d=JSON.parse(sessionStorage.getItem(cache)||'null');if(d&&Date.now()-d.time<43200000)set(d.form)}catch{warn('Draf tidak terbaca')}init(true)},[cache]);
  useEffect(()=>{if(ready)try{sessionStorage.setItem(cache,JSON.stringify({time:Date.now(),form}))}catch{warn('Draf lokal gagal disimpan')}},[ready,cache,form]);
@@ -196,7 +212,7 @@ export function EventPrices({store,actor,boss,catalog,approval,visible}:Props){
  async function submit(){
   if(parsed.errors.length||!form.name.trim()||!form.starts||form.ends<=form.starts)return say('Periksa data dan periode.');
   await rpc('submit',{name:form.name.trim(),starts:form.starts,ends:form.ends,lines:parsed.rows});
-  set({name:'',starts:'',ends:'',text:''});show(null);say('Daftar terkirim untuk persetujuan.');await refresh()
+  set({name:'',starts:'',ends:'',text:''});setImportInfo(null);show(null);say('Daftar terkirim untuk persetujuan.');await refresh()
  }
  const draft=(k:'name'|'starts'|'ends',label:string)=><label>{label}<input className={input} maxLength={80} type={k==='name'?'text':'datetime-local'} value={form[k]} onChange={e=>set({...form,[k]:e.target.value})}/></label>;
  return <section className="mb-4">
@@ -215,13 +231,17 @@ export function EventPrices({store,actor,boss,catalog,approval,visible}:Props){
  </div>
  <p className="text-sm text-slate-600">Unduh dan baca tab Panduan Pengisian. Isi tab Harga, simpan sebagai XLSX, lalu impor. Jangan ubah header.</p>
  <div hidden={!importOpen} className="fixed inset-0 z-50 bg-slate-900/50 p-4 overflow-auto"><section role="dialog" aria-label="Import harga event" className="mx-auto mt-16 max-w-xl rounded-xl bg-white p-5 space-y-3"><div className="flex justify-between"><b>Import harga event</b><button aria-label="Tutup" onClick={()=>setImportOpen(false)}><X size={20}/></button></div><button className={secondary} onClick={()=>run(template)}><Download size={16} className="inline mr-2"/>Unduh template Excel</button>
- <label className="block">Impor XLSX <input type="file" accept=".xlsx" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void run(async()=>{const text=await readBook(file);set(old=>({...old,text:[old.text,text].filter(Boolean).join('\n')}))})}}/></label>
+ <div className="flex flex-wrap gap-2 items-center"><button type="button" className={secondary} disabled={busy} onClick={()=>fileInput.current?.click()}><Upload size={16} className="inline mr-2"/>Pilih file Excel</button><input ref={fileInput} className="sr-only" aria-label="Pilih file XLSX" type="file" accept=".xlsx" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)importWorkbook(file)}}/><span className="text-sm text-slate-600 break-all">{importInfo?.name||'Belum ada file dipilih'}</span></div>
+ {importInfo&&<div role={importInfo.state==='error'||(importInfo.state==='read'&&parsed.errors.length)?'alert':'status'} className={'rounded-lg border p-3 text-sm break-words '+(importInfo.state==='error'||(importInfo.state==='read'&&parsed.errors.length)?'bg-red-50 text-red-900 border-red-200':importInfo.state==='reading'?'bg-slate-50 text-slate-700 border-slate-200':'bg-emerald-50 text-emerald-900 border-emerald-200')}>
+ {importInfo.state==='reading'?<b>Sedang membaca Excel…</b>:importInfo.state==='error'?<><b>Gagal membaca file</b><p>{importInfo.message}</p><small>Daftar sebelumnya tidak diubah.</small></>:<><b>{parsed.errors.length?'File terbaca; perlu perbaikan data':'Berhasil impor Excel'}</b><p>{importInfo.count} baris dimuat · {parsed.rows.length} harga valid{parsed.errors.length?' · '+parsed.errors.length+' masalah':''}.</p>{parsed.errors.length>0&&<small>Perbaiki daftar di bawah atau kosongkan untuk mengimpor ulang.</small>}</>}
+ </div>}
+
  <p className="text-sm">File baru berisi tab Panduan Pengisian dan Harga. Hanya tab Harga yang dibaca. Tempel 4 kolom dari Excel tanpa header. NORMAL khusus slow moving. Untuk DEFECT, isi YA hanya setelah barang diperiksa dan layak jual.</p>
- <textarea className={input+' font-mono text-sm'} aria-label="Daftar harga" rows={5} placeholder="SKU    QC    HARGA_EVENT    LAYAK_JUAL" value={form.text} onChange={e=>set({...form,text:e.target.value})}/>
+ <textarea className={input+' font-mono text-sm'} aria-label="Daftar harga" rows={5} placeholder="SKU    QC    HARGA_EVENT    LAYAK_JUAL" value={form.text} onChange={e=>{set({...form,text:e.target.value});if(importInfo?.state==='error')setImportInfo(null)}}/>
  {form.text&&parsed.errors.length>0&&<p role="alert" className="text-red-800">{parsed.errors.length} masalah · {parsed.errors.slice(0,5).join(' / ')}</p>}
- <button className={primary} onClick={()=>{if(!parsed.errors.length&&parsed.rows.length)setImportOpen(false)}}>Validasi &amp; tutup</button></section></div>
+ <div className="flex flex-wrap items-center gap-2"><button type="button" className={primary} disabled={busy||parsed.errors.length>0||!parsed.rows.length} onClick={()=>{if(!parsed.errors.length&&parsed.rows.length)setImportOpen(false)}}>Validasi &amp; tutup</button>{form.text&&<button type="button" className={secondary} disabled={busy} onClick={()=>{if(confirm('Kosongkan seluruh daftar harga dalam draf ini?')){set(old=>({...old,text:''}));setImportInfo(null);}}}>Kosongkan daftar</button>}</div></section></div>
  <Preview rows={parsed.rows}/>
- <button disabled={!!parsed.errors.length||!form.name.trim()||!form.starts||form.ends<=form.starts} className={primary} onClick={()=>run(submit)}>Ajukan {parsed.rows.length} harga</button>
+ <button disabled={!parsed.rows.length||!!parsed.errors.length||!form.name.trim()||!form.starts||form.ends<=form.starts} className={primary} onClick={()=>run(submit)}>Ajukan {parsed.rows.length} harga</button>
  </fieldset></div>
  <aside className="bg-white rounded-xl p-4 lg:sticky lg:top-4">
  <h2 className="font-bold"><Calculator size={18} className="inline mr-2"/>Ringkasan Event</h2>
@@ -237,10 +257,10 @@ export function EventPrices({store,actor,boss,catalog,approval,visible}:Props){
  <div><ClipboardCheck size={18} className="inline mr-2"/><b>{approval?"Persetujuan harga event":"Status harga event"}</b> <button className={secondary} onClick={()=>run(refresh)}>Muat ulang</button></div>
  <p className="text-sm">Jadwal harga dalam WIB · Persiapan dan aktivasi terpisah.</p>
  {!list.length&&<p>Belum ada daftar.</p>}
- {list.map(b=><button className="block text-left w-full border-b py-2" key={b.id} onClick={()=>run(async()=>show({batch:b,lines:await rpc('detail',{id:b.id})}))}>{b.name} · {b.size} harga · {phase(b,now)} · {b.starts} – {b.ends} WIB</button>)}
+ {list.map(b=><button className={"block text-left w-full border rounded-lg px-3 py-3 "+(view?.batch.id===b.id?"bg-emerald-50 border-emerald-700 font-semibold":"border-slate-200")} aria-pressed={view?.batch.id===b.id} key={b.id} onClick={()=>run(async()=>{show(null);const lines=await rpc('detail',{id:b.id});show({batch:b,lines})})}>{b.name} · {b.size} harga · {phase(b,now)} · {b.starts} – {b.ends} WIB</button>)}
  {view&&<div><b>{view.batch.name} · {view.batch.starts} – {view.batch.ends} WIB</b><Preview key={view.batch.id} rows={view.lines} status={phase(view.batch,now)}/>
  {approval&&boss&&view.batch.state==='submitted'&&!view.batch.mine&&['approve','reject'].map(op=><button className={secondary} key={op} onClick={()=>run(async()=>{if(!confirm((op==='approve'?'Setujui':'Tolak')+' seluruh '+view.lines.length+' harga '+view.batch.name+' termasuk kondisi yang ditandai layak jual?'))return;await rpc(op,{id:view.batch.id});show(null);say('Status diperbarui.');await refresh()})}>{op==='approve'?'Setujui semua':'Tolak semua'}</button>)}
  {view.batch.state==='approved'&&boss&&approval&&<button className={secondary} onClick={()=>run(async()=>{if(confirm('Nonaktifkan daftar ini?')){await rpc('stop',{id:view.batch.id});show(null);await refresh()}})}>Nonaktifkan</button>}
- {['approved','inactive'].includes(view.batch.state)&&boss&&<EventAdmin key={view.batch.id} store={store} id={view.batch.id} name={view.batch.name}/>}</div>}
+ {['approved','inactive'].includes(view.batch.state)&&boss&&<EventAdmin key={view.batch.id} store={store} id={view.batch.id} name={view.batch.name} schedule={phase(view.batch,now)} starts={view.batch.starts} ends={view.batch.ends}/>}</div>}
  </fieldset><p role="status">{msg} {issue}</p></section>
 }
