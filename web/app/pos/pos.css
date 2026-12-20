@@ -433,3 +433,27 @@ html[data-hiprima-native-printer="ready"] .hp-pos .tools .nativePrinterSettings{
  .hp-pos-workspace .welcomeReminder b{font-size:13px}
 }
 }
+
+/* Compact phone actions: no second header row for stock and menus. */
+@media screen and (max-width:600px){
+ .hp-pos-workspace .cashierHeader{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding-bottom:10px}
+ .hp-pos-workspace .cashierTitle .cashierWarehouseLabel{display:none}
+ .hp-pos-workspace .cashierIdentity{overflow-wrap:anywhere}
+ .hp-pos-workspace .cashierMeta{gap:4px 6px}
+ .hp-pos-workspace .cashierActions{flex-wrap:nowrap;align-items:center;justify-content:flex-end;gap:5px;margin-left:0}
+ .hp-pos-workspace .cashierActions button{display:inline-flex;flex-direction:column;justify-content:center;gap:3px;min-width:61px;min-height:56px;padding:6px;line-height:1.2;font-size:11px;border-radius:12px}
+ .hp-pos-workspace .cashierActions button>svg{order:-1;width:19px;height:19px}
+ .hp-pos-workspace .cashierActions .posActionLabel{flex-direction:column;gap:3px}
+ .hp-pos-workspace .cashierActions .posActionLabel svg{width:19px;height:19px}
+ .hp-pos-workspace .cashierActions .screenMode[aria-pressed=false]{display:none}
+ .hp-pos-workspace .cashierActions .screenMode[aria-pressed=true]{max-width:66px;white-space:normal}
+}
+@media screen and (max-width:340px){
+ .hp-pos-workspace .cashierActions{gap:4px}
+ .hp-pos-workspace .cashierActions button{min-width:52px;font-size:10px;padding:5px}
+ .hp-pos-workspace .shiftBadge{font-size:10px;padding:3px 7px}
+}
+@media screen and (max-width:340px){
+ .hp-pos-workspace .steps .posActionLabel{flex-direction:column;gap:3px;font-size:12px;white-space:nowrap}
+ .hp-pos-workspace .steps .posActionLabel>span{overflow-wrap:normal}
+}
