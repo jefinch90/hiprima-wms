@@ -169,7 +169,7 @@ const button="shrink-0 rounded-xl border border-slate-200 px-3 py-2 text-sm font
 const field="min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm";
 const selected="!bg-wms-teal !text-white !border-wms-teal";
 const title="text-lg font-bold text-slate-900";
-const colors=["#6366f1","#ea580c","#0f766e","#2563eb","#db2777","#ca8a04","#64748b","#0891b2"];
+const colors=["#2a736f","#78969a","#5b9c8c","#506a80","#b58d68","#9a7281","#64748b","#a5b9a8"];
 
 const modules=[
   {id:"overview",name:"Ringkasan",icon:"01",subs:["Eksekutif"]},
@@ -455,7 +455,7 @@ function Waterfall({a}:{a:Agg}) {
   const items=[
     {name:"Gross",low:0,high:a.gross,c:"#0f766e",v:a.gross},
     {name:"Diskon",low:a.gross-a.discount,high:a.gross,c:"#ca8a04",v:a.discount},
-    {name:"Promosi",low:a.gross-a.discount-a.promo,high:a.gross-a.discount,c:"#6366f1",v:a.promo},
+    {name:"Promosi",low:a.gross-a.discount-a.promo,high:a.gross-a.discount,c:"#78969a",v:a.promo},
     {name:"Refund",low:calculated,high:calculated+a.refund,c:"#e11d48",v:a.refund},
     {name:"Net",low:0,high:a.net,c:"#0f766e",v:a.net}
   ];
@@ -579,7 +579,7 @@ function TrendChart({rows,metric="net",onPick}:{
               <line key={"line"+r.name}
                 x1={x(i-1)} y1={y(p)}
                 x2={x(i)} y2={y(v)}
-                stroke="#6366f1" strokeWidth="3"
+                stroke="#2a736f" strokeWidth="3"
                 strokeDasharray={
                   r.covered<r.days||rows[i-1].covered<rows[i-1].days||partialMonth(r)||partialMonth(rows[i-1])
                     ?"5 5":undefined
@@ -604,7 +604,7 @@ function TrendChart({rows,metric="net",onPick}:{
                 }}>
                 <circle cx={x(i)} cy={y(v)}
                   r={hover===i?6:rows.length>100?2:4}
-                  fill="#6366f1" stroke="white" strokeWidth="1"/>
+                  fill="#2a736f" stroke="white" strokeWidth="1"/>
                 <title>{r.name}: {fmt(v)}</title>
               </g>
             );
@@ -1852,7 +1852,7 @@ export default function ProUI({snapshot}:{
                     textAnchor="end" fontSize="11">{v}%</text>
                 </g>
               ))}
-              <polyline fill="none" stroke="#6366f1" strokeWidth="3"
+              <polyline fill="none" stroke="#2a736f" strokeWidth="3"
                 points={[
                   "45,225",
                   ...abcData.rows.filter(r=>r.cumulative!==null)
@@ -2102,7 +2102,7 @@ export default function ProUI({snapshot}:{
             return (
               <div className="space-y-4">
                 <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">{top.map((r,i)=><button key={r.d+r.h} className="rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-left" onClick={()=>setDetail({name:r.d+" "+r.h,rows:validHours.filter(x=>weekday(x.date)===r.d&&x.hour===r.h)})}><p className="text-xs">#{i+1} · {r.d} {r.h}</p><b>{money(r.value)}</b><p className="text-xs text-slate-500">rata-rata per hari</p></button>)}</div>
-                <div className="flex flex-wrap items-center gap-2 text-xs"><span>Rendah</span>{[0,.25,.5,.75,1].map(f=><span key={f} className="flex items-center gap-1"><i className="inline-block h-4 w-4 rounded" style={{background:"#6366f1",opacity:.08+.92*f}}/>{money(max*f)}</span>)}<span className="text-rose-700">Merah = net negatif</span></div>
+                <div className="flex flex-wrap items-center gap-2 text-xs"><span>Rendah</span>{[0,.25,.5,.75,1].map(f=><span key={f} className="flex items-center gap-1"><i className="inline-block h-4 w-4 rounded" style={{background:"#2a736f",opacity:.08+.92*f}}/>{money(max*f)}</span>)}<span className="text-rose-700">Merah = net negatif</span></div>
                 <div className="w-full overflow-x-auto"><div className="min-w-[870px]">
                   <div className="flex gap-1">
                     <div className="w-20 shrink-0"/>
@@ -2116,7 +2116,7 @@ export default function ProUI({snapshot}:{
                         <button key={h}
                           className="h-8 flex-1 rounded-md border border-white focus:ring-2 focus:ring-wms-teal" disabled={!(counts.get(d)??0)}
                           style={{
-                            background:!(counts.get(d)??0)?"#94a3b8":v(d,h)<0?"#e11d48":"#6366f1",
+                            background:!(counts.get(d)??0)?"#94a3b8":v(d,h)<0?"#e11d48":"#2a736f",
                             opacity:.08+.92*Math.abs(v(d,h))/max
                           }}
                           title={d+" "+h+" "+money(v(d,h))}

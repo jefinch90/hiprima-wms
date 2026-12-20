@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
+import WmsInsightHero from "@/components/wms/InsightHero";
 import Sidebar from "@/components/Sidebar";
 import { createClient } from "@/utils/supabase/client";
 import { useLocationSearch } from "@/utils/useLocationSearch";
@@ -1103,6 +1104,10 @@ export default function InventoryPage() {
 
 
             {/* ================================================= */}
+            {summary&&totalInventoryValue!==null&&<WmsInsightHero title="Nilai persediaan" value={formatRupiah(totalInventoryValue)}
+              description={"HPP seluruh kondisi QC · "+formatNumber(totalQty)+" pcs sesuai filter gudang"}
+              detail={[{label:"Potensi penjualan",value:formatRupiah(potentialSales),note:"Stok normal × harga jual"},{label:"Potensi laba kotor",value:formatRupiah(potentialGrossProfit),note:"Stok normal × (harga jual − HPP)"}]}
+              ratio={{label:"Margin",value:margin}}/>}
             {/* STOCK SUMMARY */}
             {/* ================================================= */}
 
@@ -1215,9 +1220,10 @@ export default function InventoryPage() {
               </div>
 
 
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <div className={"grid gap-4 sm:grid-cols-2 "+(summary&&totalInventoryValue!==null?"xl:grid-cols-3":"xl:grid-cols-4")}>
 
 
+                {!(summary&&totalInventoryValue!==null)&&<>
                 {/* TOTAL */}
 
                 <div data-hp-kpi="value" className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -1239,6 +1245,7 @@ export default function InventoryPage() {
                 </div>
 
 
+                </>}
                 {/* NORMAL */}
 
                 <div data-hp-kpi="normal" className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -1310,6 +1317,7 @@ export default function InventoryPage() {
             {/* SALES + PROFIT */}
             {/* ================================================= */}
 
+            {!(summary&&totalInventoryValue!==null)&&<>
             <section className="mb-6">
 
 
@@ -1394,6 +1402,7 @@ export default function InventoryPage() {
               </div>
 
             </section>
+            </>}
 
 
             {/* ================================================= */}

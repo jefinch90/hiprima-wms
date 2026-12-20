@@ -59,6 +59,24 @@ type NavigationGroup = {
 
 type NavigationItem = NavigationLink | NavigationGroup;
 
+const NAV_SECTIONS = ["", "Operasional gudang", "Offline Store", "Analitik & produksi", "Data master"] as const;
+function navigationSection(item: NavigationItem): number {
+  if ("children" in item) return 3;
+  const href=item.href.replace(/\/+$/, "") || "/";
+  if (href==="/") return 0;
+  if (["/inventory","/quick-stock","/warehouse-control","/stock-movement","/stock-opname"].includes(href)) return 1;
+  if (["/pos","/pos-promos","/crm"].includes(href)) return 2;
+  if (href.startsWith("/warehouse-intelligence")||href.startsWith("/sales-analytics")||href.startsWith("/production-planning")) return 3;
+  return 4;
+}
+function navigationOrder(item: NavigationItem): number {
+  if ("children" in item) return 50;
+  const href=item.href.replace(/\/+$/, "") || "/";
+  const ordered=["/","/inventory","/quick-stock","/stock-movement","/stock-opname","/warehouse-control","/pos","/pos-promos","/crm","/warehouse-intelligence","/sales-analytics","/sales-analytics/intelligence","/sales-analytics/dashboard","/sales-analytics/sku-mapping","/production-planning/supply","/production-planning/v4","/production-planning/v4/review","/production-planning/v4/operations","/production-planning/orders","/products","/locations","/users"];
+  const i=ordered.indexOf(href);return i<0?99:i;
+}
+
+
 const ROLE_LABELS: Record<string, string> = {
   owner: "Pemilik",
   admin: "Administrator",
@@ -118,6 +136,11 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
   const [desktopHovered, setDesktopHovered] = useState(false);
   const [desktopFocused, setDesktopFocused] = useState(false);
   const [desktopPinned, setDesktopPinned] = useState(dashboardStyle && (pathname === "/" || pathname === ""));
+  useEffect(()=>{
+    if(dashboardStyle&&pathname.replace(/\/+$/,"")!=="/pos"&&window.matchMedia("(min-width: 1280px)").matches)setDesktopPinned(true);
+    // Only choose the initial presentation. The user can pin/unpin freely afterwards.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[]);
   const mobilePanelRef = useRef<HTMLElement>(null);
   const mobileCloseRef = useRef<HTMLButtonElement>(null);
   const mobileTriggerRef = useRef<HTMLButtonElement>(null);
@@ -485,18 +508,22 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
             expanded ? "px-3" : "px-1"
           }`}
         >
-          {dashboardStyle&&expanded&&<div className="dashboard-side-label">Gudang</div>}
           {[...navItems, {label:"Cek Stok Cepat",href:"/quick-stock/",visible:profile?.is_active===true&&Object.prototype.hasOwnProperty.call(ROLE_LABELS,role)} as NavigationItem, {label:"Promo Store",href:"/pos-promos/",visible:["owner","admin","operational_manager","sales_coordinator"].includes(role)} as NavigationItem, {label:"Kasir Store",href:"/pos/",visible:["owner","admin","operational_manager","warehouse_manager","warehouse_staff"].includes(role)||storeExtra.pos_view===true} as NavigationItem, {label:"CRM · Pelanggan",href:"/crm/",visible:profile?.is_active===true&&(["owner","admin"].includes(role)||storeExtra.crm_read===true)} as NavigationItem]
             .filter(
               (item) => item.visible
             )
-            .map((item) => {
+            .sort((a,b)=>dashboardStyle ? navigationSection(a)-navigationSection(b)||navigationOrder(a)-navigationOrder(b) : 0)
+            .map((item,index,items) => {
+              const section=navigationSection(item);
+              const showSection=dashboardStyle&&expanded&&section>0&&(index===0||navigationSection(items[index-1])!==section);
+              const groupLabel=showSection?<div className="dashboard-side-label">{NAV_SECTIONS[section]}</div>:null;
               if ("children" in item) {
                 const active = isProductionPlanningPath;
                 const GroupIcon = NAV_ICONS[item.label] ?? Factory;
 
                 return (
-                  <div key={item.key} className="min-w-0">
+                  <Fragment key={item.key}>{groupLabel}
+                  <div className="min-w-0">
                     <button data-hp-menu="group"
                       type="button"
                       aria-expanded={productionPlanningOpen}
@@ -619,17 +646,17 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
                         )}
                       </div>
                     )}
-                  </div>
+                  </div></Fragment>
                 );
               }
 
               const active =
-                activeMenu(item.href);
+                activeMenu(item.href,item.exact);
               const Icon = NAV_ICONS[item.label] ?? Package;
 
               return (
                 <Fragment key={item.href}>
-                {dashboardStyle&&expanded&&item.href==="/quick-stock/"&&<div className="dashboard-side-label">Toko</div>}
+                {groupLabel}
                 <Link data-hp-menu="link"
                   key={item.href}
                   href={item.href}

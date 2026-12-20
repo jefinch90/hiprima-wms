@@ -1,6 +1,7 @@
 "use client";
 
 import {useEffect,useMemo,useRef,useState} from "react";
+import WmsInsightHero from "@/components/wms/InsightHero";
 import Sidebar from "@/components/Sidebar";
 import {createClient} from "@/utils/supabase/client";
 
@@ -73,11 +74,14 @@ export default function StoreCrm(){
   {error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-900">{error}</p>}
   {busy&&<p role="status" className="text-sm">Memuat data CRM…</p>}
   {!selected&&<>
-   {stat&&<div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6" aria-label="Ringkasan STORE">
-    <Metric label="Profil pelanggan" value={stat.profiles}/><Metric label="Belanja sekali" value={stat.single_visit}/>
-    <Metric label="Belanja berulang" value={stat.repeat_visit}/><Metric label="Aktif 30 hari" value={stat.active_30}/>
-    <Metric label="Tidak belanja >30 hari" value={stat.inactive_30}/><Metric label="Ulang tahun bulan ini" value={stat.birthdays}/>
-   </div>}
+   {stat&&<>
+    <WmsInsightHero title="Database pelanggan" value={stat.profiles.toLocaleString("id-ID")}
+      description="Profil CRM STORE · transaksi tamu tidak termasuk"
+      detail={[{label:"Belanja berulang",value:stat.repeat_visit.toLocaleString("id-ID")+" pelanggan"},{label:"Aktif 30 hari",value:stat.active_30.toLocaleString("id-ID")+" pelanggan"}]}
+      ratio={{label:"Repeat rate",value:stat.profiles>0?100*stat.repeat_visit/stat.profiles:null}}/>
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" aria-label="Ringkasan STORE">
+      <Metric label="Belanja sekali" value={stat.single_visit}/><Metric label="Tidak belanja >30 hari" value={stat.inactive_30}/><Metric label="Ulang tahun bulan ini" value={stat.birthdays}/>
+    </div></>}
    <section className={card} aria-label="Cari pelanggan">
     <form className="flex flex-wrap items-end gap-2" onSubmit={e=>{e.preventDefault();void listCustomers({query:query.trim(),birthday},0);}}>
       <label className="min-w-44 flex-1 text-sm font-semibold">Nama atau nomor HP persis<input className={field} maxLength={80} value={query} onChange={e=>setQuery(e.target.value)} placeholder="Ketik nama atau nomor HP" autoComplete="off"/></label>

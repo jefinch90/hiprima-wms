@@ -4,7 +4,7 @@ body[data-hp-theme="jakarta"] {
   --wms-ocean:#0f2a2e; --wms-teal:#2a736f; --wms-cloud:#f4f7f6;
   --hp-text:#0f2a2e; --hp-muted:#52666a; --hp-border:#d9e7e3;
   --hp-background:#f4f7f6; --hp-shadow:0 12px 24px -18px #0f2a2e24;
-  --hp-theme-background:radial-gradient(700px 420px at 92% -6%,#d2e9e2 0,transparent 65%),radial-gradient(600px 400px at -4% 100%,#f7e3cf 0,transparent 65%),radial-gradient(500px 300px at 45% 40%,#e8e9f5 0,transparent 72%),#f4f7f6;
+  --hp-theme-background:radial-gradient(700px 420px at 92% -6%,#d3e9e2 0,transparent 65%),#f4f7f6;
   --hp-theme-hero:radial-gradient(circle at 96% 120%,#ffffff16 0 120px,transparent 121px),radial-gradient(#ffffff13 1px,transparent 1.5px) 0 0/20px 20px,linear-gradient(135deg,#1b464a,#2a6a6b);
   background:var(--hp-theme-background);font-family:"Dashboard Jakarta",Arial,sans-serif;color:#0f2a2e;
 }
@@ -30,16 +30,13 @@ body[data-hp-theme="jakarta"] main[data-wms-module]:not([data-wms-executive]) [d
  border-radius:16px;border-color:#d3e8e1;
 }
 body[data-hp-theme="jakarta"] main[data-wms-module]:not([data-wms-executive]) [data-wms-quick] a > svg:first-child {background:#e6f3ee;color:#2f6f5e;}
-body[data-hp-theme="jakarta"] main[data-wms-module]:not([data-wms-executive]) [data-wms-quick] a:nth-child(4n+2)>svg:first-child {background:#e6eef7;color:#3f6fa0;}
-body[data-hp-theme="jakarta"] main[data-wms-module]:not([data-wms-executive]) [data-wms-quick] a:nth-child(4n+3)>svg:first-child {background:#faeedf;color:#a8612f;}
-body[data-hp-theme="jakarta"] main[data-wms-module]:not([data-wms-executive]) [data-wms-quick] a:nth-child(4n+4)>svg:first-child {background:#eeeaf7;color:#6e5da0;}
 body[data-hp-theme="jakarta"] main[data-wms-module]:not([data-wms-executive]) thead th {background-color:#e7f2ee;color:#244a48;}
 body[data-hp-theme="jakarta"] :is(main[data-wms-module],main[data-wms-v661],main[data-hp-theme-surface],main.hp-promo,main.qsMain):not([data-wms-executive]) :is(input,select,textarea,button,a):focus-visible {outline:2px solid #2a736f;outline-offset:2px;}
 body[data-hp-theme="jakarta"] :is(main[data-wms-module],main[data-wms-v661],main[data-hp-theme-surface],main.hp-promo,main.qsMain):not([data-wms-executive]) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=hidden]),select,textarea){border-radius:12px;}
 body[data-hp-theme="jakarta"] :is(main[data-wms-module],main[data-hp-theme-surface],main.hp-promo):not([data-wms-executive]) :is(button,a).bg-wms-teal {background-color:#2a736f;color:white;}
 body[data-hp-theme="jakarta"] :is([data-hp-v4-login-panel],[data-hp-v6-auth-panel]) {border-radius:28px;border-color:#d9e7e3;box-shadow:0 20px 48px -26px #1e464680;}
-body[data-hp-theme="jakarta"] main[data-wms-module="auth"] {background:var(--hp-theme-background);}
-body[data-hp-theme="jakarta"] main[data-wms-module="auth"] button[type=submit] {background:#2a736f;color:#fff;}
+body[data-hp-theme="jakarta"] main[data-wms-module="auth"]:not(#hp-login) {background:var(--hp-theme-background);}
+body[data-hp-theme="jakarta"] main[data-wms-module="auth"]:not(#hp-login) button[type=submit] {background:#2a736f;color:#fff;}
 /* POS and Clearance retain their tap targets, checkout steps, payment colors, product photos and receipt dimensions. */
 body[data-hp-theme="jakarta"] main.hp-pos {--ink:#183d32;--edge:#d9e7e3;}
 body[data-hp-theme="jakarta"] main.hp-pos section {border-radius:20px;box-shadow:var(--hp-shadow);}
@@ -78,4 +75,43 @@ body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"] button:focus-visib
 @media(max-width:640px){
  body[data-hp-theme="jakarta"] main:not([data-wms-executive]) :is([data-wms-card],[data-hp-kpi],[data-hp-v6-metric]) {border-radius:16px;}
 }
+
+/* Routine counters share one palette; only condition/status colors retain semantic emphasis. */
+body[data-hp-theme="jakarta"] main:not([data-wms-executive]) [data-hp-kpi]:is([data-hp-kpi="total"],[data-hp-kpi="products"],[data-hp-kpi="sku"],[data-hp-kpi="warehouse"],[data-hp-kpi="areas"],[data-hp-kpi="value"],[data-hp-kpi="sales"],[data-hp-kpi="margin"],[data-hp-kpi="inbound"],[data-hp-kpi="outbound"],[data-hp-kpi="transfer"],[data-hp-kpi="adjustment"],[data-hp-kpi="return-in"],[data-hp-kpi="return-out"]) {--hp-card-color:#2a736f;--hp-card-bg:#f1f7f4;--hp-card-border:#d9e7e3;background:linear-gradient(145deg,#f1f7f4,#fff)!important;border-color:#d9e7e3!important;}
+body[data-hp-theme="jakarta"] main:not([data-wms-executive]) [data-hp-kpi]:is([data-hp-kpi="total"],[data-hp-kpi="products"],[data-hp-kpi="sku"],[data-hp-kpi="warehouse"],[data-hp-kpi="areas"],[data-hp-kpi="value"],[data-hp-kpi="sales"],[data-hp-kpi="margin"],[data-hp-kpi="inbound"],[data-hp-kpi="outbound"],[data-hp-kpi="transfer"],[data-hp-kpi="adjustment"],[data-hp-kpi="return-in"],[data-hp-kpi="return-out"]) :is(p,svg){color:#2a736f!important}
+body[data-hp-theme="jakarta"] main:not([data-wms-executive]) [data-hp-v6-metric]:is([data-hp-v6-metric="Penjualan Bersih"],[data-hp-v6-metric="Penjualan Kotor"],[data-hp-v6-metric="Unit Terjual"],[data-hp-v6-metric="Sales Velocity Total"],[data-hp-v6-metric="Diskon"],[data-hp-v6-metric="Promosi"]){--metric:#2a736f;--metric-bg:#f1f7f4;}
+body[data-hp-theme="jakarta"] main[data-wms-module]:not([data-wms-executive]) [data-wms-quick] a {background:#f3f8f5;border-color:#dce9e4;}
+body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"][data-expanded] .dashboard-side-label {padding-top:10px;line-height:1.2;}
+@media(min-width:1024px){body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"][data-expanded] nav {padding-top:6px;padding-bottom:7px;}body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"][data-expanded] [data-hp-menu]{min-height:37px;}}
+@media(max-width:1023px){body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"][data-expanded] [data-hp-menu]{min-height:44px;}}
+
+body[data-hp-theme="jakarta"] main:not([data-wms-executive]) :is(button,a):is(.bg-violet-600,.bg-indigo-600,.bg-blue-600):not([aria-pressed]) {background-color:#2a736f;color:#fff;}
+body[data-hp-theme="jakarta"] main:not([data-wms-executive]) :is(button,a):is(.bg-violet-600,.bg-indigo-600,.bg-blue-600):not([aria-pressed]):hover {background-color:#225e58;}
+body[data-hp-theme="jakarta"] main:not([data-wms-executive]) [data-wms-card] .bg-indigo-100 {background:#e9f3ef;color:#2a736f;}
+
+/* Reusable insight summary for screens with meaningful, already-authorized metrics. */
+body[data-hp-theme="jakarta"] main [data-hp-insight-hero]{
+ position:relative;isolation:isolate;display:flex;align-items:center;justify-content:space-between;gap:22px;min-width:0;margin-bottom:20px;padding:clamp(19px,2.4vw,30px);border:1px solid #2f6b69;border-radius:26px;background:radial-gradient(circle at 94% 130%,#ffffff16 0 145px,transparent 146px),radial-gradient(circle at 94% 130%,#ffffff0c 0 220px,transparent 221px),radial-gradient(#ffffff15 1px,transparent 1.5px) 0 0/20px 20px,linear-gradient(135deg,#1b464a,#2a6a6b);color:white;box-shadow:0 16px 28px -20px #153d40aa;overflow:hidden;
+}
+[data-hp-insight-hero] .hp-insight-content{flex:1;min-width:0}
+[data-hp-insight-hero] h2{font-size:12px;font-weight:800;letter-spacing:.085em;text-transform:uppercase;color:#a7dfd4;margin:0 0 8px}
+[data-hp-insight-hero] .hp-insight-value{display:block;font-size:clamp(28px,3.2vw,43px);font-weight:800;letter-spacing:-.04em;color:white;overflow-wrap:anywhere;line-height:1.25;font-variant-numeric:tabular-nums}
+[data-hp-insight-hero] .hp-insight-description{color:#d5e6e4;font-size:13px;margin-top:5px;line-height:1.45}
+[data-hp-insight-hero] .hp-insight-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:18px}
+[data-hp-insight-hero] .hp-insight-details>div{display:flex;flex-direction:column;gap:6px;padding:13px 15px;min-width:0;background:#ffffff20;border:1px solid #ffffff29;border-radius:16px}
+[data-hp-insight-hero] .hp-insight-details span{color:#e8f2ef;font-size:13px}
+[data-hp-insight-hero] .hp-insight-details b{font-size:clamp(16px,1.6vw,22px);line-height:1.3;letter-spacing:-.025em;overflow-wrap:anywhere;color:#fff}
+[data-hp-insight-hero] .hp-insight-details small{color:#d0e6e1;font-size:11px;line-height:1.4}
+[data-hp-insight-hero] .hp-insight-details>div+div b{color:#a8e2ce}
+[data-hp-insight-hero] .hp-insight-ratio{position:relative;flex:none;width:clamp(108px,11vw,150px);aspect-ratio:1}
+[data-hp-insight-hero] .hp-insight-ratio svg{display:block;width:100%;height:100%}
+[data-hp-insight-hero] .hp-insight-ratio>div{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:3px}
+[data-hp-insight-hero] .hp-insight-ratio b{font-size:clamp(18px,2vw,24px);color:white;font-weight:800}
+[data-hp-insight-hero] .hp-insight-ratio span{color:#c6e5de;font-size:11px}
+@media(max-width:760px){
+ body[data-hp-theme="jakarta"] main [data-hp-insight-hero]{flex-wrap:wrap;gap:12px;border-radius:21px}
+ [data-hp-insight-hero] .hp-insight-content{min-width:100%}
+ [data-hp-insight-hero] .hp-insight-ratio{margin:0 auto;width:108px}
+}
+@media(max-width:430px){[data-hp-insight-hero] .hp-insight-details{grid-template-columns:1fr;gap:8px}[data-hp-insight-hero] .hp-insight-details>div{padding:10px 12px}}
 }

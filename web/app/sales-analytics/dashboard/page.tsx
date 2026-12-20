@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import WmsInsightHero from "@/components/wms/InsightHero";
 import Sidebar from "@/components/Sidebar";
 import { createClient } from "@/utils/supabase/client";
 
@@ -438,23 +439,11 @@ export default function SalesDashboardPage() {
 
             {!loading && report && (
               <>
-                <section className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                  <SummaryCard
-                    title="Penjualan Bersih"
-                    value={money(summary?.net_sales)}
-                    description="Menurut laporan iSeller"
-                  />
-
-                  <SummaryCard
-                    title="Penjualan Kotor"
-                    value={money(summary?.gross_sales)}
-                  />
-
-                  <SummaryCard
-                    title="Unit Terjual"
-                    value={integer(summary?.units_sold)}
-                  />
-
+                <WmsInsightHero title="Penjualan bersih" value={money(summary?.net_sales)}
+                  description={dateLabel(report.start_date)+" – "+dateLabel(report.end_date)+" · laporan iSeller · sesuai filter"}
+                  detail={[{label:"Penjualan kotor",value:money(summary?.gross_sales),note:"Sebelum potongan dan refund"},{label:"Unit terjual",value:integer(summary?.units_sold)+" pcs",note:"Jumlah unit pada periode ini"}]}
+                  ratio={{label:"Net / gross",value:summary?.net_sales!=null&&num(summary.gross_sales)>0?100*num(summary.net_sales)/num(summary.gross_sales):null}}/>
+                <section className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
                   <SummaryCard
                     title="Sales Velocity Total"
                     value={`${decimal(averageUnits)} pcs/hari`}
@@ -765,7 +754,7 @@ function HPInteractiveSalesChart({
 
   const values=rows.map(r=>num(r[metric]));
   const isMoney=metric==="net_sales";
-  const color=isMoney?"#6554ce":"#0d9488";
+  const color=isMoney?"#2a736f":"#587d83";
   const label=isMoney?"Penjualan Bersih":"Unit Terjual";
 
   const W=800,L=84,R=780,T=30,B=270;

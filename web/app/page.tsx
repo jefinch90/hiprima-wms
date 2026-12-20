@@ -1743,14 +1743,14 @@ function MovementTrend({
           <div className="mt-4 grid grid-cols-2 gap-3">
             <VisualStat
               kind="inbound"
-              color="#0d9488"
+              color="#2a736f"
               label="Total inbound periode"
               value={fmt(totalIn)+" pcs"}
             />
 
             <VisualStat
               kind="outbound"
-              color="#2563eb"
+              color="#718c99"
               label="Total outbound periode"
               value={fmt(totalOut)+" pcs"}
             />
@@ -1813,7 +1813,7 @@ function MovementTrend({
                           width={step}
                           height="142"
                           rx="3"
-                          fill="#eef2ff"
+                          fill="#e9f3ef"
                         />
                       )}
 
@@ -1823,7 +1823,7 @@ function MovementTrend({
                         width={bar}
                         height={ih}
                         rx="2"
-                        fill="#0d9488">
+                        fill="#2a736f">
                         <title>
                           {p.day}: Inbound {fmt(p.inbound)} pcs
                         </title>
@@ -1835,7 +1835,7 @@ function MovementTrend({
                         width={bar}
                         height={oh}
                         rx="2"
-                        fill="#2563eb">
+                        fill="#718c99">
                         <title>
                           {p.day}: Outbound {fmt(p.outbound)} pcs
                         </title>
@@ -2602,7 +2602,7 @@ function ExecutiveDashboard({
                 </Panel>}
             </div>
             {tab==="v81-overview"&&<div className="dashboard-bento dashboard-lower">
-              <section className="dashboard-card dashboard-quick"><DashboardTileGroup heading="Transaksi cepat" actions={transactionActions}/><DashboardTileGroup heading="Kelola & analisis" actions={managementActions}/></section>
+              <section className="dashboard-card dashboard-quick"><DashboardTileGroup heading="Pergerakan stok" actions={transactionActions.filter(a=>a.href!=="/stock-opname/")}/><DashboardTileGroup heading="Kontrol & persediaan" actions={[...managementActions.filter(a=>["/inventory/","/warehouse-control/"].includes(a.href)),...transactionActions.filter(a=>a.href==="/stock-opname/")]}/><DashboardTileGroup heading="Analitik & produksi" actions={managementActions.filter(a=>["/production-planning/v4/","/sales-analytics/","/warehouse-intelligence/"].includes(a.href))}/><DashboardTileGroup heading="Data master" actions={managementActions.filter(a=>["/products/","/users/"].includes(a.href))}/></section>
               <section className="dashboard-card dashboard-composition" aria-label="Komposisi stok"><div className="dashboard-comp-title"><span><Sparkles size={23} aria-hidden="true"/></span><h2>Komposisi stok</h2></div>
                 {sampleNormal!==null&&v?<><div className="dashboard-composition-normal"><span>Normal (di luar SKU non-sale)</span><strong>{fmt(v.normal_qty-sampleNormal)}<small> pcs</small></strong></div><div className="dashboard-composition-sample"><span>SKU non-sale (Normal)</span><strong>{fmt(sampleNormal)}<small> pcs</small></strong></div></>:<p>Komposisi normal dan non-sale belum terverifikasi.</p>}
                 {v&&<><div className="dashboard-comp-detail"><span>Defect <b>{fmt(v.defect_qty)} pcs</b></span><span>Reject <b>{fmt(v.reject_qty)} pcs</b></span></div><p>Total stok tercatat <b>{fmt(v.total_qty)} pcs</b></p></>}
