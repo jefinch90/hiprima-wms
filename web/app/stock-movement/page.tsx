@@ -41,6 +41,7 @@ import {
 } from "@/components/WarehouseScope";
 import { downloadMovementExcel, excelDateWib } from "./movementExport";
 import { openMovementPrint } from "./postedPrint";
+import {VendorRepairLine, VendorRepairQueue, vendorDefectMax, isVendorDefect, type VendorDocument} from "./VendorRepairTracking";
 import { createClient } from "@/utils/supabase/client";
 import {
   classifyMovements,
@@ -60,7 +61,8 @@ type AppRole =
   | "warehouse_staff"
   | "viewer";
 
-type VendorPrint = { reference: string; posted_at: string; vendor_doc: string | null; vendor_name?: string | null; lines: { sku: string; product: string; qc: string; quantity: number }[] };
+type VendorPrint = VendorDocument;
+const isDefect = isVendorDefect;
 
 type MovementFilters = {
   search: string;
@@ -175,11 +177,14 @@ function ScopedPage({
   const [excelBusy, setExcelBusy] = useState(false);
   const [vendor, setVendor] = useState<VendorPrint | null>(null);
   const [vendorName, setVendorName] = useState("");
+  const [vendorDefects, setVendorDefects] = useState<Record<number,string>>({});
   const [vendorBusy, setVendorBusy] = useState(false);
   const vendorDialog = useRef<HTMLDialogElement>(null);
   const vendorRun = useRef(0);
   const [vendorError, setVendorError] = useState("");
   const [vendorReference, setVendorReference] = useState("");
+  const [vendorMovement, setVendorMovement] = useState("");
+  const [vendorTracking, setVendorTracking] = useState(false);
   const [storeWrite,setStoreWrite]=useState(false);
   const [userRole, setUserRole] = useState<AppRole | null>(null);
   const [phase, setPhase] = useState<RuntimePhase | null>(null);
@@ -592,20 +597,23 @@ ${m.reason || ""}`, m.sales_channel || "—",
 
   function resetVendorDialog() {
     vendorRun.current += 1;
+    setVendorMovement(""); setVendorTracking(false);
+    setVendorDefects({});
     setVendorBusy(false);
     setVendor(null);
     setVendorError("");
   }
 
-  async function prepareVendor(movementId: string, reference: string) {
+  async function prepareVendor(movementId: string, reference: string, tracking=false) {
     if (vendorBusy) return;
     const dialog=vendorDialog.current;
     if (!dialog) return;
     if (!dialog.open) dialog.showModal();
     const run=++vendorRun.current;
-    setVendorBusy(true); setVendor(null); setVendorName(""); setVendorError(""); setVendorReference(reference);
+    setVendorMovement(movementId); setVendorTracking(tracking);
+    setVendorBusy(true); setVendor(null); setVendorName(""); setVendorDefects({}); setVendorError(""); setVendorReference(reference);
     try {
-      const {data,error} = await supabase.rpc("wms_print_vendor_from_movement_v3",{p_movement_id:movementId});
+      const {data,error} = await supabase.rpc("wms_print_vendor_from_movement_v4",{p_movement_id:movementId});
       if (run!==vendorRun.current) return;
       if (error) throw Error(error.message);
       if (!data || !Array.isArray(data.lines) || !data.lines.length || data.reference!==reference) {
@@ -620,7 +628,10 @@ ${m.reason || ""}`, m.sales_channel || "—",
 
   function printVendor() {
     if (!vendor) return;
-    const rows = vendor.lines.map((line,i) => [String(i+1),line.sku,line.product,line.qc,formatNumber(line.quantity)]);
+    const rows = vendor.lines.map((line,i) => {
+      const note = isDefect(line.qc) ? (vendor.defect_saved_at_post ? (line.defect_note ?? "") : (vendorDefects[i] ?? "")).trim().slice(0,vendorDefectMax) : "";
+      return [String(i+1),line.sku,note ? line.product + "\nDefect: " + note : line.product,line.qc,formatNumber(line.quantity)];
+    });
     const total = vendor.lines.reduce((sum,line) => sum+line.quantity,0);
     const ok = openMovementPrint("Hi.PRIMA | Daftar Barang Retur Vendor", [
       "Lampiran pengiriman · Sudah diposting di WMS",
@@ -771,6 +782,9 @@ ${m.reason || ""}`, m.sales_channel || "—",
             </WmsPageHeader>
 
             {renderWarehousePicker(false)}
+              {userRole&&["owner","admin","warehouse_manager","warehouse_staff"].includes(userRole)&&
+                <VendorRepairQueue client={supabase} warehouseId={warehouseId} onOpen={(id,ref)=>void prepareVendor(id,ref,true)}/>}
+
 
             {errorMessage && (
               <div
@@ -1035,36 +1049,57 @@ ${m.reason || ""}`, m.sales_channel || "—",
               {printNotice && <p role="status" className="border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{printNotice}</p>}
               <dialog ref={vendorDialog} id="posted-vendor-print-preview" aria-labelledby="posted-vendor-title"
                 onClose={resetVendorDialog}
-                className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-900/40">
+                className={"m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-900/40 "+(vendorTracking?"max-w-2xl":"max-w-lg")}>
                 <div className="space-y-4 p-4 sm:p-6">
                   <div className="space-y-1">
-                    <h2 id="posted-vendor-title" className="text-xl font-semibold text-wms-ocean">Daftar Retur untuk Vendor</h2>
-                    <p className="break-words text-sm text-slate-600">Referensi: <strong>{vendor?.reference || vendorReference}</strong></p>
+                    <h2 id="posted-vendor-title" className="text-xl font-semibold text-wms-ocean">{vendorTracking?"Tracking Retur Vendor":"Daftar Retur untuk Vendor"}</h2>
+                    <p className="break-words text-sm text-slate-600">Referensi: <strong>{vendor?.reference || vendorReference}</strong>{vendorTracking&&vendor?.vendor_name&&" · "+vendor.vendor_name}</p>
                   </div>
                   {vendorBusy && <p role="status" className="rounded-lg bg-slate-50 p-3 text-sm">Memuat daftar barang retur…</p>}
                   {vendor && <>
-                    <div className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-sm">
+                    {!vendorTracking&&<div className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-sm">
                       <b>{formatNumber(vendor.lines.reduce((n,item)=>n+item.quantity,0))} pcs</b> · {formatNumber(vendor.lines.length)} baris
-                    </div>
-                    <ul className="max-h-36 divide-y divide-slate-100 overflow-y-auto text-sm" aria-label="Barang dalam retur">
-                    {vendor.lines.map((item,i)=><li key={i} className="flex items-start justify-between gap-3 py-2">
-                      <span className="min-w-0 break-words"><b>{item.sku}</b> · {item.product}<span className="block text-xs text-slate-500">{item.qc}</span></span>
-                      <b className="shrink-0">{formatNumber(item.quantity)} pcs</b>
+                    </div>}
+                    {vendor.lines.some(item=>isDefect(item.qc))&&<div className="flex flex-wrap gap-2" role="group" aria-label="Tampilan retur">
+                      <button type="button" aria-pressed={!vendorTracking} onClick={()=>setVendorTracking(false)} className="rounded-lg border border-teal-700 px-2.5 py-1.5 text-xs aria-pressed:bg-teal-100">Lampiran vendor</button>
+                      <button type="button" aria-pressed={vendorTracking} onClick={()=>setVendorTracking(true)} className="rounded-lg border border-teal-700 px-2.5 py-1.5 text-xs aria-pressed:bg-teal-100">Tracking internal</button>
+                    </div>}
+                    {!vendorTracking&&!vendor.defect_saved_at_post&&vendor.lines.some(item=>isDefect(item.qc))&&<p className="text-xs text-slate-600">
+                      Isi jika perlu. Keterangan defect hanya ikut di PDF atau cetakan ini, tidak tersimpan di riwayat WMS.
+                    </p>}
+                    <ul className={"divide-y divide-slate-200 text-sm "+(vendorTracking?"":"max-h-[min(42dvh,24rem)] overflow-y-auto")} aria-label="Barang dalam retur">
+                    {vendor.lines.map((item,i)=>vendorTracking&&!isDefect(item.qc)?null:<li key={i} className="space-y-2 py-2">
+                      <div className="flex items-start justify-between gap-3">
+                        <span className="min-w-0 break-words"><b>{item.sku}</b> · {item.product}<span className="block text-xs text-slate-600">{item.qc}{vendorTracking&&item.source_rack&&" · Rak asal "+item.source_rack}</span></span>
+                        {!vendorTracking&&<b className="shrink-0">{formatNumber(item.quantity)} pcs</b>}
+                      </div>
+                      {isDefect(item.qc)&&vendorTracking&&vendorMovement&&
+                        <VendorRepairLine client={supabase} line={item} index={i} movementId={vendorMovement}
+                          canViewHpp={vendor.can_view_hpp===true} onSaved={doc=>setVendor(current=>current?.reference===doc.reference?doc:current)}/>}
+                      {!vendorTracking&&vendor.defect_saved_at_post&&item.defect_note&&<p className="break-words text-xs text-slate-700">Defect: {item.defect_note}</p>}
+                      {!vendorTracking&&!vendor.defect_saved_at_post&&isDefect(item.qc)&&<label className="block text-xs font-medium text-slate-700">
+                        Keterangan defect <span className="font-normal">(opsional)</span>
+                        <textarea rows={2} maxLength={vendorDefectMax} value={vendorDefects[i] ?? ""}
+                          aria-label={`Keterangan defect ${item.sku}, baris ${i+1}`}
+                          onChange={e=>{const value=e.currentTarget.value;setVendorDefects(prev=>({...prev,[i]:value}));}}
+                          placeholder="Contoh: 1 pcs noda kain, 1 pcs jahitan lepas"
+                          className="mt-1 block w-full resize-y rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"/>
+                      </label>}
                     </li>)}
                     </ul>
-                    {vendor.vendor_name ? <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm">Vendor: <b>{vendor.vendor_name}</b><span className="mt-1 block text-xs text-slate-600">Tersimpan saat retur diposting.</span></p> :
+                    {!vendorTracking&&(vendor.vendor_name ? <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm">Vendor: <b>{vendor.vendor_name}</b><span className="mt-1 block text-xs text-slate-600">Tersimpan saat retur diposting.</span></p> :
                     <label className="block text-sm">Nama vendor (opsional)
                       <input maxLength={120} value={vendorName} onChange={(e)=>setVendorName(e.target.value)}
                         className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" placeholder="Isi hanya jika belum tercatat"/>
-                    </label>}
+                    </label>)}
                   </>}
                   {vendorError && <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{vendorError}</p>}
                   <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3">
                     <button type="button" onClick={()=>vendorDialog.current?.close()} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">Tutup</button>
-                    <button type="button" onClick={printVendor} disabled={!vendor || vendorBusy}
+                    {!vendorTracking&&<button type="button" onClick={printVendor} disabled={!vendor || vendorBusy}
                       className="inline-flex items-center gap-2 rounded-lg bg-wms-ocean px-3 py-2 text-sm font-semibold text-white disabled:opacity-45">
                       <Printer size={16} aria-hidden="true"/> Cetak Daftar Retur
-                    </button>
+                    </button>}
                   </div>
                 </div>
               </dialog>
