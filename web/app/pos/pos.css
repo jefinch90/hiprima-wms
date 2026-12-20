@@ -291,3 +291,10 @@ html[data-hiprima-native-printer="ready"] .hp-pos .tools .nativePrinterSettings{
 @media(max-width:760px){.hp-event .methods button{min-height:44px}.hp-event .receiptSuccessActions{grid-template-columns:1fr 1fr}}
 .hp-pos.hp-event button.eventChoice[aria-pressed=true]{background:#236551!important;color:#fff!important;box-shadow:inset 0 0 0 2px #174838}
 .hp-pos.hp-event button.eventChoice[aria-pressed=false]{background:#e5f1e9!important;color:#236551!important;box-shadow:none}
+
+/* Keep confirmation in the same payment panel. Existing checkout journal remains locked. */
+.hp-pos .paymentConfirmed{padding:10px 12px;margin:6px 0 10px;border-radius:10px;background:#e5f1e9;border:1px solid #b8d6c6;color:#174838}
+.hp-pos .paymentConfirmed p{margin:4px 0 0;color:#294b40}
+.hp-pos #paymentPanel:has(.paymentConfirmed) fieldset:disabled button[aria-pressed=true]{opacity:1;background:#236551;color:#fff}
+.hp-pos #paymentPanel:has(.paymentConfirmed) fieldset:disabled input[type=checkbox]:checked{opacity:1;accent-color:#236551}
+.hp-pos #paymentPanel:has(.paymentConfirmed) input.cash:disabled{opacity:1;color:var(--ink)}
