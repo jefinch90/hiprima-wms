@@ -1,6 +1,8 @@
 "use client";
 
 import {useEffect,useMemo,useRef,useState} from "react";
+import Link from "next/link";
+import {Settings2} from "lucide-react";
 import WmsInsightHero from "@/components/wms/InsightHero";
 import Sidebar from "@/components/Sidebar";
 import {createClient} from "@/utils/supabase/client";
@@ -31,6 +33,7 @@ function Pages({offset,total,busy,change}:{offset:number;total:number;busy:boole
 export default function StoreCrm(){
  const db=useMemo(()=>createClient(),[]);
  const generation=useRef(0);
+ const [canManageLoyalty,setCanManageLoyalty]=useState(false);
  const [query,setQuery]=useState(""),[birthday,setBirthday]=useState(false);
  const [list,setList]=useState<Listing>(),[detail,setDetail]=useState<Detail>();
  const [selected,select]=useState(""),[listOffset,listAt]=useState(0),[historyOffset,historyAt]=useState(0);
@@ -55,9 +58,10 @@ export default function StoreCrm(){
  useEffect(()=>{
   let current=true;let initial:string|undefined;
   void db.auth.getUser().then(r=>{if(current){initial=r.data.user?.id;void listCustomers({query:"",birthday:false},0);}});
+  void Promise.resolve(db.rpc("wms_store_loyalty_draft_v1",{p:{op:"read"}})).then(r=>{if(current)setCanManageLoyalty(!r.error&&r.data?.activation_ready===false);}).catch(()=>{});
   const {data}=db.auth.onAuthStateChange((event,session)=>{
    if(event==="SIGNED_OUT"||event==="USER_UPDATED"||(initial&&session?.user.id&&initial!==session.user.id)){
-    ++generation.current;setList(undefined);setDetail(undefined);select("");setBusy(false);
+    ++generation.current;setCanManageLoyalty(false);setList(undefined);setDetail(undefined);select("");setBusy(false);
     setError("Sesi berubah. Masuk kembali untuk melihat data pelanggan.");
    }
   });
@@ -69,8 +73,9 @@ export default function StoreCrm(){
  const stat=list?.stats;
  const p=detail?.profile,t=detail?.summary,l=detail?.loyalty;
  return <div className="flex min-h-screen bg-[#f4f6f2] text-[#183d32]"><Sidebar/><main data-hp-theme-surface="crm" className="min-w-0 flex-1 space-y-4 p-3 sm:p-6 lg:p-8">
-  <header className={card}><div className="text-xs font-semibold tracking-wider text-emerald-800">CRM · GUDANG OFFLINE STORE</div><h1 className="mt-1 text-2xl font-bold">Pelanggan</h1>
-  <p className="mt-1 text-sm text-emerald-950/75">Data dari struk WMS POS yang tertaut. Transaksi tamu dan histori iSeller tidak termasuk.</p></header>
+  <header className={card+" flex flex-wrap items-start justify-between gap-3"}><div><div className="text-xs font-semibold tracking-wider text-emerald-800">CRM · GUDANG OFFLINE STORE</div><h1 className="mt-1 text-2xl font-bold">Pelanggan</h1>
+  <p className="mt-1 text-sm text-emerald-950/75">Data dari struk WMS POS yang tertaut. Transaksi tamu dan histori iSeller tidak termasuk.</p></div>
+  {canManageLoyalty && <Link href="/crm/loyalty/" className={button+" inline-flex min-h-11 items-center gap-2"}><Settings2 size={17} aria-hidden="true"/> Pengaturan Loyalty</Link>}</header>
   {error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-900">{error}</p>}
   {busy&&<p role="status" className="text-sm">Memuat data CRM…</p>}
   {!selected&&<>
