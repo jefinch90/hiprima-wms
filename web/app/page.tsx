@@ -1,13 +1,20 @@
 "use client";
 
 import {
-  useEffect, useMemo, useState,
+  useEffect, useMemo, useRef, useState,
   type ReactNode
 } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  ArrowRight,
+  Search,
+  Sparkles,
+  MapPin,
+  ShoppingCart,
+  Users,
+  Tag,
   BadgeCheck,
   Boxes,
   CalendarDays,
@@ -30,14 +37,13 @@ import {
 import Sidebar from "@/components/Sidebar";
 import {
   WmsMetricCard,
-  WmsDailyFocus,
   WmsErrorState,
   WmsGreeting,
   WmsLoadingState,
-  WmsPageHeader,
 } from "@/components/wms/DesignSystem";
 import { createClient } from "@/utils/supabase/client";
 import DashboardLegacy from "./DashboardLegacy";
+import "./dashboard-redesign.css";
 
 type DB = ReturnType<typeof createClient>;
 
@@ -1943,6 +1949,51 @@ function MovementTrend({
   );
 }
 
+const transactionActions = [
+  {label:"Barang masuk",href:"/stock-movement/inbound/",Icon:PackagePlus},
+  {label:"Barang keluar",href:"/stock-movement/outbound/",Icon:PackageMinus},
+  {label:"Transfer",href:"/stock-movement/transfer/",Icon:Truck},
+  {label:"Adjustment",href:"/stock-movement/adjustment/",Icon:ClipboardCheck},
+  {label:"Retur masuk",href:"/stock-movement/return-in/",Icon:PackageCheck},
+  {label:"Retur keluar",href:"/stock-movement/return-out/",Icon:PackageMinus},
+  {label:"Stock Opname",href:"/stock-opname/",Icon:ClipboardCheck},
+];
+const managementActions = [
+  {label:"Produk",href:"/products/",Icon:PackageCheck},
+  {label:"Persediaan",href:"/inventory/",Icon:Boxes},
+  {label:"Kontrol Gudang",href:"/warehouse-control/",Icon:Warehouse},
+  {label:"Perencanaan Produksi",href:"/production-planning/v4/",Icon:CalendarDays},
+  {label:"Analitik Penjualan",href:"/sales-analytics/",Icon:ChartNoAxesCombined},
+  {label:"Warehouse Intelligence",href:"/warehouse-intelligence/",Icon:PackageSearch},
+  {label:"Pengguna",href:"/users/",Icon:ShieldCheck},
+];
+const launcherActions = [...transactionActions,...managementActions,
+  {label:"Lokasi",href:"/locations/",Icon:MapPin},
+  {label:"Cek Stok Cepat · SKU atau produk",href:"/quick-stock/",Icon:Search},
+  {label:"Promo Store",href:"/pos-promos/",Icon:Tag},
+  {label:"Kasir Store",href:"/pos/",Icon:ShoppingCart},
+  {label:"CRM · Pelanggan",href:"/crm/",Icon:Users}
+];
+function DashboardLauncher(){
+  const [query,setQuery]=useState(""),[open,setOpen]=useState(false);
+  const input=useRef<HTMLInputElement>(null),area=useRef<HTMLDivElement>(null);
+  useEffect(()=>{const key=(e:KeyboardEvent)=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();setOpen(true);input.current?.focus();}if(e.key==="Escape"&&area.current?.contains(document.activeElement)){e.preventDefault();setOpen(false);input.current?.blur();}};
+   const outside=(e:PointerEvent)=>{if(!area.current?.contains(e.target as Node))setOpen(false);};
+   document.addEventListener("keydown",key);document.addEventListener("pointerdown",outside);
+   return()=>{document.removeEventListener("keydown",key);document.removeEventListener("pointerdown",outside);};},[]);
+  const matches=launcherActions.filter(x=>x.label.toLowerCase().includes(query.trim().toLowerCase())).slice(0,8);
+  return <div ref={area} className="dashboard-launcher" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setOpen(false);}}>
+    <form className="dashboard-searchbar" onSubmit={e=>{e.preventDefault();setOpen(true);}}>
+      <Search size={20} aria-hidden="true"/><input ref={input} type="search" aria-label="Cari menu WMS" aria-expanded={open} aria-controls="dashboard-search-results" placeholder="Cari menu: produk, SKU, transaksi, lokasi…" value={query} onFocus={()=>setOpen(true)} onChange={e=>{setQuery(e.target.value);setOpen(true);}}/><kbd>⌘ K</kbd></form>
+    {open&&<div id="dashboard-search-results" className="dashboard-searchpop"><p>Cari tujuan menu WMS</p>{matches.length?matches.map(({label,href,Icon})=><Link key={href} href={href} onClick={()=>setOpen(false)}><Icon size={18}/>{label}<ArrowRight size={16}/></Link>):<><p>Menu tidak ditemukan. Untuk mencari SKU, buka Cek Stok Cepat.</p><Link href="/quick-stock/"><Search size={18}/> Cek Stok Cepat <ArrowRight size={16}/></Link></>}</div>}
+  </div>;
+}
+function DashboardTileGroup({heading,actions}:{heading:string;actions:typeof transactionActions}){
+ return <div><h2>{heading}</h2><div className="dashboard-tiles">{actions.map(({label,href,Icon})=><Link key={href} href={href}><Icon size={20} aria-hidden="true"/><span>{label}</span></Link>)}</div></div>;
+}
+function DashboardOpCard({label,value,Icon,href,tone}:{label:string;value:number|null;Icon:LucideIcon;href:string;tone:string}){
+ return <article className={"dashboard-op "+tone}><div className="dashboard-op-top"><span className="dashboard-op-icon"><Icon size={25} aria-hidden="true"/></span><span className="dashboard-op-status">{value===null?"Data belum tersedia":value===0?"Belum ada aktivitas":"Tercatat"}</span></div><div><span className="dashboard-op-label">{label}</span><strong>{value===null?"—":fmt(value)}{value!==null&&label!=="Stock opname terbuka"&&<small> pcs</small>}</strong></div><Link href={href}>Lihat detail <ArrowRight size={16} aria-hidden="true"/></Link></article>;
+}
 const dashboardTabs = [
   ["Ringkasan","warehouse","v81-overview"], ["Gudang","warehouse","v8-warehouse"],
   ["Prioritas","alert","v8-priorities"], ["Kesehatan Stok","quality","v7-health"],
@@ -2338,7 +2389,7 @@ function ExecutiveDashboard({
   }
 
   return (
-    <div data-v821-dashboard="" className="min-h-screen w-full max-w-full overflow-x-clip bg-slate-50 text-slate-900">
+    <div data-v821-dashboard="" data-dashboard-redesign="" className="min-h-screen w-full max-w-full overflow-x-clip bg-slate-50 text-slate-900">
           <style>{`
             [data-dashboard-header="compact"] > header { padding: 12px 16px; }
             [data-dashboard-header="compact"] h1 { font-size: 20px; line-height: 1.4; }
@@ -2415,8 +2466,8 @@ function ExecutiveDashboard({
               }
             }
           `}</style>
-      <div className="flex min-h-screen w-full max-w-full">
-        <Sidebar/>
+      <div className="dashboard-shell flex min-h-screen w-full max-w-full">
+        <Sidebar dashboardStyle/>
 
         <main data-wms-module="dashboard" data-wms-executive="wms-v672-executive-ready" onClick={e => {
           if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -2426,51 +2477,21 @@ function ExecutiveDashboard({
         }} className="min-w-0 max-w-full flex-1 overflow-x-clip p-4 md:p-6 xl:p-8">
           <div className="mx-auto w-full min-w-0 max-w-[1600px] space-y-4">
 
-            <div data-dashboard-header={tab === "v81-overview" ? "full" : "compact"}>
-            <WmsPageHeader
-              id="v81-overview"
-              eyebrow="PT Prima Berkah Mulia"
-              title={tab === "v81-overview" ? <WmsGreeting name={displayName} /> : "Dashboard · " + dashboardTabs.find(t=>t[2]===tab)?.[0]}
-              description={tab === "v81-overview" ? "Dashboard V6.7.2 R3 · Prioritas, aktivitas harian, dan ringkasan eksekutif." : "Dashboard V6.7.2 R3 · Ringkasan data persiapan dan operasional."}
-              actions={
-                <>
-                  <span
-                    aria-label="Fase WMS"
-                    className={`inline-flex items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold ${
-                      operational?.phase === "LIVE"
-                        ? "bg-wms-mint text-wms-ocean"
-                        : "bg-wms-lemon text-wms-ocean"
-                    }`}
-                  >
-                    {operational?.phase === "LIVE" ? (
-                      <BadgeCheck aria-hidden="true" size={16} />
-                    ) : (
-                      <ShieldCheck aria-hidden="true" size={16} />
-                    )}
-                    {operational?.phase ||
-                      (control?.error ? "Status tidak tersedia" : "Memuat status")}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => setRefreshKey((key) => key + 1)}
-                    className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-wms-teal px-4 py-2 text-sm font-semibold text-white transition hover:bg-wms-ocean focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wms-teal"
-                  >
-                    <RefreshCw aria-hidden="true" size={16} />
-                    {busy ? "Memuat..." : "Muat ulang"}
-                  </button>
-                </>
-              }
-            />
+            <div className="dashboard-toolbar">
+              <DashboardLauncher/>
+              <div className="dashboard-toolbar-status">
+                <span aria-label="Fase WMS" className={"dashboard-live "+(operational?.phase==="LIVE"?"is-live":"is-hold")}><i aria-hidden="true"/>{operational?.phase||(control?.error?"Status tidak tersedia":"Memuat status")}</span>
+                <span className="dashboard-readtime" role="status">{updated?"Dibaca "+updated:busy?"Sedang membaca database":""}</span>
+                <button type="button" disabled={busy} className="dashboard-refresh" onClick={()=>setRefreshKey(key=>key+1)}><RefreshCw size={18} aria-hidden="true"/>{busy?"Memuat…":"Muat ulang"}</button>
+              </div>
             </div>
-
-
-
-
-
-            <div data-dashboard-nav="" className="sticky top-0 z-30 space-y-2 rounded-xl bg-slate-50/95 p-2 shadow-sm backdrop-blur">
+            <header id="v81-overview" className="dashboard-greeting">
+              <h1>{tab==="v81-overview"?<WmsGreeting name={displayName} highlightName/>:"Dashboard · "+dashboardTabs.find(t=>t[2]===tab)?.[0]}</h1>
+              <p>{tab==="v81-overview"?"Ringkasan stok, nilai persediaan, dan hal yang perlu kamu cek hari ini.":"Ringkasan data persiapan dan operasional."}</p>
+            </header>
+            <div data-dashboard-nav="" className="dashboard-nav sticky top-0 z-30 space-y-2 backdrop-blur">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap gap-2">
+              <div className="dashboard-scope flex flex-wrap gap-1">
                 {[
                   ["ALL", "Semua Gudang"],
                   ["UTAMA", "Gudang Utama"],
@@ -2489,28 +2510,44 @@ function ExecutiveDashboard({
                   </button>
                 ))}
               </div>
-              <p className={muted}>
-                {updated ? "Terakhir dibaca: " + updated :
-                  busy ? "Sedang membaca database" : ""}
-              </p>
             </div>
 
-              <nav aria-label="Navigasi dashboard" data-v81-navigation="" className="flex min-w-0 max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1.5">
+              <nav aria-label="Navigasi dashboard" data-v81-navigation="" className="dashboard-tabs flex min-w-0 max-w-full items-center gap-1 overflow-x-auto">
                 {dashboardTabs.map(([label,kind,id])=>(
                   <a key={id} href={"#"+id} aria-current={tab===id?"page":undefined}
                     className={"inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2.5 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-wms-teal " + (tab===id?"bg-wms-teal text-white":"text-slate-600 hover:bg-wms-mint/50 hover:text-wms-ocean")}>
-                    <VisualIcon kind={kind} color={tab===id?"#ffffff":"#087f80"} size={16}/>{label}
+                    {label}
                   </a>
                 ))}
               </nav>
             </div>
-            <div data-dashboard-panel="summary-actions" style={{display:tab === "v81-overview" ? undefined : "none"}} className="space-y-4">
-            {operational && operational.phase !== "LIVE" ? <WmsDailyFocus title="Selesaikan persiapan Go Live" description="Saldo persiapan belum merupakan stok operasional resmi. Tinjau kesiapan gudang sebelum membuka transaksi." icon={ShieldCheck} href="/warehouse-control/" actionLabel="Kontrol Gudang"/> : dailyFocus ? <WmsDailyFocus {...dailyFocus}/> : null}
-            <section className="rounded-xl border border-slate-200 bg-white p-3"><h2 className="mb-2 text-sm font-bold">Akses cepat</h2><nav aria-label="Akses langsung transaksi dan analitik" className="flex flex-wrap gap-2">
-              {([{label:"Produk",href:"/products/",Icon:PackageCheck},{label:"Persediaan",href:"/inventory/",Icon:Boxes},{label:"Kontrol Gudang",href:"/warehouse-control/",Icon:Warehouse},{label:"Stock Opname",href:"/stock-opname/",Icon:ClipboardCheck},{label:"Perencanaan Produksi",href:"/production-planning/v4/",Icon:CalendarDays},{label:"Analitik Penjualan",href:"/sales-analytics/",Icon:ChartNoAxesCombined},{label:"Pengguna",href:"/users/",Icon:ShieldCheck},{label:"Barang masuk",href:"/stock-movement/inbound/",Icon:PackagePlus},{label:"Barang keluar",href:"/stock-movement/outbound/",Icon:PackageMinus},{label:"Transfer",href:"/stock-movement/transfer/",Icon:Truck},{label:"Adjustment",href:"/stock-movement/adjustment/",Icon:ClipboardCheck},{label:"Retur masuk",href:"/stock-movement/return-in/",Icon:PackageCheck},{label:"Retur keluar",href:"/stock-movement/return-out/",Icon:PackageMinus},{label:"Warehouse Intelligence",href:"/warehouse-intelligence/",Icon:PackageSearch}]).map(({label,href,Icon})=><Link key={href} href={href} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold hover:border-teal-600"><Icon size={16}/>{label}</Link>)}
-            </nav></section>
+            <div data-dashboard-panel="summary-actions" style={{display:tab === "v81-overview" ? undefined : "none"}} className="dashboard-bento">
+              <section className="dashboard-value" aria-label="Ringkasan nilai persediaan">
+                <div className="dashboard-value-content">
+                  <div className="dashboard-kicker">Nilai persediaan</div><strong className="dashboard-value-total">{v?money(v.total_inventory_value_hpp):"—"}</strong>
+                  <p>HPP seluruh kondisi QC · Total stok {v?fmt(v.total_qty)+" pcs":"belum tersedia"}</p>
+                  <div className="dashboard-value-minis"><div><span>Potensi penjualan</span><b>{v?money(v.potential_sales_value):"—"}</b><small>Stok siap jual · sample Rp0 dikecualikan</small></div><div><span>Potensi laba kotor</span><b>{v?money(v.potential_gross_profit):"—"}</b><small>Selisih potensi penjualan dan HPP</small></div></div>
+                </div>
+                <svg className="dashboard-margin" viewBox="0 0 120 120" role="img" aria-label={"Margin "+(v?pct(v.potential_gross_profit,v.potential_sales_value):"belum tersedia")}>
+                  <circle cx="60" cy="60" r="46" fill="none" stroke="rgba(255,255,255,.16)" strokeWidth="10"/>
+                  {v&&v.potential_sales_value>0&&<circle cx="60" cy="60" r="46" fill="none" stroke="#A6E3CF" strokeWidth="10" strokeLinecap="round" strokeDasharray={Math.max(0,Math.min(1,v.potential_gross_profit/v.potential_sales_value))*2*Math.PI*46+" "+2*Math.PI*46} transform="rotate(-90 60 60)"/>}
+                  <text x="60" y="57" textAnchor="middle" fontSize="17" fontWeight="800" fill="#fff">{v?pct(v.potential_gross_profit,v.potential_sales_value):"—"}</text><text x="60" y="75" fontSize="11" fill="#d5e6e4" textAnchor="middle">Margin</text>
+                </svg>
+              </section>
+              <section className="dashboard-focus" aria-label="Fokus hari ini">
+                <AlertTriangle className="dashboard-focus-watermark" size={160} aria-hidden="true"/>
+                <div className="dashboard-focus-top"><span><AlertTriangle size={24} aria-hidden="true"/></span><b className="dashboard-kicker">Fokus hari ini</b></div>
+                {operational&&operational.phase!=="LIVE"?<><div><h2>Selesaikan persiapan Go Live</h2><p>Saldo persiapan belum merupakan stok operasional resmi. Tinjau kesiapan gudang sebelum membuka transaksi.</p></div><Link href="/warehouse-control/">Kontrol Gudang <ArrowRight size={18}/></Link></>:dailyFocus?<><div><h2>{dailyFocus.title}</h2><p>{dailyFocus.description}</p></div>{dailyFocus.href&&<Link href={dailyFocus.href}>{dailyFocus.actionLabel}<ArrowRight size={18}/></Link>}</>:<div><h2>Data prioritas belum lengkap</h2><p>{busy?"Sedang membaca stok, harga, planning dan kontrol gudang.":"Periksa ketersediaan data sebelum mengambil keputusan."}</p></div>}
+              </section>
             </div>
+            {tab==="v81-overview"&&data&&v&&(!quality||quality.missingHpp>0||quality.missingPrice>0)&&<p className="dashboard-valuation-note">Valuasi sementara · {quality?fmt(priceIssues.length)+" SKU perlu perbaikan harga.":"Kelengkapan harga belum terverifikasi."} <a href="#v7-master-data">Lihat detail</a></p>}
             <div data-dashboard-panel="operations" style={{display:tab === "v81-overview" || tab === "v8-operations" ? undefined : "none"}}>
+                {tab==="v81-overview"?<section className="dashboard-operations"><div className="dashboard-section-title"><h2>Operasional gudang</h2><span>Global · aktivitas hari ini (WIB)</span></div><div className="dashboard-op-grid">
+                  <DashboardOpCard label="Inbound hari ini" value={movement?.inbound??null} Icon={PackagePlus} href="/stock-movement/inbound/" tone="mint"/>
+                  <DashboardOpCard label="Outbound hari ini" value={movement?.outbound??null} Icon={PackageMinus} href="/stock-movement/outbound/" tone="blue"/>
+                  <DashboardOpCard label="Transfer berjalan" value={operational?.in_transit??null} Icon={Truck} href="/warehouse-control/" tone="orange"/>
+                  <DashboardOpCard label="Stock opname terbuka" value={operational?.open_opnames??null} Icon={ClipboardCheck} href="/stock-opname/" tone="purple"/>
+                </div>{operations?.error&&<p className="dashboard-valuation-note">Movement: {operations.error}</p>}{control?.error&&<p className="dashboard-valuation-note">Warehouse control: {control.error}</p>}</section>:
                 <Panel id="v8-operations" title="Operasional Gudang"
                   subtitle="GLOBAL · Aktivitas hari ini (WIB) dan pekerjaan terbuka.">
 
@@ -2563,8 +2600,15 @@ function ExecutiveDashboard({
                       Warehouse control: {control.error}
                     </p>
                   )}
-                </Panel>
+                </Panel>}
             </div>
+            {tab==="v81-overview"&&<div className="dashboard-bento dashboard-lower">
+              <section className="dashboard-card dashboard-quick"><DashboardTileGroup heading="Transaksi cepat" actions={transactionActions}/><DashboardTileGroup heading="Kelola & analisis" actions={managementActions}/></section>
+              <section className="dashboard-card dashboard-composition" aria-label="Komposisi stok"><div className="dashboard-comp-title"><span><Sparkles size={23} aria-hidden="true"/></span><h2>Komposisi stok</h2></div>
+                {sampleNormal!==null&&v?<><div className="dashboard-composition-normal"><span>Normal (di luar SKU non-sale)</span><strong>{fmt(v.normal_qty-sampleNormal)}<small> pcs</small></strong></div><div className="dashboard-composition-sample"><span>SKU non-sale (Normal)</span><strong>{fmt(sampleNormal)}<small> pcs</small></strong></div></>:<p>Komposisi normal dan non-sale belum terverifikasi.</p>}
+                {v&&<><div className="dashboard-comp-detail"><span>Defect <b>{fmt(v.defect_qty)} pcs</b></span><span>Reject <b>{fmt(v.reject_qty)} pcs</b></span></div><p>Total stok tercatat <b>{fmt(v.total_qty)} pcs</b></p></>}
+              </section>
+            </div>}
             {fatal && <Unavailable error={fatal}/>}
 
             {!fatal && !data && (
@@ -2573,7 +2617,7 @@ function ExecutiveDashboard({
 
             {data && v && (
               <>
-                <div data-dashboard-panel="financial-summary" style={{display:tab === "v81-overview" || tab === "v8-capital" ? undefined : "none"}} className="space-y-4">
+                <div data-dashboard-panel="financial-summary" style={{display:tab === "v8-capital" ? undefined : "none"}} className="space-y-4">
                 <section className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                   <KPI accent="teal" icon={Boxes}
                     label="Total Stok"

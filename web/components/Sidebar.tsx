@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Fragment,
   useEffect,
   useMemo,
   useRef,
@@ -96,7 +97,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   "CRM · Pelanggan": Users,
 };
 
-export default function Sidebar() {
+export default function Sidebar({dashboardStyle=false}:{dashboardStyle?:boolean} = {}) {
   const pathname = usePathname();
   const router = useRouter();
   const isProductionPlanningPath =
@@ -116,7 +117,7 @@ export default function Sidebar() {
     useState(false);
   const [desktopHovered, setDesktopHovered] = useState(false);
   const [desktopFocused, setDesktopFocused] = useState(false);
-  const [desktopPinned, setDesktopPinned] = useState(false);
+  const [desktopPinned, setDesktopPinned] = useState(dashboardStyle);
   const mobilePanelRef = useRef<HTMLElement>(null);
   const mobileCloseRef = useRef<HTMLButtonElement>(null);
   const mobileTriggerRef = useRef<HTMLButtonElement>(null);
@@ -484,6 +485,7 @@ export default function Sidebar() {
             expanded ? "px-3" : "px-1"
           }`}
         >
+          {dashboardStyle&&expanded&&<div className="dashboard-side-label">Gudang</div>}
           {[...navItems, {label:"Cek Stok Cepat",href:"/quick-stock/",visible:profile?.is_active===true&&Object.prototype.hasOwnProperty.call(ROLE_LABELS,role)} as NavigationItem, {label:"Promo Store",href:"/pos-promos/",visible:["owner","admin","operational_manager","sales_coordinator"].includes(role)} as NavigationItem, {label:"Kasir Store",href:"/pos/",visible:["owner","admin","operational_manager","warehouse_manager","warehouse_staff"].includes(role)||storeExtra.pos_view===true} as NavigationItem, {label:"CRM · Pelanggan",href:"/crm/",visible:profile?.is_active===true&&(["owner","admin"].includes(role)||storeExtra.crm_read===true)} as NavigationItem]
             .filter(
               (item) => item.visible
@@ -626,6 +628,8 @@ export default function Sidebar() {
               const Icon = NAV_ICONS[item.label] ?? Package;
 
               return (
+                <Fragment key={item.href}>
+                {dashboardStyle&&expanded&&item.href==="/quick-stock/"&&<div className="dashboard-side-label">Toko</div>}
                 <Link data-hp-menu="link"
                   key={item.href}
                   href={item.href}
@@ -650,19 +654,22 @@ export default function Sidebar() {
                     </span>
                   )}
                 </Link>
+                </Fragment>
               );
             })}
         </nav>
 
         <div className={`border-t border-white/10 py-3 ${expanded ? "px-3" : "px-1"}`}>
           {expanded && (
-            <div className="mb-3 min-w-0 rounded-xl bg-white/10 p-3">
+            <div className={`mb-3 min-w-0 rounded-xl bg-white/10 p-3 ${dashboardStyle?"dashboard-profile":""}`}>
+              {dashboardStyle&&<span className="dashboard-avatar" aria-hidden="true">{profileName.charAt(0).toUpperCase()}</span>}
+              <div className="min-w-0">
               <div className="truncate text-sm font-semibold text-white">
                 {profileName}
               </div>
               <div className="mt-1 truncate text-xs text-white/65">
                 {ROLE_LABELS[role] || role || "Loading..."}
-              </div>
+              </div></div>
             </div>
           )}
           {!expanded && (
@@ -723,15 +730,15 @@ export default function Sidebar() {
           aria-expanded={mobileOpen}
           aria-controls="wms-shared-navigation"
           onClick={() => setMobileOpen(true)}
-          className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/10 !text-white hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-wms-mint"
+          className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-wms-mint ${dashboardStyle?"bg-white/80 text-wms-ocean":"bg-white/10 !text-white hover:bg-white/20"}`}
         >
           <Menu aria-hidden="true" size={23} />
         </button>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-bold !text-white">Hi.PRIMA WMS</div>
-          <div className="truncate text-[11px] !text-white/70">PT Prima Berkah Mulia</div>
+          <div className={`truncate text-sm font-bold ${dashboardStyle?"text-wms-ocean":"!text-white"}`}>Hi.PRIMA WMS</div>
+          <div className={`truncate text-[11px] ${dashboardStyle?"text-wms-ocean":"!text-white/70"}`}>PT Prima Berkah Mulia</div>
         </div>
-        <span aria-label={`Profil ${mobileProfileName}`} title={mobileProfileName} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10 text-sm font-bold !text-white">
+        <span aria-label={`Profil ${mobileProfileName}`} title={mobileProfileName} className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-sm font-bold ${dashboardStyle?"bg-white/80 text-wms-ocean":"bg-white/10 !text-white"}`}>
           {mobileProfileName === "WMS User" ? <UserRound aria-hidden="true" size={19} /> : mobileProfileName.charAt(0).toUpperCase()}
         </span>
       </div>
