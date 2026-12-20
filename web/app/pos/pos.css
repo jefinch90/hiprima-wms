@@ -298,3 +298,5 @@ html[data-hiprima-native-printer="ready"] .hp-pos .tools .nativePrinterSettings{
 .hp-pos #paymentPanel:has(.paymentConfirmed) fieldset:disabled button[aria-pressed=true]{opacity:1;background:#236551;color:#fff}
 .hp-pos #paymentPanel:has(.paymentConfirmed) fieldset:disabled input[type=checkbox]:checked{opacity:1;accent-color:#236551}
 .hp-pos #paymentPanel:has(.paymentConfirmed) input.cash:disabled{opacity:1;color:var(--ink)}
+
+.hp-pos .correctionShiftHint{font-size:12px;line-height:1.4;color:#794d10;background:#fff5dd;border-radius:9px;padding:7px 10px;margin:6px 0 0;flex-basis:100%}

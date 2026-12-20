@@ -12,6 +12,7 @@ type CorrectionStatus={id:string;kind:string;status:"Menunggu"|"Disetujui"|"Dito
 export type Ticket=Partial<Close>&{correction?:CorrectionStatus|null;remaining?:Record<string,number>;edc_bank?:"BCA"|"BNI"|null;receipt_no?:string;original_receipt_no?:string|null;cashier_name?:string|null;gross?:number;promo?:{scope?:"sku"|"receipt";title:string;rev:number;saving:number};action:string;request:string;operator:string;time:string;style:Style;lines:Detail[];total:number;method:string;paid:number;change:number;kind?:string;delta:number;sale?:string;replacement?:Detail};
 type Case={id:string;sale_id:string;receipt_no?:string|null;requested?:string;sale_time?:string|null;requester_name?:string|null;edc_bank?:"BCA"|"BNI"|null;kind:string;reason:string;mine:boolean;status:string;parts:Detail[];delta:number;method:string;replacement?:Detail};
 type Task={op:string;p:Record<string,unknown>&{request:string}};
+type ShiftReturn={tab:"Riwayat";receipt:string;filter:string}|{tab:"Persetujuan";receipt:string;caseId:string};
 type Sample={method?:string;tender?:number|null;subtotal:number;saving:number;scope:string;total:number;linePromo:boolean;points:number;pilot:boolean;
  lines:Pick<Detail,"product"|"sku"|"color"|"size"|"qty"|"price"|"rack"|"discount">[]};
 type Props={newTransaction?:()=>void;lastTicket?:Ticket;printable:boolean;continuePayment:()=>void;backToCart:()=>void;issue:string;sample?:Sample;tab:string;setTab:(name:string)=>void;desk:Desk;busy:boolean;pending:boolean;storage:string;refresh:()=>Promise<void>;run:(job:()=>Promise<unknown>)=>Promise<void>;rpc:(op:string,p:object)=>Promise<unknown>;block:(b:boolean)=>void};
@@ -157,6 +158,8 @@ export function Operations({newTransaction,lastTicket,printable,continuePayment,
  const shiftOpened=summary?.opened?new Date(summary.opened):null;
  const [history,setHistory]=useState<Ticket[]>([]),[ticket,setTicket]=useState<Ticket>(),[previewTicket,setPreviewTicket]=useState<Ticket>(),[id,setId]=useState("");
  const [focusedCase,setFocusedCase]=useState<{id:string;receipt:string}|null>(null);
+ const [shiftReturn,setShiftReturn]=useState<ShiftReturn|null>(null);
+ useEffect(()=>{if(tab!=="Shift")setShiftReturn(null);},[tab]);
  const [cases,setCases]=useState<Case[]>([]),[racks,setRacks]=useState<Rack[]>([]),[chosen,setChosen]=useState<Case>();
  const [kind,setKind]=useState("Retur"),[reason,setReason]=useState("Ukuran"),[index,setIndex]=useState(0),[qty,setQty]=useState("1"),[dest,setDest]=useState("");
  const [query,setQuery]=useState(""),[options,setOptions]=useState<Detail[]>([]),[swap,setSwap]=useState<Detail>();
@@ -182,8 +185,8 @@ export function Operations({newTransaction,lastTicket,printable,continuePayment,
    resumedLoaded.current=true;
    if(["Riwayat","Persetujuan","Shift"].includes(tab))void run(()=>load(tab));
  },[tab]);
- function open(name:string,focus?:{id:string;receipt:string}){
-   reset();setFocusedCase(name==="Persetujuan"?focus??null:null);setNote("");setTab(name);setCases([]);setHistory([]);setId("");
+ function open(name:string,focus?:{id:string;receipt:string},returnAfterShift?:ShiftReturn){
+   setShiftReturn(name==="Shift"?returnAfterShift??null:null);reset();setFocusedCase(name==="Persetujuan"?focus??null:null);setNote("");setTab(name);setCases([]);setHistory([]);setId("");
    if(name!=="Lainnya")void run(async()=>{await refresh();await load(name);});
  }
  function send(op:string,fields:object={},mode:"new"|"retry"|"status"="new"){
@@ -208,6 +211,12 @@ export function Operations({newTransaction,lastTicket,printable,continuePayment,
      }else if(["approve","decline","execute"].includes(t.op)){
        setFocusedCase(null);setNote(t.op==="approve"?"Pengajuan berhasil disetujui. Pelaksanaan belum diproses.":t.op==="decline"?"Pengajuan berhasil ditolak.":"Pelaksanaan koreksi berhasil dicatat.");
        setTab("Persetujuan");setCases([]);await load("Persetujuan");await refresh();
+     }else if(t.op==="open"&&shiftReturn){
+       const target=shiftReturn;setShiftReturn(null);await refresh();
+       setNote("Shift berhasil dibuka. Lanjutkan "+(target.tab==="Riwayat"?"pengajuan":"pelaksanaan")+" koreksi "+target.receipt+".");
+       setTab(target.tab);
+       if(target.tab==="Riwayat"){setId(target.filter);setHistory([]);await load("Riwayat",target.filter);}
+       else{setFocusedCase({id:target.caseId,receipt:target.receipt});setCases([]);await load("Persetujuan");}
      }else{
        setTab("");setNote("Tercatat · "+t.p.request+(result.difference!=null?" · Selisih "+rp(result.difference):""));await refresh();
      }
@@ -265,6 +274,7 @@ export function Operations({newTransaction,lastTicket,printable,continuePayment,
  {preview&&!review&&<>{createPortal(<div className="posPrint">{paper}</div>,document.body)}
  {!original&&tab!=="Riwayat"&&<button disabled={encoding} onClick={()=>window.print()}>{reprint?"Cetak ulang":"Cetak tes · SIMULASI"}</button>}</>}
  {tab==="Shift"&&<>
+ {shiftReturn&&!desk.shift&&<p className="correctionShiftHint" role="status">Buka shift dengan modal awal aktual untuk melanjutkan koreksi <b>{shiftReturn.receipt}</b>. Setelah berhasil, sistem kembali ke struk tersebut.</p>}
  <div className="my-3 rounded-xl bg-emerald-50 p-3">
   <p className="font-bold">{desk.shift?"● Shift aktif":"Belum buka shift"}</p>
   {desk.shift&&shiftOpened&&Number.isFinite(shiftOpened.getTime())&&<p>Dibuka: {shiftDate.format(shiftOpened)} · {shiftTime.format(shiftOpened)} WIB</p>}
@@ -305,9 +315,10 @@ export function Operations({newTransaction,lastTicket,printable,continuePayment,
  {t.action==="checkout"&&<span className={"correctionBadge "+(voided?"voided":correctionLabel(t).tone)}>{voided?"Dibatalkan · Void selesai":correctionLabel(t).text}</span>}
  <div className="historyCardActions">
  <button type="button" className="light" aria-label={"Lihat struk "+receiptNo} aria-expanded={inspecting} disabled={busy||pending} onClick={()=>{reset();if(!inspecting)setPreviewTicket(t);}}>{inspecting?"Tutup struk":"Lihat struk"}</button>
- {eligible&&<button type="button" aria-label={"Ajukan koreksi "+receiptNo} aria-expanded={selected} disabled={locked||!desk.reversals||!desk.shift} onClick={()=>{reset();if(selected)return;setKind("Retur");setReason("Ukuran");setTicket(t);const first=t.lines.findIndex(l=>remainingQty(t,l)>0);setIndex(Math.max(0,first));void run(async()=>setRacks(await rpc("racks",{}) as Rack[]));}}>{selected?"Tutup koreksi":"Ajukan koreksi"}</button>}
+ {eligible&&<button type="button" aria-label={(!desk.shift&&desk.reversals?"Buka shift untuk koreksi ":"Ajukan koreksi ")+receiptNo} aria-expanded={selected} disabled={locked||!desk.reversals||(!desk.shift&&!desk.sales)} onClick={()=>{if(!desk.shift){open("Shift",undefined,{tab:"Riwayat",receipt:receiptNo,filter:t.receipt_no||t.request});return;}reset();if(selected)return;setKind("Retur");setReason("Ukuran");setTicket(t);const first=t.lines.findIndex(l=>remainingQty(t,l)>0);setIndex(Math.max(0,first));void run(async()=>setRacks(await rpc("racks",{}) as Rack[]));}}>{!desk.reversals?"Koreksi nonaktif":!desk.shift?"Buka shift dulu":selected?"Tutup koreksi":"Ajukan koreksi"}</button>}
  {t.action==="checkout"&&activeCorrection(t)&&t.correction&&<button type="button" className="light correctionHistoryLink" aria-label={"Lihat pengajuan "+receiptNo} disabled={locked} onClick={()=>open("Persetujuan",{id:t.correction!.id,receipt:receiptNo})}>Lihat pengajuan ›</button>}
  </div>
+ {eligible&&(!desk.reversals||!desk.shift||locked)&&<p className="correctionShiftHint">{!desk.reversals?"Fitur koreksi belum aktif. Hubungi supervisor.":locked?"Selesaikan permintaan yang sedang diproses terlebih dahulu.":desk.sales?"Shift belum aktif. Buka shift untuk mengajukan koreksi.":"Shift belum aktif. Hubungi supervisor."}</p>}
  </div>
  {inspecting&&<div className="historyInlinePreview"><div className="paperPreview">{paper}</div><button type="button" disabled={busy||encoding} onClick={()=>window.print()}>Cetak ulang</button></div>}
  {ticket?.request===t.request&&eligible&&<fieldset className="correctionRequestForm" disabled={locked||!desk.reversals||!desk.shift}>
@@ -351,7 +362,7 @@ export function Operations({newTransaction,lastTicket,printable,continuePayment,
  <div className="approvalBottom"><div className="approvalMoney"><small>{c.delta<0?"Pengembalian":c.delta>0?"Tambahan":"Tanpa selisih"}</small><strong>{rp(Math.abs(c.delta))}</strong><span>{c.method}{c.edc_bank?" · EDC "+c.edc_bank:""}</span></div>
  {desk.supervisor&&desk.reversals&&!c.mine&&c.status==="Menunggu"&&<div className="approvalActions"><button className="light" disabled={locked} onClick={()=>decide("decline")}>Tolak</button><button disabled={locked} onClick={()=>decide("approve")}>Setujui</button></div>}
  {c.mine&&c.status==="Menunggu"&&<small>Perlu supervisor lain</small>}
- {!desk.correction_only&&c.mine&&c.status==="Disetujui"&&<button disabled={locked||!desk.shift} aria-expanded={chosen?.id===c.id} onClick={()=>{setChosen(chosen?.id===c.id?undefined:c);setPhysical(false);setChecked(false);setEvidence("");}}> {chosen?.id===c.id?"Tutup":"Periksa pelaksanaan"}</button>}
+ {!desk.correction_only&&c.mine&&c.status==="Disetujui"&&<><button disabled={locked||!desk.reversals||(!desk.shift&&!desk.sales)} aria-expanded={chosen?.id===c.id} onClick={()=>{if(!desk.shift){open("Shift",undefined,{tab:"Persetujuan",receipt,caseId:c.id});return;}setChosen(chosen?.id===c.id?undefined:c);setPhysical(false);setChecked(false);setEvidence("");}}> {!desk.reversals?"Koreksi nonaktif":!desk.shift?"Buka shift dulu":chosen?.id===c.id?"Tutup":"Periksa pelaksanaan"}</button>{(!desk.reversals||!desk.shift||locked)&&<p className="correctionShiftHint">{!desk.reversals?"Fitur koreksi belum aktif. Hubungi supervisor.":locked?"Selesaikan permintaan yang sedang diproses terlebih dahulu.":desk.sales?"Shift belum aktif. Buka shift untuk mencatat pelaksanaan.":"Shift belum aktif. Hubungi supervisor."}</p>}</>}
  </div><details className="approvalDetails"><summary>Detail referensi</summary><p>ID pengajuan: {c.id}</p><p>ID transaksi: {c.sale_id}</p></details>
  {chosen?.id===c.id&&c.mine&&c.status==="Disetujui"&&!desk.correction_only&&<fieldset className="correctionExecute" disabled={locked||!desk.shift||!desk.reversals}>
  <legend>Pelaksanaan koreksi</legend>
