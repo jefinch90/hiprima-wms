@@ -1,4 +1,5 @@
 "use client";
+import {ActionLabel} from "./ActionLabel";
 import {useState} from "react";
 
 type Line={at_time:string;shift_id:string|null;method:string;cashier:string;receipt:string;entry:string;sku:string;product:string;qty:number;gross:number;net:number};
@@ -61,7 +62,7 @@ export default function SalesReport({rpc}:{rpc:(fields:object)=>Promise<unknown>
    <label>ID shift<input value={f.shift} maxLength={36} pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" onChange={e=>set("shift",e.target.value)} placeholder="Opsional"/></label>
    <label>Metode bayar<select value={f.method} onChange={e=>set("method",e.target.value)}>{["","Tunai","QRIS","Debit","Kredit","Transfer","Gratis"].map(x=><option key={x} value={x}>{x||"Semua"}</option>)}</select></label>
    <label>SKU persis<input value={f.sku} maxLength={100} onChange={e=>set("sku",e.target.value)} placeholder="Contoh: BZ40-Black"/></label>
-   <button disabled={busy}>{busy?"Memproses…":"Tampilkan laporan"}</button>
+   <button disabled={busy}><ActionLabel icon="report">{busy?"Memproses…":"Tampilkan laporan"}</ActionLabel></button>
   </form>
   {error&&<p role="alert">{error}</p>}
   {report&&t&&applied&&<>
@@ -70,15 +71,15 @@ export default function SalesReport({rpc}:{rpc:(fields:object)=>Promise<unknown>
    <div className="posReportMetrics">{stats.map(([k,v])=><div key={k}><small>{k}</small><b>{v}</b></div>)}</div>
    <p>Omzet bersih = bruto − diskon − nilai barang kembali + nilai pengganti. Angka non-tunai bukan konfirmasi settlement bank.</p>
    <div className="posReportMethods" aria-label="Neto per pembayaran">{Object.entries(report.methods).map(([k,v])=><span key={k}>{k} <b>{rp(v)}</b></span>)}</div>
-   <button className="light" type="button" disabled={busy||!t.row_count||Boolean(report.ledger_difference)} onClick={()=>void download()}>Unduh CSV detail struk & SKU</button>
+   <button className="light" type="button" disabled={busy||!t.row_count||Boolean(report.ledger_difference)} onClick={()=>void download()}><ActionLabel icon="download">Unduh CSV detail struk & SKU</ActionLabel></button>
    {report.rows.length?<div className="posReportScroll" tabIndex={0} aria-label="Detail penjualan POS">
    <table><thead><tr>{["Waktu WIB","Struk asal","Jenis","Kasir","Bayar","SKU / Produk","Qty","Neto"].map(x=><th key={x}>{x}</th>)}</tr></thead>
    <tbody>{report.rows.map((x,i)=><tr key={i}><td>{clock.format(new Date(x.at_time))}</td><td>{x.receipt}</td><td>{x.entry}</td><td>{x.cashier}</td><td>{x.method}</td><td>{x.sku}<br/><small>{x.product}</small></td><td>{x.qty}</td><td>{rp(x.net)}</td></tr>)}</tbody></table>
    </div>:<p>Tidak ada transaksi untuk filter ini.</p>}
    {t.row_count>PAGE&&<div className="row">
-    <button className="light" disabled={busy||offset===0} onClick={()=>void load(applied,offset-PAGE,report.snapshot)}>Sebelumnya</button>
+    <button className="light" disabled={busy||offset===0} onClick={()=>void load(applied,offset-PAGE,report.snapshot)}><ActionLabel icon="previous">Sebelumnya</ActionLabel></button>
     <small>{offset+1}–{offset+report.rows.length} dari {t.row_count}</small>
-    <button className="light" disabled={busy||offset+PAGE>=t.row_count||offset+PAGE>20000} onClick={()=>void load(applied,offset+PAGE,report.snapshot)}>Berikutnya</button>
+    <button className="light" disabled={busy||offset+PAGE>=t.row_count||offset+PAGE>20000} onClick={()=>void load(applied,offset+PAGE,report.snapshot)}><ActionLabel icon="next">Berikutnya</ActionLabel></button>
    </div>}
   </>}
  </div>;

@@ -1,4 +1,5 @@
 "use client";
+import {ActionLabel} from "./ActionLabel";
 import {useEffect,useRef,useState} from "react";
 
 export function validCameraCode(value:string){
@@ -85,11 +86,11 @@ export default function CameraScanner({onScan,onClose}:Props){
    return()=>{stop();document.removeEventListener("visibilitychange",hidden);window.removeEventListener("pagehide",stop);};
  },[]);
  return <dialog ref={dialog} className="posCameraDialog" aria-label="Scan barcode produk" onCancel={e=>{e.preventDefault();onClose();}}>
-  <div className="posCameraHeader"><b>Scan barcode produk</b><button type="button" className="light" onClick={onClose}>Tutup kamera</button></div>
+  <div className="posCameraHeader"><b>Scan barcode produk</b><button type="button" className="light" onClick={onClose}><ActionLabel icon="x">Tutup kamera</ActionLabel></button></div>
   <div className="posCameraVideo"><video ref={video} autoPlay muted playsInline aria-label="Pratinjau kamera belakang"/><span className="posCameraFrame" aria-hidden="true"/></div>
   {(torchAvailable||zoomLevels.length>1)&&<div className="posCameraTools">
-   {torchAvailable&&<button type="button" disabled={adjusting} onClick={()=>void adjust({torch:!torchOn},()=>setTorchOn(v=>!v))} aria-pressed={torchOn}>{torchOn?"Matikan lampu":"Nyalakan lampu"}</button>}
-   {zoomLevels.length>1&&<button type="button" disabled={adjusting} onClick={()=>void adjust({zoom:zoomLevels[1-zoomIndex]},()=>setZoomIndex(v=>1-v))}>{zoomIndex?"Zoom normal":"Perbesar barcode"}</button>}
+   {torchAvailable&&<button type="button" disabled={adjusting} onClick={()=>void adjust({torch:!torchOn},()=>setTorchOn(v=>!v))} aria-pressed={torchOn}><ActionLabel icon="torch">{torchOn?"Matikan lampu":"Nyalakan lampu"}</ActionLabel></button>}
+   {zoomLevels.length>1&&<button type="button" disabled={adjusting} onClick={()=>void adjust({zoom:zoomLevels[1-zoomIndex]},()=>setZoomIndex(v=>1-v))}><ActionLabel icon={zoomIndex?"unzoom":"zoom"}>{zoomIndex?"Zoom normal":"Perbesar barcode"}</ActionLabel></button>}
   </div>}
   <p role="status">{message}</p><small>Kamera hanya digunakan untuk membaca kode. Tidak ada foto atau video yang diunggah.</small>
  </dialog>;

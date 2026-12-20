@@ -387,3 +387,34 @@ html[data-hiprima-native-printer="ready"] .hp-pos .tools .nativePrinterSettings{
  .hp-pos-workspace[data-step="2"]{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
 }
 }
+
+/* Semantic icons reinforce labels without replacing them or altering actions. */
+@media screen {
+.posActionLabel{display:inline-flex;align-items:center;justify-content:center;gap:7px;vertical-align:middle;max-width:100%;min-width:0;line-height:1.3}
+.posActionIcon{flex:0 0 auto;display:block}
+.posActionLabel>span{min-width:0;overflow-wrap:anywhere}
+.hp-pos .posToolEntry{display:flex;align-items:center;gap:12px;flex:1;min-width:0}
+.hp-pos .posToolIcon{display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;border-radius:12px;color:#245c4d;background:#e3efe9}
+.hp-pos .tools .posToolEntry>span:last-child{font-size:inherit}
+.hp-pos .tools .posToolEntry b{font-weight:700}
+.hp-pos .tools .posToolEntry small{color:#536d61}
+.hp-pos-workspace .methods .posActionLabel{flex-direction:column;gap:5px;width:100%}
+.hp-pos-workspace .methods button{min-height:58px!important}
+.hp-pos-workspace .methods .posActionIcon{width:20px;height:20px}
+.hp-pos-workspace .cartPanel .remove .posActionLabel{gap:4px}
+.hp-pos-workspace .cartPanel .remove .posActionIcon{width:14px;height:14px}
+.hp-pos-workspace .reviewOrder .posActionIcon,.hp-pos-workspace .pay .posActionIcon{width:19px;height:19px}
+.hp-pos .historyCardActions button{min-height:44px}
+@media(max-width:960px){
+ .hp-pos-workspace .steps .posActionLabel{gap:6px}
+ .hp-pos-workspace .steps .posActionIcon{width:18px;height:18px}
+}
+@media(max-width:480px){
+ .hp-pos-workspace .panels form button .posActionLabel{flex-direction:column;gap:3px;font-size:12px}
+ .hp-pos-workspace .panels form button .posActionIcon{width:15px;height:15px}
+ .hp-pos-workspace .panels form button{padding:6px 10px;min-height:48px}
+ .hp-pos-workspace .panels form input{font-size:16px}
+ .hp-pos-workspace .methods button{font-size:12px}
+ .hp-pos .historyCardActions button{min-width:120px}
+}
+}
