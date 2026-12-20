@@ -231,13 +231,13 @@
 .posCameraHeader{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
 .posCameraHeader button{min-height:44px;padding:9px 12px;border:1px solid #c7d8cf;border-radius:10px;background:#e5f1e9;color:#205d49;font-weight:600}
 .posCameraVideo{position:relative;background:#152a24;border-radius:10px;overflow:hidden;display:grid;place-items:center}
-.posCameraVideo video{width:100%;height:min(62vh,540px);height:min(62dvh,540px);object-fit:contain;display:block}
+.posCameraVideo video{width:100%;height:min(48vh,480px);height:min(48dvh,480px);object-fit:contain;transform-origin:center;display:block}
 .posCameraFrame{position:absolute;inset:34% 6%;border:2px solid #fff;border-radius:9px;pointer-events:none;box-shadow:0 0 0 999px #0002}
 .posCameraFrame::after{content:"";position:absolute;left:6%;right:6%;top:50%;height:1px;background:#a3f3be}
 .posCameraTools{display:flex;gap:8px;margin-top:8px}
-.posCameraTools button{flex:1;min-height:40px;border:1px solid #c7d8cf;border-radius:9px;background:#e5f1e9;color:#205d49;font-weight:600}
+.posCameraTools button{flex:1;min-width:0;min-height:48px;border:1px solid #c7d8cf;border-radius:9px;background:#e5f1e9;color:#205d49;font-weight:600}
 .posCameraDialog p{margin:10px 0 5px;font-size:14px}
-.posCameraDialog small{font-size:12px;color:#536d61}
+.posCameraDialog small{font-size:12px;color:#536d61}.posCameraTools button:disabled{opacity:.65}.posCameraDialog{box-sizing:border-box}.posCameraHeader b{font-size:clamp(14px,3.8vw,16px)}.posCameraHeader button{flex-shrink:0}.posCameraVideo video{min-width:0;min-height:0}
 
 /* Riwayat: distinguish voided original sales from refund entries. */
 .hp-pos .historyCardGroup.isVoided{background:#eceff1}
@@ -457,3 +457,5 @@ html[data-hiprima-native-printer="ready"] .hp-pos .tools .nativePrinterSettings{
  .hp-pos-workspace .steps .posActionLabel{flex-direction:column;gap:3px;font-size:12px;white-space:nowrap}
  .hp-pos-workspace .steps .posActionLabel>span{overflow-wrap:normal}
 }
+
+@media(max-height:720px){.posCameraVideo video{height:min(40vh,420px);height:min(40dvh,420px)}.posCameraDialog{padding:10px}.posCameraDialog p{margin:7px 0 3px}.posCameraHeader{margin-bottom:8px}}

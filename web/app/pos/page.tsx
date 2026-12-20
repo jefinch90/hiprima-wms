@@ -89,6 +89,8 @@ export default function Store(){
  const [canRetryPending,setCanRetryPending]=useState(false);
  const [prepared,setPrepared]=useState<{key:string;request:string;until:number}>();
  const [prepIssue,setPrepIssue]=useState("");
+ const [safeRuntime,setSafeRuntime]=useState(false);
+ useEffect(()=>{try{const key="hiprima-pos-capability:"+crypto.randomUUID();localStorage.setItem(key,"1");sessionStorage.setItem(key,"1");const ok=localStorage.getItem(key)==="1"&&sessionStorage.getItem(key)==="1"&&typeof navigator.locks?.request==="function";localStorage.removeItem(key);sessionStorage.removeItem(key);setSafeRuntime(ok);}catch{setSafeRuntime(false);}},[]);
  const [receipt,setReceipt]=useState("");
  const [completed,setCompleted]=useState<{owner:string;ticket:Ticket}>();
  const lastTicket=completed?.owner===identity?completed?.ticket:undefined;
@@ -200,10 +202,10 @@ export default function Store(){
      if(step===2)setStep(1);
    }
  },[accepted,reviewKey,pending,armed,step,cart.length]);
- const ready=accepted&&paymentReady&&!!access?.shift&&!cart.some(x=>x.count>x.qty)&&(!live||!!quote);
+ const ready=safeRuntime&&accepted&&paymentReady&&!!access?.shift&&!cart.some(x=>x.count>x.qty)&&(!live||!!quote);
  const due=pending?.total??armed?.total??(live?total:total-saving);
  const gateEnabled=!!access?.sales&&!eventId&&!access.loyalty&&!access.correction_only;
- const prepareKey=gateEnabled&&accepted&&!frozen&&!blocked&&!!access?.shift&&(!live||!!quote)
+ const prepareKey=safeRuntime&&gateEnabled&&accepted&&!frozen&&!blocked&&!!access?.shift&&(!live||!!quote)
   &&(gift||method==="Tunai"||(staffEnabled&&total>0&&(method!=="Debit"||!!edc)))
   ?JSON.stringify({shift:access.shift,redeem,earn_step:access.earn_step,redeem_value:access.redeem_value,store:access.store,
      ...(live&&quote?{choice,promo:quote.stamp}:{}),total,method:gift?giftMethod:method,
@@ -244,6 +246,7 @@ export default function Store(){
    return()=>{stop=true;clearTimeout(job);clearTimeout(expiry);};
  },[db,identity,prepareKey]);
  function confirmTender(checked:boolean){
+   if(!safeRuntime)return;
    if(!gateEnabled){setConfirmed(checked);return;}
    if(!checked||!isPrepared||!prepared||!access||blocked||busy)return;
    const {request}=prepared;
@@ -856,13 +859,13 @@ export default function Store(){
  {invalidPoints?<p role="alert">Jumlah poin tidak valid.</p>:<p>Potongan {money(discount)} · Estimasi +{Math.floor(total/(access.earn_step||Infinity))} poin setelah transaksi berhasil.</p>}</>}
  </section>}
  {!pending&&<section id="paymentPanel" tabIndex={-1} data-reviewed={accepted||!!armed}><h2>Pembayaran</h2>
- {armed?<div className="paymentConfirmed" role="status"><b>{giftPayment?"Nota gratis dikonfirmasi":"Pembayaran dikonfirmasi"}</b><p>Belum tercatat sebagai struk. {giftPayment?"":"Jangan tagih ulang. "}Tekan Selesaikan transaksi.</p></div>:gateEnabled&&accepted&&<p role="status">{isPrepared?"Siap terima pembayaran":prepIssue||"Memeriksa pesanan. Jangan terima pembayaran dulu."}</p>}
+ {armed?<div className="paymentConfirmed" role="status"><b>{giftPayment?"Nota gratis dikonfirmasi":"Pembayaran dikonfirmasi"}</b><p>Belum tercatat sebagai struk. {giftPayment?"":"Jangan tagih ulang. "}Tekan Selesaikan transaksi.</p></div>:gateEnabled&&accepted&&<p role="status">{!safeRuntime?"Perangkat belum mendukung penyimpanan atau pengaman transaksi. Jangan terima pembayaran; gunakan Chrome terbaru.":isPrepared?"Siap terima pembayaran":prepIssue||"Memeriksa pesanan. Jangan terima pembayaran dulu."}</p>}
  {!accepted&&!pending&&!armed&&<div className="reviewGate"><p>{cart.length?"Periksa barang dan promo sebelum menerima pembayaran.":"Tambahkan barang untuk melanjutkan."}</p><button className="reviewOrder" disabled={!cart.length||frozen} onClick={()=>navigate(2)}><ActionLabel icon="review">Tinjau pesanan</ActionLabel></button></div>}
  <fieldset style={{display:"contents"}} disabled={!!armed||(!accepted&&!pending)}>{!giftPayment&&<div className="row methods">{methods.map(x=><button key={x} disabled={frozen} aria-pressed={tenderMethod===x} onClick={()=>{setMethod(x);setCash("");setCashError("");setConfirmed(false);setEdc("");}}><ActionLabel icon={paymentIcon(x)}>{x}</ActionLabel></button>)}</div>}
  {breakdown}
  <div className="amountDue"><span>Total tagihan{saving>0&&!live&&<small>Simulasi</small>}</span><strong>{money(due)}</strong></div>
  {giftPayment?<><p>Promo menutup seluruh tagihan. Tidak ada pembayaran.</p>
- <label><input type="checkbox" disabled={frozen||(gateEnabled&&!isPrepared)} checked={!!armed||confirmed} onChange={e=>confirmTender(e.target.checked)}/> Konfirmasi serahkan barang gratis</label></>:tenderMethod==="Tunai"?<>
+ <label><input type="checkbox" disabled={frozen||!safeRuntime||(gateEnabled&&!isPrepared)} checked={!!armed||confirmed} onChange={e=>confirmTender(e.target.checked)}/> Konfirmasi serahkan barang gratis</label></>:tenderMethod==="Tunai"?<>
  <label htmlFor="cashReceived">Uang diterima</label>
  <input className="cash" id="cashReceived" aria-label="Uang diterima" type="text" inputMode="numeric" autoComplete="off" placeholder="Nominal tunai" value={rupiah(tenderCash)} disabled={frozen}
    onPaste={e=>{
@@ -899,13 +902,13 @@ export default function Store(){
      onClick={()=>{setCash(String(amount));setCashError("");setConfirmed(false);}}>{i===0?"Uang Pas":money(amount)}</button>)}</div>}
  {!armed&&cashError?<p role="alert">{cashError}</p>:!tenderCash?<p>Masukkan nominal tunai.</p>:!!cart.length&&
    <div className="change" data-short={tenderPaid<due} role="status"><span>{tenderPaid<due?"Kurang bayar":tenderPaid===due?"Bayar pas":"Kembalian"}</span><strong>{money(Math.abs(tenderPaid-due))}</strong></div>}
- {access.sales&&<label><input type="checkbox" disabled={frozen||!cash||paid<total||!cart.length||(gateEnabled&&!isPrepared)} checked={!!armed||confirmed} onChange={e=>confirmTender(e.target.checked)}/> Tunai sudah diterima</label>}
+ {access.sales&&<label><input type="checkbox" disabled={frozen||!cash||paid<total||!cart.length||!safeRuntime||(gateEnabled&&!isPrepared)} checked={!!armed||confirmed} onChange={e=>confirmTender(e.target.checked)}/> Tunai sudah diterima</label>}
  </>:<>
  {tenderMethod==="Debit"&&<fieldset className="mt-2"><legend>Pilih mesin EDC</legend><div className="row" role="group" aria-label="Mesin EDC Debit">
  {banks.map(bank=><button type="button" className="light" key={bank} disabled={frozen||!staffEnabled} aria-pressed={tenderEdc===bank} onClick={()=>{setEdc(bank);setConfirmed(false);}}><ActionLabel icon="edc">EDC {bank}</ActionLabel></button>)}
  </div></fieldset>}
  <p>{tenderMethod==="Transfer"?<>Cek dana <b>{money(due)}</b> sudah masuk di rekening toko. Jangan mengandalkan screenshot pelanggan.</>:<>Periksa status berhasil dan nominal <b>{money(due)}</b> di {tenderMethod==="QRIS"?"aplikasi merchant":tenderMethod==="Debit"&&tenderEdc?"EDC "+tenderEdc:"terminal EDC"}.</>} POS hanya mencatat konfirmasi staf.</p>
- <label><input type="checkbox" disabled={frozen||!staffEnabled||(tenderMethod==="Debit"&&!edc)||!cart.length||total<=0||(gateEnabled&&!isPrepared)} checked={!!armed||confirmed} onChange={e=>confirmTender(e.target.checked)}/> {tenderMethod==="Transfer"?"Saya sudah memastikan dana masuk sebesar ":"Saya sudah memeriksa pembayaran "+tenderMethod+" berhasil sebesar "}{money(due)}.</label>
+ <label><input type="checkbox" disabled={frozen||!staffEnabled||(tenderMethod==="Debit"&&!edc)||!cart.length||total<=0||!safeRuntime||(gateEnabled&&!isPrepared)} checked={!!armed||confirmed} onChange={e=>confirmTender(e.target.checked)}/> {tenderMethod==="Transfer"?"Saya sudah memastikan dana masuk sebesar ":"Saya sudah memeriksa pembayaran "+tenderMethod+" berhasil sebesar "}{money(due)}.</label>
  {!staffEnabled&&<p>Konfirmasi staf belum aktif.</p>}
  </>}
  </fieldset>

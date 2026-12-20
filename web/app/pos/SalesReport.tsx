@@ -1,5 +1,6 @@
 "use client";
 import {ActionLabel} from "./ActionLabel";
+import {exportPosFile} from "./exportFile";
 import {useState} from "react";
 
 type Line={at_time:string;shift_id:string|null;method:string;cashier:string;receipt:string;entry:string;sku:string;product:string;qty:number;gross:number;net:number};
@@ -47,7 +48,7 @@ export default function SalesReport({rpc}:{rpc:(fields:object)=>Promise<unknown>
    const cols=["Waktu WIB","Struk asal","Jenis","Kasir","Shift","Pembayaran","SKU","Produk","Qty","Bruto baris (Rp)","Neto bertanda (Rp)"];
    const data=rows.map(x=>[clock.format(new Date(x.at_time)),x.receipt,x.entry,x.cashier,x.shift_id,x.method,x.sku,x.product,x.qty,x.gross,x.net]);
    const blob=new Blob(["\ufeff", ...[cols,...data].map(x=>x.map(csv).join(";")+"\r\n")],{type:"text/csv;charset=utf-8"});
-   const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="HiPRIMA-POS-STORE-"+applied.from+"-"+applied.to+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+   exportPosFile(blob,"HiPRIMA-POS-STORE-"+applied.from+"-"+applied.to+".csv");
   }catch{setError("Ekspor tidak lengkap. Muat ulang laporan atau pilih periode yang lebih pendek.");}
   finally{setBusy(false);}
  }

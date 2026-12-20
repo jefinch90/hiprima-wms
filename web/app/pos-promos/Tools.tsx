@@ -1,4 +1,5 @@
 "use client";
+import {exportPosFile} from "../pos/exportFile";
 import EventAdmin from "./EventAdmin";
 import ClearanceCandidates from "./ClearanceCandidates";
 import type {Row} from 'exceljs';
@@ -97,7 +98,7 @@ async function template(){
  info('2. Impor','WMS → Manajemen Promo → Harga Event → Import Excel. Pilih file ini. Tab panduan otomatis diabaikan.',42);
  info('3. Periksa','Validasi daftar, pastikan SKU, QC dan harga benar, lalu ajukan harga untuk persetujuan. Aktivasi event terpisah.',48);
  sheet.addRow(headers);sheet.columns=[{width:28},{width:18},{width:20},{width:20}];sheet.properties.defaultRowHeight=19;sheet.getColumn(1).numFmt='@';shade(sheet.getRow(1));sheet.views=[{state:'frozen',ySplit:1}];
- const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([await book.xlsx.writeBuffer() as ArrayBuffer]));link.download='Harga_Event.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000)
+ exportPosFile(new Blob([await book.xlsx.writeBuffer() as ArrayBuffer]),"Harga_Event.xlsx")
 }
 async function readBook(file:File){
  if(file.name.startsWith('~$'))throw Error('Ini file sementara Excel. Pilih file XLSX asli, bukan file yang diawali ~$');

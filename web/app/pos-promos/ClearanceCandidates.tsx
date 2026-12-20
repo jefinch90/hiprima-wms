@@ -1,4 +1,5 @@
 "use client";
+import {exportPosFile} from "../pos/exportFile";
 import {useState,useMemo,useEffect,useRef} from "react";
 import {ListFilter,Download,X,RefreshCw} from "lucide-react";
 import {createClient} from "@/utils/supabase/client";
@@ -42,7 +43,7 @@ async function workbook(rows:Ranked[],x:Result,financial:boolean){
  for(const [sh,n,end] of [[plan,6,21],[price,1,4]] as const){const row=sh.getRow(n);row.height=27;for(let i=1;i<=end;i++){const c=row.getCell(i);c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFEAF2EE"}};c.font={bold:true,color:{argb:"FF263B37"}};c.alignment={vertical:"middle",wrapText:true};c.border={bottom:{style:"thin",color:{argb:"FFB9CCC3"}}};}}
  plan.mergeCells("B2:G2");plan.getRow(2).height=27;for(const n of [2,3,4,5])plan.getCell("B"+n).alignment={vertical:"middle",wrapText:true};
  plan.views=[{state:"frozen",ySplit:6}];
- const data=await book.xlsx.writeBuffer();const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data as ArrayBuffer]));a.download="Kandidat_Clearance.xlsx";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+ const data=await book.xlsx.writeBuffer();exportPosFile(new Blob([data as ArrayBuffer]),"Kandidat_Clearance.xlsx");
 }
 export default function ClearanceCandidates({visible,financial}:{visible:boolean;financial:boolean}){
  const db=useMemo(()=>createClient(),[]),[open,setOpen]=useState(false),[data,setData]=useState<Result|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[qc,setQC]=useState<"DEFECT"|"NORMAL">("DEFECT"),[group,setGroup]=useState<Group|"all">("main"),[sort,setSort]=useState<CandidateSort>("recommendation"),[q,setQ]=useState(""),[page,setPage]=useState(0),[details,setDetails]=useState(false),[selected,setSelected]=useState<Set<string>>(new Set());
