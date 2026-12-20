@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -38,7 +39,7 @@ import {
   WarehouseScope,
   type WarehousePageProps,
 } from "@/components/WarehouseScope";
-import { downloadMovementExcel } from "./movementExport";
+import { downloadMovementExcel, excelDateWib } from "./movementExport";
 import { openMovementPrint } from "./postedPrint";
 import { createClient } from "@/utils/supabase/client";
 import {
@@ -59,7 +60,7 @@ type AppRole =
   | "warehouse_staff"
   | "viewer";
 
-type VendorPrint = { reference: string; posted_at: string; vendor_doc: string | null; lines: { sku: string; product: string; qc: string; quantity: number }[] };
+type VendorPrint = { reference: string; posted_at: string; vendor_doc: string | null; vendor_name?: string | null; lines: { sku: string; product: string; qc: string; quantity: number }[] };
 
 type MovementFilters = {
   search: string;
@@ -175,9 +176,10 @@ function ScopedPage({
   const [vendor, setVendor] = useState<VendorPrint | null>(null);
   const [vendorName, setVendorName] = useState("");
   const [vendorBusy, setVendorBusy] = useState(false);
-  useEffect(() => {
-    if (vendor) document.getElementById("posted-vendor-print-preview")?.scrollIntoView({block:"nearest"});
-  }, [vendor]);
+  const vendorDialog = useRef<HTMLDialogElement>(null);
+  const vendorRun = useRef(0);
+  const [vendorError, setVendorError] = useState("");
+  const [vendorReference, setVendorReference] = useState("");
   const [storeWrite,setStoreWrite]=useState(false);
   const [userRole, setUserRole] = useState<AppRole | null>(null);
   const [phase, setPhase] = useState<RuntimePhase | null>(null);
@@ -564,31 +566,56 @@ ${m.reason || ""}`, m.sales_channel || "—",
         ["Nama petugas", "Nama yang tersedia sesuai izin; bukan nama penyetuju."],
       ];
       const lines = auditRows.map(({key,row:m})=>[
-        String(m.movement_no), formatDate(m.created_at)+" WIB", tabLabels[key],
+        String(m.movement_no), excelDateWib(m.created_at), tabLabels[key],
         movementLabels[m.movement_type] ?? m.movement_type, outboundLabel(m),
         m.sku, m.product_name, m.product_code || "", Number(m.quantity),
         m.from_location || "", m.to_location || "", m.reference_no || "", m.reason || "",
         m.sales_channel || "", m.created_by ? actorNames[m.created_by] || "ID: "+m.created_by : "Tidak tersedia", m.notes || "",
       ]);
+      const byType = new Map<string,{type:string;subtype:string;movementCount:number;qty:number}>();
+      for (const {row} of auditRows) {
+        const type=movementLabels[row.movement_type] ?? row.movement_type;
+        const subtype=outboundLabel(row);
+        const key=JSON.stringify([type,subtype]);
+        const group=byType.get(key) ?? {type,subtype,movementCount:0,qty:0};
+        group.movementCount+=1;group.qty+=Number(row.quantity);
+        byType.set(key,group);
+      }
+      const rollups=[...byType.values()].sort((a,b)=>a.type.localeCompare(b.type,"id")||a.subtype.localeCompare(b.subtype,"id"));
       await downloadMovementExcel(scope,["No. movement","Waktu WIB","Kategori histori","Jenis","Subtipe Barang Keluar",
         "SKU","Produk","Kode produk","Qty","Gudang / rak asal","Gudang / rak tujuan","Referensi","Alasan",
-        "Kanal penjualan","Petugas","Catatan"],lines,localDate(new Date().toISOString()));
+        "Kanal penjualan","Petugas","Catatan"],lines,localDate(new Date().toISOString()),rollups);
     } catch {
       setPrintNotice("Excel belum bisa dibuat. Coba lagi atau persempit periode.");
     } finally { setExcelBusy(false); }
   }
 
-  async function prepareVendor(movementId: string) {
+  function resetVendorDialog() {
+    vendorRun.current += 1;
+    setVendorBusy(false);
+    setVendor(null);
+    setVendorError("");
+  }
+
+  async function prepareVendor(movementId: string, reference: string) {
     if (vendorBusy) return;
-    setVendorBusy(true); setVendor(null); setVendorName(""); setPrintNotice("");
+    const dialog=vendorDialog.current;
+    if (!dialog) return;
+    if (!dialog.open) dialog.showModal();
+    const run=++vendorRun.current;
+    setVendorBusy(true); setVendor(null); setVendorName(""); setVendorError(""); setVendorReference(reference);
     try {
-      const {data,error} = await supabase.rpc("wms_print_vendor_from_movement_v2",{p_movement_id:movementId});
+      const {data,error} = await supabase.rpc("wms_print_vendor_from_movement_v3",{p_movement_id:movementId});
+      if (run!==vendorRun.current) return;
       if (error) throw Error(error.message);
-      if (!data || !Array.isArray(data.lines) || !data.lines.length) throw Error("Daftar retur belum tersedia.");
+      if (!data || !Array.isArray(data.lines) || !data.lines.length || data.reference!==reference) {
+        throw Error("Dokumen retur belum terverifikasi. Tutup dan periksa baris yang dipilih.");
+      }
       setVendor(data as VendorPrint);
+      setVendorName(typeof data.vendor_name==="string" ? data.vendor_name : "");
     } catch(e) {
-      setPrintNotice(e instanceof Error ? e.message : "Daftar retur belum bisa dibuka.");
-    } finally { setVendorBusy(false); }
+      if (run===vendorRun.current) setVendorError(e instanceof Error ? e.message : "Daftar retur belum bisa dibuka.");
+    } finally { if (run===vendorRun.current) setVendorBusy(false); }
   }
 
   function printVendor() {
@@ -598,10 +625,10 @@ ${m.reason || ""}`, m.sales_channel || "—",
     const ok = openMovementPrint("Hi.PRIMA | Daftar Barang Retur Vendor", [
       "Lampiran pengiriman · Sudah diposting di WMS",
       `Referensi retur: ${vendor.reference} · ${formatDate(vendor.posted_at)} WIB`,
-      `Vendor: ${vendorName.trim() || "—"} · No. Surat Jalan / Retur Vendor: ${vendor.vendor_doc || "—"}`,
+      `Vendor: ${vendor.vendor_name || vendorName.trim() || "—"} · No. Surat Jalan / Retur Vendor: ${vendor.vendor_doc || "—"}`,
       `Total: ${formatNumber(total)} pcs · ${formatNumber(rows.length)} baris`,
-    ],["No.","SKU","Nama barang","Kondisi","Qty retur"],rows);
-    setPrintNotice(ok ? "" : "Izinkan popup di browser untuk membuka pratinjau cetak.");
+    ],["No.","SKU","Nama barang","Kondisi","Qty retur"],rows,false,`Total retur: ${formatNumber(total)} pcs`);
+    setVendorError(ok ? "" : "Izinkan popup di browser untuk membuka pratinjau cetak.");
   }
 
   function handleSearch(event: FormEvent<HTMLFormElement>) {
@@ -1006,20 +1033,41 @@ ${m.reason || ""}`, m.sales_channel || "—",
                 </div>
               </div>
               {printNotice && <p role="status" className="border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{printNotice}</p>}
-              {vendor && <section id="posted-vendor-print-preview" aria-label="Daftar retur untuk vendor" className="border-b border-slate-200 bg-wms-mint/30 px-4 py-3">
-                <p className="mb-2 font-semibold">Daftar untuk vendor · {vendor.reference} · {vendor.lines.length} baris</p>
-                <div className="flex flex-wrap items-end gap-3">
-                <label className="text-sm">Nama vendor (opsional)
-                  <input maxLength={120} value={vendorName} onChange={(e) => setVendorName(e.target.value)}
-                    className="mt-1 block rounded-lg border border-slate-300 px-3 py-2" placeholder="Isi untuk lampiran"/>
-                </label>
-                <button type="button" onClick={printVendor} className="inline-flex items-center gap-2 rounded-lg bg-wms-ocean px-3 py-2 text-sm font-semibold text-white">
-                  <Printer size={16} aria-hidden="true"/> Cetak Daftar Retur
-                </button>
-                <button type="button" onClick={() => setVendor(null)} className="rounded-lg border px-3 py-2 text-sm">Tutup</button>
+              <dialog ref={vendorDialog} id="posted-vendor-print-preview" aria-labelledby="posted-vendor-title"
+                onClose={resetVendorDialog}
+                className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-900/40">
+                <div className="space-y-4 p-4 sm:p-6">
+                  <div className="space-y-1">
+                    <h2 id="posted-vendor-title" className="text-xl font-semibold text-wms-ocean">Daftar Retur untuk Vendor</h2>
+                    <p className="break-words text-sm text-slate-600">Referensi: <strong>{vendor?.reference || vendorReference}</strong></p>
+                  </div>
+                  {vendorBusy && <p role="status" className="rounded-lg bg-slate-50 p-3 text-sm">Memuat daftar barang retur…</p>}
+                  {vendor && <>
+                    <div className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-sm">
+                      <b>{formatNumber(vendor.lines.reduce((n,item)=>n+item.quantity,0))} pcs</b> · {formatNumber(vendor.lines.length)} baris
+                    </div>
+                    <ul className="max-h-36 divide-y divide-slate-100 overflow-y-auto text-sm" aria-label="Barang dalam retur">
+                    {vendor.lines.map((item,i)=><li key={i} className="flex items-start justify-between gap-3 py-2">
+                      <span className="min-w-0 break-words"><b>{item.sku}</b> · {item.product}<span className="block text-xs text-slate-500">{item.qc}</span></span>
+                      <b className="shrink-0">{formatNumber(item.quantity)} pcs</b>
+                    </li>)}
+                    </ul>
+                    {vendor.vendor_name ? <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm">Vendor: <b>{vendor.vendor_name}</b><span className="mt-1 block text-xs text-slate-600">Tersimpan saat retur diposting.</span></p> :
+                    <label className="block text-sm">Nama vendor (opsional)
+                      <input maxLength={120} value={vendorName} onChange={(e)=>setVendorName(e.target.value)}
+                        className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2" placeholder="Isi hanya jika belum tercatat"/>
+                    </label>}
+                  </>}
+                  {vendorError && <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{vendorError}</p>}
+                  <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3">
+                    <button type="button" onClick={()=>vendorDialog.current?.close()} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">Tutup</button>
+                    <button type="button" onClick={printVendor} disabled={!vendor || vendorBusy}
+                      className="inline-flex items-center gap-2 rounded-lg bg-wms-ocean px-3 py-2 text-sm font-semibold text-white disabled:opacity-45">
+                      <Printer size={16} aria-hidden="true"/> Cetak Daftar Retur
+                    </button>
+                  </div>
                 </div>
-                <p className="mt-2 text-xs text-slate-600">Lampiran vendor tidak memuat nama petugas, rak, stok sisa, HPP, atau catatan internal.</p>
-              </section>}
+              </dialog>
 
               {classified.unclassified.length > 0 && !loading && (
                 <div
@@ -1140,7 +1188,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                             <div>{movement.reference_no ?? "–"}</div>
                             {movement.movement_type === "return_out" && movement.reference_no &&
                               (userRole === "owner" || userRole === "admin" || userRole === "warehouse_manager" || userRole === "warehouse_staff") && (
-                              <button type="button" disabled={vendorBusy} onClick={() => void prepareVendor(movement.movement_id)}
+                              <button type="button" aria-haspopup="dialog" aria-controls="posted-vendor-print-preview" disabled={vendorBusy} onClick={() => void prepareVendor(movement.movement_id,movement.reference_no!)}
                                 className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-teal-800 underline disabled:opacity-50">
                                 <Printer size={12} aria-hidden="true"/> Daftar untuk Vendor
                               </button>
