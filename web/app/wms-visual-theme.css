@@ -1,0 +1,81 @@
+/* Hi.PRIMA visual system. Screen-only; original layouts, states, access and print rules preserved. */
+@media screen {
+body[data-hp-theme="jakarta"] {
+  --wms-ocean:#0f2a2e; --wms-teal:#2a736f; --wms-cloud:#f4f7f6;
+  --hp-text:#0f2a2e; --hp-muted:#52666a; --hp-border:#d9e7e3;
+  --hp-background:#f4f7f6; --hp-shadow:0 12px 24px -18px #0f2a2e24;
+  --hp-theme-background:radial-gradient(700px 420px at 92% -6%,#d2e9e2 0,transparent 65%),radial-gradient(600px 400px at -4% 100%,#f7e3cf 0,transparent 65%),radial-gradient(500px 300px at 45% 40%,#e8e9f5 0,transparent 72%),#f4f7f6;
+  --hp-theme-hero:radial-gradient(circle at 96% 120%,#ffffff16 0 120px,transparent 121px),radial-gradient(#ffffff13 1px,transparent 1.5px) 0 0/20px 20px,linear-gradient(135deg,#1b464a,#2a6a6b);
+  background:var(--hp-theme-background);font-family:"Dashboard Jakarta",Arial,sans-serif;color:#0f2a2e;
+}
+/* Apply canvas without moving or resizing route-specific content. */
+body[data-hp-theme="jakarta"] :is(main[data-wms-module],main[data-wms-operational],main[data-wms-v661],main[data-hp-theme-surface],main.hp-promo,main.hp-pos,main.qsMain):not([data-wms-executive]) {
+ background:var(--hp-theme-background);
+ font-family:"Dashboard Jakarta",Arial,sans-serif;
+}
+body[data-hp-theme="jakarta"] main[data-wms-module]:not([data-wms-executive]) {
+ --wms-module-ink:#0f2a2e; --wms-module-dark:#2a736f; --wms-module-accent:#2a736f; --wms-module-tint:#e7f2ee;
+}
+/* Preserve colored module hero contrast and existing button states. */
+body[data-hp-theme="jakarta"] main[data-wms-module]:not([data-wms-module="auth"],[data-wms-executive]) :is([data-wms-hero],header:has([data-wms-page-title]),main[data-wms-module="production"] > div > div:has(> div > [data-wms-page-title]),main[data-wms-module="sales"] > div > div:has(> [data-wms-page-title])) {
+ background:var(--hp-theme-hero);border-radius:24px;box-shadow:0 12px 24px -18px #0f2a2e50;
+}
+body[data-hp-theme="jakarta"] main[data-wms-operational] header:first-of-type:has(h1),
+body[data-hp-theme="jakarta"] :is(.inbound-header,.outbound-header){background:var(--hp-theme-hero)!important;border-radius:24px}
+body[data-hp-theme="jakarta"] main:not([data-wms-executive]) :is([data-wms-card],[data-hp-kpi],[data-hp-v6-metric]) {
+ border-radius:20px;box-shadow:var(--hp-shadow);
+}
+body[data-hp-theme="jakarta"] main:not([data-wms-executive]) :is([data-wms-card], [data-wms-quick], [data-wms-empty]) {border-color:#dce7e3;}
+body[data-hp-theme="jakarta"] main[data-wms-module]:not([data-wms-executive]) [data-wms-quick] a {
+ border-radius:16px;border-color:#d3e8e1;
+}
+body[data-hp-theme="jakarta"] main[data-wms-module]:not([data-wms-executive]) [data-wms-quick] a > svg:first-child {background:#e6f3ee;color:#2f6f5e;}
+body[data-hp-theme="jakarta"] main[data-wms-module]:not([data-wms-executive]) [data-wms-quick] a:nth-child(4n+2)>svg:first-child {background:#e6eef7;color:#3f6fa0;}
+body[data-hp-theme="jakarta"] main[data-wms-module]:not([data-wms-executive]) [data-wms-quick] a:nth-child(4n+3)>svg:first-child {background:#faeedf;color:#a8612f;}
+body[data-hp-theme="jakarta"] main[data-wms-module]:not([data-wms-executive]) [data-wms-quick] a:nth-child(4n+4)>svg:first-child {background:#eeeaf7;color:#6e5da0;}
+body[data-hp-theme="jakarta"] main[data-wms-module]:not([data-wms-executive]) thead th {background-color:#e7f2ee;color:#244a48;}
+body[data-hp-theme="jakarta"] :is(main[data-wms-module],main[data-wms-v661],main[data-hp-theme-surface],main.hp-promo,main.qsMain):not([data-wms-executive]) :is(input,select,textarea,button,a):focus-visible {outline:2px solid #2a736f;outline-offset:2px;}
+body[data-hp-theme="jakarta"] :is(main[data-wms-module],main[data-wms-v661],main[data-hp-theme-surface],main.hp-promo,main.qsMain):not([data-wms-executive]) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=hidden]),select,textarea){border-radius:12px;}
+body[data-hp-theme="jakarta"] :is(main[data-wms-module],main[data-hp-theme-surface],main.hp-promo):not([data-wms-executive]) :is(button,a).bg-wms-teal {background-color:#2a736f;color:white;}
+body[data-hp-theme="jakarta"] :is([data-hp-v4-login-panel],[data-hp-v6-auth-panel]) {border-radius:28px;border-color:#d9e7e3;box-shadow:0 20px 48px -26px #1e464680;}
+body[data-hp-theme="jakarta"] main[data-wms-module="auth"] {background:var(--hp-theme-background);}
+body[data-hp-theme="jakarta"] main[data-wms-module="auth"] button[type=submit] {background:#2a736f;color:#fff;}
+/* POS and Clearance retain their tap targets, checkout steps, payment colors, product photos and receipt dimensions. */
+body[data-hp-theme="jakarta"] main.hp-pos {--ink:#183d32;--edge:#d9e7e3;}
+body[data-hp-theme="jakarta"] main.hp-pos section {border-radius:20px;box-shadow:var(--hp-shadow);}
+body[data-hp-theme="jakarta"] main.hp-pos .thumb {border-radius:12px;}
+body[data-hp-theme="jakarta"] main.hp-pos .thermal58 {font-family:system-ui,sans-serif;}
+body[data-hp-theme="jakarta"] main.hp-promo :is(section,article,div).bg-white:is(.rounded-lg,.rounded-xl,.rounded-2xl) {border-radius:20px;box-shadow:var(--hp-shadow);}
+body[data-hp-theme="jakarta"] main[data-hp-theme-surface="crm"] :is(header,section) {border-radius:20px;box-shadow:var(--hp-shadow);}
+body[data-hp-theme="jakarta"] main.qsMain :is(.qsSearch,.qsCard) {border-radius:20px;box-shadow:var(--hp-shadow);}
+body[data-hp-theme="jakarta"] main.qsMain .qsHeader {background:#f4f7f6;}
+body[data-hp-theme="jakarta"] main.qsMain .qsButton {border-radius:12px;}
+/* Scoped light version of the existing access-controlled sidebar. */
+body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"][data-expanded]{border-radius:24px;border:1px solid #d9e7e3;background:linear-gradient(180deg,#fff,#e8f4f0)!important;box-shadow:0 20px 40px -24px #1e464640;color:#3e5a66}
+body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"][data-expanded]>div{background:transparent!important;box-shadow:none!important;border-radius:24px;padding:5px 4px}
+body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"][data-expanded] :is(.text-white,.text-white\/65,.text-white\/70,.text-white\/75,.text-white\/80){color:#3e5a66!important}
+body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"][data-expanded] .bg-wms-teal{background:linear-gradient(135deg,#2a736f,#3b8c86)!important;color:white!important}
+body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"][data-expanded] nav{scrollbar-width:thin;scrollbar-color:#c6dcd5 transparent}
+body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"][data-expanded] [data-hp-menu]{padding:5px 8px!important;min-height:42px;border-radius:13px;color:#3e5a66!important;background:transparent!important;box-shadow:none!important}
+body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"][data-expanded] [data-hp-menu]::before{display:none!important;content:none!important}
+body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"][data-expanded] [data-hp-menu] svg:first-child{display:block!important;box-sizing:content-box;width:18px;height:18px;padding:6px;border-radius:9px;background:#e8f1ef;color:#2a736f;flex:none}
+body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"][data-expanded] [data-hp-menu] span{font-size:12px;line-height:1.4;font-weight:650;color:inherit!important}
+body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"][data-expanded] [data-hp-menu]:hover{background:#eef4f2!important}
+body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"][data-expanded] [data-hp-menu][aria-current="page"]{background:linear-gradient(135deg,#2a736f,#3b8c86)!important;color:white!important;box-shadow:0 8px 16px -10px #2a736f!important}
+body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"][data-expanded] [data-hp-menu][aria-current="page"] svg:first-child{background:#ffffff38;color:white!important}
+body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"][data-expanded] .dashboard-side-label{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:#647b79;padding:10px 8px 2px}
+body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"][data-expanded] .dashboard-profile{display:flex;align-items:center;gap:9px;background:#f2f6f5;border:1px solid #e1ebe7}
+body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"][data-expanded] .dashboard-avatar{width:36px;height:36px;display:grid;place-items:center;flex:none;border-radius:50%;background:linear-gradient(135deg,#2a736f,#3b8c86);color:white;font-weight:800}
+body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"][data-expanded] [aria-label="Keluar"]{border:1px solid #dbe7e4}
+body[data-hp-theme="jakarta"] [data-hp-mobile-toolbar]{background:#e3f0ec!important;border:1px solid #d9e7e3;border-radius:16px}
+body[data-hp-theme="jakarta"] [data-hp-mobile-toolbar] :is(button,span,div){color:#244a48!important}
+
+/* Preserve collapsed sidebar and mobile modal; dashboard alone keeps its floating spacing. */
+body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"][data-expanded="false"] [data-hp-menu] {padding-inline:4px!important;}
+body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"][data-expanded="false"] [data-hp-menu] svg:first-child {padding:5px;}
+body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"][role=dialog]{border-radius:0;}
+body[data-hp-theme="jakarta"] aside[data-hp-sidebar="shared"] button:focus-visible {outline-color:#2a736f;}
+@media(max-width:640px){
+ body[data-hp-theme="jakarta"] main:not([data-wms-executive]) :is([data-wms-card],[data-hp-kpi],[data-hp-v6-metric]) {border-radius:16px;}
+}
+}

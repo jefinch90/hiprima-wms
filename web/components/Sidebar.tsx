@@ -97,7 +97,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   "CRM · Pelanggan": Users,
 };
 
-export default function Sidebar({dashboardStyle=false}:{dashboardStyle?:boolean} = {}) {
+export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} = {}) {
   const pathname = usePathname();
   const router = useRouter();
   const isProductionPlanningPath =
@@ -117,7 +117,7 @@ export default function Sidebar({dashboardStyle=false}:{dashboardStyle?:boolean}
     useState(false);
   const [desktopHovered, setDesktopHovered] = useState(false);
   const [desktopFocused, setDesktopFocused] = useState(false);
-  const [desktopPinned, setDesktopPinned] = useState(dashboardStyle);
+  const [desktopPinned, setDesktopPinned] = useState(dashboardStyle && (pathname === "/" || pathname === ""));
   const mobilePanelRef = useRef<HTMLElement>(null);
   const mobileCloseRef = useRef<HTMLButtonElement>(null);
   const mobileTriggerRef = useRef<HTMLButtonElement>(null);

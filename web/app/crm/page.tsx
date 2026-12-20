@@ -67,7 +67,7 @@ export default function StoreCrm(){
  function back(){++generation.current;select("");setDetail(undefined);setError("");setBusy(false);}
  const stat=list?.stats;
  const p=detail?.profile,t=detail?.summary,l=detail?.loyalty;
- return <div className="flex min-h-screen bg-[#f4f6f2] text-[#183d32]"><Sidebar/><main className="min-w-0 flex-1 space-y-4 p-3 sm:p-6 lg:p-8">
+ return <div className="flex min-h-screen bg-[#f4f6f2] text-[#183d32]"><Sidebar/><main data-hp-theme-surface="crm" className="min-w-0 flex-1 space-y-4 p-3 sm:p-6 lg:p-8">
   <header className={card}><div className="text-xs font-semibold tracking-wider text-emerald-800">CRM · GUDANG OFFLINE STORE</div><h1 className="mt-1 text-2xl font-bold">Pelanggan</h1>
   <p className="mt-1 text-sm text-emerald-950/75">Data dari struk WMS POS yang tertaut. Transaksi tamu dan histori iSeller tidak termasuk.</p></header>
   {error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-900">{error}</p>}

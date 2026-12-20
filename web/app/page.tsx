@@ -43,7 +43,6 @@ import {
 } from "@/components/wms/DesignSystem";
 import { createClient } from "@/utils/supabase/client";
 import DashboardLegacy from "./DashboardLegacy";
-import "./dashboard-redesign.css";
 
 type DB = ReturnType<typeof createClient>;
 
