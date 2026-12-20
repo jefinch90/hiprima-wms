@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
 import Clearance from "./Clearance";
+import {Camera, ScanLine, ShoppingBag, Boxes, Maximize2, Minimize2, MoreHorizontal} from "lucide-react";
 import {SearchPhoto,photoColorKey,photoPath,type Photo,type PhotoRow} from "./ProductPhoto";
 import QuickStockView from "../quick-stock/QuickStockView";
 import Sidebar from "@/components/Sidebar";
@@ -708,17 +709,17 @@ export default function Store(){
  </main></div>;
  if(quickStock&&!eventId&&!frozen&&!panel&&step<2)return <QuickStockView onBack={()=>{setQuickStock(false);requestAnimationFrame(()=>scan.current?.focus());}}/>;
  if(eventId)return <div className="flex min-h-screen" data-pos-full={full}><Sidebar/><Clearance key={identity+eventId} id={eventId} store={access.store} identity={identity} cashierName={access.cashier_name} style={access.style} toggle={toggleScreen} full={full}/></div>;
- return <div className="flex min-h-screen" data-pos-full={full}><Sidebar/><main className="hp-pos" data-step={step} data-tools={!!panel}>
- <header><div><h1>Kasir Store</h1><small>Gudang Offline Store</small>
- <p className="mt-1 text-sm break-words">Kasir: <b>{access.cashier_name||"Nama akun belum diisi"}</b> · {access.shift?"Shift aktif":"Belum buka shift"}</p></div>
- {!frozen&&!panel&&step<2&&<button type="button" onClick={()=>{setCameraOpen(false);setQuickStock(true);window.scrollTo(0,0);}} className="inline-flex items-center min-h-10 rounded-lg border border-teal-700 px-3 py-2 text-sm font-semibold text-teal-800 bg-white" title="Cek stok tanpa mengubah keranjang">Cek stok</button>}
- <button className="screenMode light" type="button" aria-pressed={full} onClick={toggleScreen}>{full?"Keluar layar penuh":"Layar penuh"}</button>
- {panel!=="Struk transaksi"&&<button className="more" aria-expanded={!!panel} disabled={busy||!!armed} onClick={()=>showPanel(panel?"":"Lainnya")}>{panel?"← Ke kasir":"Lainnya ⋯"}</button>}</header>
+ return <div className="flex min-h-screen" data-pos-full={full}><Sidebar/><main className="hp-pos hp-pos-workspace" data-step={step} data-tools={!!panel} data-reviewed={accepted||!!armed}>
+ <header className="cashierHeader"><div className="cashierIdentity"><div className="cashierTitle"><small>POS Reguler · Offline Store</small><h1>Kasir Store</h1></div>
+ <p className="cashierMeta"><b>{access.cashier_name||"Nama akun belum diisi"}</b><span className="shiftBadge" data-open={!!access.shift}>{access.shift?"Shift aktif":"Belum buka shift"}</span></p></div><div className="cashierActions">
+ {!frozen&&!panel&&step<2&&<button type="button" onClick={()=>{setCameraOpen(false);setQuickStock(true);window.scrollTo(0,0);}} className="light cashierTool" title="Cek stok tanpa mengubah keranjang"><Boxes size={17} aria-hidden="true"/> Cek stok</button>}
+ <button className="screenMode light cashierTool" type="button" aria-pressed={full} onClick={toggleScreen}>{full?<Minimize2 size={16} aria-hidden="true"/>:<Maximize2 size={16} aria-hidden="true"/>}{full?"Keluar layar penuh":"Layar penuh"}</button>
+ {panel!=="Struk transaksi"&&<button className="more" aria-expanded={!!panel} disabled={busy||!!armed} onClick={()=>showPanel(panel?"":"Lainnya")}>{panel?"← Ke kasir":<>Lainnya <MoreHorizontal size={17} aria-hidden="true"/></>}</button>}</div></header>
  {screenHint&&<p role="status">{screenHint}</p>}
  {!access.sales&&<p className="banner pilot"><b>Pilot · Penjualan terkunci</b> · Stok tidak dipesan.</p>}
  <Operations newTransaction={newTransaction} lastTicket={lastTicket} printable={accepted&&!!sample?.pilot} sample={sample} continuePayment={continuePayment} backToCart={backToCart} issue={promoIssue} tab={panel} setTab={showPanel} key={identity} desk={access} storage={storage} busy={busy} pending={!!pending||!!armed} refresh={refresh} run={run} rpc={rpc} block={setBlocked}/>
  {!pending&&<nav className="steps">{["Produk","Keranjang","Bayar"].map((label,n)=><button key={label} aria-pressed={step===n} disabled={!!armed} onClick={()=>navigate(n)}>{label}</button>)}</nav>}
- {!panel&&access.sales&&!access.shift&&<p className="banner">Buka shift di Lainnya → Shift.</p>}
+ {!panel&&access.sales&&!access.shift&&<div className="banner shiftStart"><div><b>Shift belum dibuka</b><p>Buka shift dengan modal awal aktual sebelum menerima pembayaran.</p></div><button type="button" disabled={frozen} onClick={()=>showPanel("Shift")}>Buka shift</button></div>}
  {panel==="Pembatalan tertunda"&&access.supervisor&&!access.correction_only&&<div className="desk" aria-label="Antrean pembatalan">
    <button className="light" disabled={busy} onClick={()=>void run(readCancelQueue)}>Muat permintaan</button>
    {cancelLoaded&&!cancelRows.length&&<p>Tidak ada permintaan pembatalan menunggu.</p>}
@@ -780,16 +781,16 @@ export default function Store(){
  </>}
  </div>}
  {access.sc_correction&&<a className="light reviewOrder" href="/pos/?persetujuan=1">Persetujuan Koreksi STORE</a>}
- <div className="row scanHeading"><h2>Scan atau cari produk</h2><button type="button" className="light cameraTrigger" aria-haspopup="dialog" disabled={frozen} onClick={()=>{setStep(0);setCameraOpen(true);}}>Scan kamera</button></div>
+ <div className="row scanHeading"><h2>Scan atau cari produk</h2><button type="button" className="light cameraTrigger" aria-haspopup="dialog" disabled={frozen} onClick={()=>{setStep(0);setCameraOpen(true);}}><Camera size={17} aria-hidden="true"/> Scan kamera</button></div>
  {cameraOpen&&!panel&&!frozen&&step===0&&<CameraScanner onClose={()=>{setCameraOpen(false);requestAnimationFrame(()=>scan.current?.focus());}} onScan={value=>{setCameraOpen(false);setQuery(value);searchProduct(value,true);}}/>}
  <form onSubmit={e=>{e.preventDefault();searchProduct(query);}}><input ref={scan} autoFocus aria-label="SKU atau barcode" placeholder="Barcode, SKU atau nama" enterKeyHint="search" value={query} disabled={frozen} onKeyDown={e=>{if(e.key==="Enter"&&!e.nativeEvent.isComposing){e.preventDefault();if(!e.repeat)searchProduct(query,false,true);}}} onChange={e=>{serial.current++;setQuery(e.target.value);setSearchMessage("");setScanStatus("");setSearched(false);setItems([]);}}/><button disabled={frozen||!query.trim()}>Cari</button>
  <button type="button" className="light resetSearch" aria-label="Reset pencarian" onClick={()=>{
    serial.current++;setSearchMessage("");setScanStatus("");setItems([]);setPhotos({});setSearched(false);setQuery("");
    refocus.current=true;scan.current?.focus();
  }}>Reset</button></form>{searchMessage&&<p role="alert">{searchMessage}</p>}{scanStatus&&<p role="status" className="rounded-lg bg-teal-50 p-2 font-semibold text-teal-900">{scanStatus}</p>}
- <p>{eventId?"Simulasi harga event · Pilih QC dan rak fisik. Tanpa diskon tambahan.":"Scan / Enter kode persis: tambah 1 pcs dari Lt. 2. Klik Cari untuk lihat saja. Display selalu dikonfirmasi."}</p>
+ <p>{eventId?"Simulasi harga event · Pilih QC dan rak fisik. Tanpa diskon tambahan.":"Scan kode persis untuk tambah 1 pcs dari Lt. 2. Klik Cari untuk lihat saja. Display perlu konfirmasi."}</p>
  {items.length>=60&&<p role="status">Hasil dibatasi. Ketik SKU lebih lengkap untuk mencari varian lain.</p>}
- {!items.length&&<div className="empty">{searched?"Tidak ada varian siap jual. Cek SKU, stok dan harga.":eventId?"Scan lalu pilih kondisi dan rak.":"Tekan Enter setelah scan. Ikuti rak yang disarankan."}</div>}
+ {!items.length&&<div className="empty productEmpty"><ScanLine size={32} aria-hidden="true"/><b>{searched?"Tidak ada varian siap jual":"Siap scan produk"}</b><span>{searched?"Cek SKU, stok dan harga.":"Scan barcode atau ketik SKU/nama produk di atas."}</span></div>}
  {matchGroups.map(group=>{
    const {primary,display}=pickRack(group,cart);
    const r=primary??group[0];
@@ -804,12 +805,11 @@ export default function Store(){
    </article>;
  })}
  </section><div className="rail">
- <div className="billTop"><div><small>Total tagihan{saving&&!live?" · Simulasi":""}</small><b>{money(due)}</b></div>
- <button disabled={!!armed} onClick={()=>navigate(2)}>Bayar ↓</button></div>
+
  <section className="cartPanel" inert={!!armed}>
  {removed&&<div className="banner">{removed.sku} · {source(removed,!eventId)} × {removed.count} dihapus <button disabled={frozen} onClick={undo}>Urungkan</button></div>}
  <h2>Keranjang <small>{cart.reduce((n,r)=>n+r.count,0)} pcs</small></h2>
- {!cart.length&&<p>Belum ada barang.</p>}
+ {!cart.length&&<div className="cartEmpty"><ShoppingBag size={28} aria-hidden="true"/><b>Keranjang masih kosong</b><p>Barang yang dipilih akan tampil di sini.</p></div>}
  {cartGroups.map(group=>{
    const first=group[0];
    return <article key={eventId?key(first):first.variant} className="cartSku">
@@ -841,18 +841,18 @@ export default function Store(){
  {quote&&eventId&&<small>Harga Event diterapkan · Tanpa diskon tambahan.</small>}
  {quote&&!saving&&!eventId&&<small>{choice==="none"?"Harga normal · tanpa promo":"Tidak ada promo yang sesuai."}</small>}
  {breakdown}
- <div className="sum">{saving&&!live?"Total simulasi":"Total"} <b>{money(due)}</b></div>
- </section><section aria-label="Loyalty" inert={!!armed}>
+ <div className="sum">{saving&&!live?"Total simulasi":"Total tagihan"} <b>{money(due)}</b></div>
+ </section>{access.loyalty&&<section aria-label="Loyalty" inert={!!armed}>
  <h2>Loyalty <small>{member?customer?.balance+" poin":access.loyalty?"Keanggotaan":"Belum aktif"}</small></h2>
  {!access.loyalty?<p>Perolehan dan penukaran poin terkunci.</p>:!customer?<p>Pilih pelanggan untuk melihat saldo.</p>:!member?
  <><label><input type="checkbox" disabled={frozen} checked={optIn} onChange={e=>setOptIn(e.target.checked)}/> Pelanggan setuju menjadi anggota loyalty</label>
  <button disabled={!optIn||frozen} onClick={join}>Daftar anggota</button></>:
  <><label>Tukar poin · Maks. {limit}<input type="number" min={0} max={limit} disabled={frozen||!access.sales} value={redemption} onChange={e=>{setRedemption(e.target.value);setConfirmed(false);setEdc("");}}/></label>
  {invalidPoints?<p role="alert">Jumlah poin tidak valid.</p>:<p>Potongan {money(discount)} · Estimasi +{Math.floor(total/(access.earn_step||Infinity))} poin setelah transaksi berhasil.</p>}</>}
- </section>
- {!pending&&<section id="paymentPanel" tabIndex={-1}><h2>Pembayaran</h2>
+ </section>}
+ {!pending&&<section id="paymentPanel" tabIndex={-1} data-reviewed={accepted||!!armed}><h2>Pembayaran</h2>
  {armed?<div className="paymentConfirmed" role="status"><b>{giftPayment?"Nota gratis dikonfirmasi":"Pembayaran dikonfirmasi"}</b><p>Belum tercatat sebagai struk. {giftPayment?"":"Jangan tagih ulang. "}Tekan Selesaikan transaksi.</p></div>:gateEnabled&&accepted&&<p role="status">{isPrepared?"Siap terima pembayaran":prepIssue||"Memeriksa pesanan. Jangan terima pembayaran dulu."}</p>}
- {!accepted&&!pending&&!armed&&<button className="light reviewOrder" disabled={!cart.length||frozen} onClick={()=>navigate(2)}>Tinjau pesanan</button>}
+ {!accepted&&!pending&&!armed&&<div className="reviewGate"><p>{cart.length?"Periksa barang dan promo sebelum menerima pembayaran.":"Tambahkan barang untuk melanjutkan."}</p><button className="reviewOrder" disabled={!cart.length||frozen} onClick={()=>navigate(2)}>Tinjau pesanan</button></div>}
  <fieldset style={{display:"contents"}} disabled={!!armed||(!accepted&&!pending)}>{!giftPayment&&<div className="row methods">{methods.map(x=><button key={x} disabled={frozen} aria-pressed={tenderMethod===x} onClick={()=>{setMethod(x);setCash("");setCashError("");setConfirmed(false);setEdc("");}}>{x}</button>)}</div>}
  {breakdown}
  <div className="amountDue"><span>Total tagihan{saving>0&&!live&&<small>Simulasi</small>}</span><strong>{money(due)}</strong></div>
@@ -907,6 +907,6 @@ export default function Store(){
  {accepted&&sample?.pilot&&<button type="button" className="light printSample" disabled={frozen} onClick={()=>window.print()}>Cetak · SIMULASI</button>}
  <button className="pay" onClick={()=>checkout()} disabled={!access.sales||busy||blocked||(!armed&&(!ready||gateEnabled))}>{!access.sales?"Penjualan belum aktif":giftPayment?"Selesaikan nota gratis":"Selesaikan transaksi"}</button>
  </section>}</div></div>}
- {!pending&&!armed&&<footer className="dock"><div><small>{cart.reduce((n,r)=>n+r.count,0)} pcs · {saving&&!live?"Total simulasi":"Total"}</small><b>{money(due)}</b></div>
+ {!pending&&!armed&&<footer className="dock"><div><small>{cart.reduce((n,r)=>n+r.count,0)} pcs<span className="dockTotalLabel"> · {saving&&!live?"Total simulasi":"Total"}</span></small><b>{money(due)}</b></div>
  <button onClick={()=>navigate(step===2?0:step+1)}>{["Keranjang","Lanjut bayar","Scan lagi"][step]}</button></footer>}</main></div>;
 }

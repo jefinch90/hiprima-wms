@@ -300,3 +300,90 @@ html[data-hiprima-native-printer="ready"] .hp-pos .tools .nativePrinterSettings{
 .hp-pos #paymentPanel:has(.paymentConfirmed) input.cash:disabled{opacity:1;color:var(--ink)}
 
 .hp-pos .correctionShiftHint{font-size:12px;line-height:1.4;color:#794d10;background:#fff5dd;border-radius:9px;padding:7px 10px;margin:6px 0 0;flex-basis:100%}
+
+/* POS workspace: progressive checkout, calm grouped controls; event and operations unchanged. */
+@media screen {
+.hp-pos-workspace .cashierHeader{gap:16px;align-items:center;padding-bottom:12px;border-bottom:1px solid var(--edge)}
+.hp-pos-workspace .cashierTitle small{display:block;text-transform:uppercase;letter-spacing:.1em;font-size:10px;color:#477366;margin-bottom:1px}
+.hp-pos-workspace .cashierIdentity{min-width:0}
+.hp-pos-workspace .cashierMeta{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:4px 0 0;color:var(--ink)}
+.hp-pos-workspace .shiftBadge{font-size:11px;font-weight:700;line-height:1.4;padding:4px 9px;border-radius:99px;background:#fff0d3;color:#785212}
+.hp-pos-workspace .shiftBadge[data-open=true]{background:#e1f0e7;color:#205d49}
+.hp-pos-workspace .cashierActions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin-left:auto}
+.hp-pos-workspace .cashierActions button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;margin:0;white-space:nowrap}
+.hp-pos-workspace .cashierActions .light{background:#fff;border:1px solid var(--edge);color:#245c4d}
+.hp-pos-workspace .cashierActions .screenMode{margin-left:0}
+.hp-pos-workspace .shiftStart{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding:10px 12px}
+.hp-pos-workspace .shiftStart p{color:inherit;margin:3px 0 0}
+.hp-pos-workspace .shiftStart button{white-space:nowrap;min-height:44px;flex:none;margin:0}
+.hp-pos-workspace .panels{gap:14px;margin-top:14px}
+.hp-pos-workspace .panels>section{padding:16px}
+.hp-pos-workspace .crmStart:has(.crmCompact){position:relative;background:#f7faf8;border-color:#e1eae5;padding:10px 12px;margin:0 0 16px}
+.hp-pos-workspace .crmQuick{justify-content:flex-end}
+.hp-pos-workspace .crmQuick button{flex:0 1 auto;white-space:nowrap;padding:7px 14px;background:#fff;border:1px solid #d9e7e3;color:#245c4d}
+.hp-pos-workspace .crmTitle h2{font-size:15px}
+.hp-pos-workspace .crmTitle small{color:#536d61}
+.hp-pos-workspace .crmCompact{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.hp-pos-workspace .crmCompact p{margin:0;font-size:13px}
+.hp-pos-workspace .scanHeading .cameraTrigger{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:0 0 auto;background:#fff;border:1px solid var(--edge)}
+.hp-pos-workspace .panels form input{min-height:48px;background:#fff}
+.hp-pos-workspace .panels form button{min-height:44px}
+.hp-pos-workspace .productEmpty,.hp-pos-workspace .cartEmpty{display:flex;flex-direction:column;gap:7px;align-items:center;justify-content:center;text-align:center;color:#536d61}
+.hp-pos-workspace .productEmpty{min-height:156px;padding:20px 12px;background:#fafcfb}
+.hp-pos-workspace .productEmpty svg,.hp-pos-workspace .cartEmpty svg{color:#477366}
+.hp-pos-workspace .productEmpty b,.hp-pos-workspace .cartEmpty b{color:var(--ink);font-size:15px}
+.hp-pos-workspace .cartEmpty{padding:20px 6px}
+.hp-pos-workspace .cartEmpty p{margin:0}
+.hp-pos-workspace .cartPanel h2 small{padding:4px 10px;background:#eff5f1;border-radius:99px;color:#245c4d}
+.hp-pos-workspace .cartPanel .sum{font-size:14px;font-weight:600;align-items:center}
+.hp-pos-workspace .cartPanel .sum b{font-size:clamp(22px,2vw,28px);font-variant-numeric:tabular-nums}
+.hp-pos-workspace #paymentPanel[data-reviewed=false] :is(fieldset,.pay,.amountDue,.breakdown){display:none!important}
+.hp-pos-workspace #paymentPanel[data-reviewed=false] .reviewOrder{width:100%;min-height:48px;margin:2px 0 0}
+.hp-pos-workspace .reviewGate p{margin:0 0 8px}
+.hp-pos-workspace #paymentPanel[data-reviewed=true] .amountDue{background:#184e42;color:#fff}
+.hp-pos-workspace #paymentPanel[data-reviewed=true] .methods button{min-height:44px;border:1px solid var(--edge)}
+.hp-pos-workspace #paymentPanel[data-reviewed=true] .methods button[aria-pressed=true]{background:#236551;color:white;border-color:#236551}
+.hp-pos-workspace #paymentPanel .pay{min-height:48px}
+@media(min-width:961px){
+ .hp-pos-workspace .rail{scroll-padding-top:12px}
+ .hp-pos-workspace #paymentPanel{grid-row:auto}
+ .hp-pos-workspace[data-reviewed=true] .cartPanel .sum{display:none}
+}
+@media(max-width:960px){
+ .hp-pos-workspace .cashierActions .screenMode[aria-pressed=false]{display:none}
+ .hp-pos-workspace .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:10px}
+ .hp-pos-workspace .steps button{min-height:44px;background:#fff;color:var(--ink);border:1px solid var(--edge);border-radius:10px;margin:0}
+ .hp-pos-workspace .steps button[aria-pressed=true]{background:#e1f0e7;border-color:#43806c;color:#174838}
+ .hp-pos-workspace:not([data-step="0"]) .panels>section,.hp-pos-workspace[data-step="0"] .rail,.hp-pos-workspace[data-step="1"] .rail>section:last-child,.hp-pos-workspace[data-step="2"] .rail>section:not(:last-child){display:none}
+ .hp-pos-workspace .dock{position:fixed;bottom:0;left:0;right:0;z-index:15;display:flex;align-items:center;justify-content:space-between;gap:8px;background:white;border-top:1px solid var(--edge);padding:8px 16px calc(8px + env(safe-area-inset-bottom))}
+ .hp-pos-workspace .dock b{display:block;font-size:20px;overflow-wrap:anywhere}
+ .hp-pos-workspace .dock button{flex-shrink:0;min-height:44px}
+ .hp-pos-workspace{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
+ .hp-pos-workspace .panels>section{padding:12px}
+}
+@media(max-width:480px){
+ .hp-pos-workspace .cashierHeader{gap:8px;align-items:flex-start}
+ .hp-pos-workspace .cashierActions{justify-content:flex-start;margin-left:0}
+ .hp-pos-workspace .cashierActions button{font-size:12px;padding:8px 10px}
+ .hp-pos-workspace .shiftStart{align-items:flex-start}
+ .hp-pos-workspace .shiftStart p{font-size:12px}
+ .hp-pos-workspace .crmQuick{width:100%}
+ .hp-pos-workspace .crmQuick button{flex:1}
+ .hp-pos-workspace .scanHeading h2{font-size:15px}
+ .hp-pos-workspace .scanHeading .cameraTrigger{font-size:12px;padding:7px 9px}
+ .hp-pos-workspace .productEmpty{min-height:118px}
+}
+.hp-pos-workspace[data-tools=true] :is(.steps,.panels,.dock){display:none}
+}
+@media screen {
+.hp-pos-workspace .cartPanel article.cartSku>div.cartRack{text-align:left}
+.hp-pos-workspace .cartRack>div:first-child{min-width:0}
+.hp-pos-workspace .cartRack>div:last-child{flex:none;text-align:right}
+@media(max-width:960px){
+ .hp-pos-workspace .steps button[aria-pressed=true]{background:#236551;color:white;border-color:#236551}
+ .hp-pos-workspace[data-step="1"] .dock :is(.dockTotalLabel,b){display:none}
+ .hp-pos-workspace[data-step="1"] .dock small{font-size:15px;font-weight:700;color:var(--ink)}
+ .hp-pos-workspace[data-step="2"] .dock{display:none}
+ .hp-pos-workspace[data-step="2"]{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+}
+}
