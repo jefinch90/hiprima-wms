@@ -6,7 +6,39 @@ type Caps=MediaTrackCapabilities & {focusMode?:string[];torch?:boolean;zoom?:{mi
 type Constraint=MediaTrackConstraintSet & {focusMode?:string;torch?:boolean;zoom?:number};
 type Settings=MediaTrackSettings & {zoom?:number;torch?:boolean};
 type Props={onScan:(value:string)=>void;onClose:()=>void};
-export default function CameraScanner({onScan,onClose}:Props){
+export default function CameraScanner(props:Props){
+ const [native,setNative]=useState(()=>typeof document!=="undefined"&&document.documentElement.getAttribute("data-hiprima-native-scan")==="ready");
+ return native?<NativeCameraRequest {...props} onFallback={()=>setNative(false)}/>:<WebCameraScanner {...props}/>;
+}
+function NativeCameraRequest({onScan,onClose,onFallback}:Props&{onFallback:()=>void}){
+ const dialog=useRef<HTMLDialogElement>(null),callbacks=useRef({onScan,onClose,onFallback});callbacks.current={onScan,onClose,onFallback};
+ const [state,setState]=useState<"waiting"|"started"|"unavailable">("waiting");
+ useEffect(()=>{
+   let active=true;const id=crypto.randomUUID();
+   if(typeof dialog.current?.showModal==="function")dialog.current.showModal();else dialog.current?.setAttribute("open","");
+   const timer=window.setTimeout(()=>{if(active)setState("unavailable");},3000);
+   function result(e:Event){
+     const detail=(e as CustomEvent).detail;if(!active||detail?.id!==id)return;
+     if(detail.status==="started"){window.clearTimeout(timer);setState("started");return;}
+     if(detail.status==="unavailable"){window.clearTimeout(timer);setState("unavailable");return;}
+     if(!["ok","fallback","cancel"].includes(detail.status))return;
+     active=false;window.clearTimeout(timer);
+     if(detail.status==="ok"&&typeof detail.code==="string"&&validCameraCode(detail.code))callbacks.current.onScan(detail.code.trim());
+     else if(detail.status==="fallback")callbacks.current.onFallback();
+     else callbacks.current.onClose();
+   }
+   document.addEventListener("hiprima:native-scan-result",result);
+   // Defer until the first effect survives the mount; StrictMode cleanup never starts an extra camera.
+   const launch=window.setTimeout(()=>{if(active)document.dispatchEvent(new CustomEvent("hiprima:native-scan-request",{detail:{id}}));},0);
+   return()=>{active=false;window.clearTimeout(timer);window.clearTimeout(launch);document.removeEventListener("hiprima:native-scan-result",result);document.dispatchEvent(new CustomEvent("hiprima:native-scan-cancel",{detail:{id}}));};
+ },[]);
+ return <dialog ref={dialog} className="posCameraDialog" aria-label="Scan barcode produk" onCancel={e=>{e.preventDefault();onClose();}}>
+  <div className="posCameraHeader"><b>Scan barcode produk</b><button type="button" className="light" onClick={onClose}><ActionLabel icon="x">Tutup kamera</ActionLabel></button></div>
+  <p role="status">{state==="unavailable"?"Kamera native belum siap. Buka ulang aplikasi atau gunakan kamera web.":state==="started"?"Kamera Android terbuka. Posisikan barcode di bingkai.":"Membuka kamera Android…"}</p>
+  {state!=="started"&&<div className="posCameraTools"><button type="button" onClick={onFallback}>Gunakan kamera web</button></div>}
+ </dialog>;
+}
+function WebCameraScanner({onScan,onClose}:Props){
  const dialog=useRef<HTMLDialogElement>(null),video=useRef<HTMLVideoElement>(null),frame=useRef<HTMLDivElement>(null);
  const callbacks=useRef({onScan,onClose});callbacks.current={onScan,onClose};
  const trackRef=useRef<MediaStreamTrack|null>(null),zoomRef=useRef<{base:number;next:number}|null>(null);
