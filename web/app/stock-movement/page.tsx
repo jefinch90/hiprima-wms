@@ -21,6 +21,7 @@ import {
   FileClock,
   PackageMinus,
   PackagePlus,
+  Printer,
   RotateCcw,
   SlidersHorizontal,
   Warehouse,
@@ -36,6 +37,7 @@ import {
   WarehouseScope,
   type WarehousePageProps,
 } from "@/components/WarehouseScope";
+import { openMovementPrint } from "./postedPrint";
 import { createClient } from "@/utils/supabase/client";
 import {
   classifyMovements,
@@ -52,6 +54,8 @@ type AppRole =
   | "sales_coordinator"
   | "warehouse_staff"
   | "viewer";
+
+type VendorPrint = { reference: string; posted_at: string; vendor_doc: string | null; lines: { sku: string; product: string; qc: string; quantity: number }[] };
 
 type MovementFilters = {
   search: string;
@@ -156,11 +160,22 @@ function ScopedPage({
     getSearchQuerySnapshot,
     () => "",
   );
+  const [actorNames, setActorNames] = useState<Record<string, string>>({});
+  const [actorSnapshot, setActorSnapshot] = useState<{rows: MovementRow[]; role: AppRole | null} | null>(null);
+  const [printNotice, setPrintNotice] = useState("");
+  const [printAllTabs, setPrintAllTabs] = useState(false);
+  const [vendor, setVendor] = useState<VendorPrint | null>(null);
+  const [vendorName, setVendorName] = useState("");
+  const [vendorBusy, setVendorBusy] = useState(false);
+  useEffect(() => {
+    if (vendor) document.getElementById("posted-vendor-print-preview")?.scrollIntoView({block:"nearest"});
+  }, [vendor]);
   const [storeWrite,setStoreWrite]=useState(false);
   const [userRole, setUserRole] = useState<AppRole | null>(null);
   const [phase, setPhase] = useState<RuntimePhase | null>(null);
   const [goLiveAt, setGoLiveAt] = useState<string | null>(null);
   const [movements, setMovements] = useState<MovementRow[]>([]);
+  const actorsBusy = actorSnapshot?.rows !== movements || actorSnapshot?.role !== userRole;
   const [tab, setTab] = useState<MovementTab>("operational");
   const [pageSize, setPageSize] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
@@ -181,6 +196,30 @@ function ScopedPage({
   const [dateFromInput, setDateFromInput] = useState("");
   const [dateToInput, setDateToInput] = useState("");
   const [filters, setFilters] = useState<MovementFilters>(emptyFilters);
+
+  useEffect(() => {
+    let valid = true;
+    setActorNames({});
+    const ids = [...new Set(movements.map(r => r.created_by).filter((id): id is string => !!id))];
+    async function loadNames() {
+      const names: Record<string,string> = Object.create(null);
+      for (let i=0; i<ids.length && valid; i+=100) {
+        const batch = ids.slice(i,i+100);
+        if (userRole === "owner" || userRole === "admin") {
+          const {data,error} = await supabase.rpc("wms_movement_audit_actor_names",{p_actor_ids:batch});
+          if (!error && Array.isArray(data)) {
+            for (const p of data) if (p.actor_name) names[p.actor_id] = p.actor_name;
+            continue;
+          }
+        }
+        const {data} = await supabase.from("profiles").select("id,full_name").in("id",batch);
+        for (const p of data ?? []) if (p.full_name) names[p.id] = p.full_name;
+      }
+      if (valid) setActorNames(names);
+    }
+    void loadNames().catch(() => {}).finally(() => { if (valid) setActorSnapshot({rows:movements,role:userRole}); });
+    return () => { valid = false; };
+  }, [movements, supabase, userRole]);
 
   const loadMovements = useCallback(async () => {
     setLoading(true);
@@ -385,10 +424,9 @@ function ScopedPage({
     [filters, searchQuery, searchSubmitted],
   );
 
-  const filteredRows = useMemo(() => {
+  const matchesFilters = useCallback((movement: MovementRow) => {
     const searchTerm = effectiveFilters.search.toLocaleLowerCase("id-ID");
     const referenceTerm = effectiveFilters.reference.toLocaleLowerCase("id-ID");
-    return rowsForTab.filter((movement) => {
       const searchableText = [
         movement.sku,
         movement.product_code,
@@ -420,8 +458,12 @@ function ScopedPage({
           date >= effectiveFilters.dateFrom) &&
         (!effectiveFilters.dateTo || date <= effectiveFilters.dateTo)
       );
-    });
-  }, [effectiveFilters, rowsForTab]);
+  }, [effectiveFilters]);
+  const filteredRows = useMemo(() => rowsForTab.filter(matchesFilters), [rowsForTab, matchesFilters]);
+  const auditRows = useMemo(() => {
+    const tabs = printAllTabs ? Object.keys(tabLabels) as MovementTab[] : [tab];
+    return tabs.flatMap(key => classified[key].filter(matchesFilters).map(row => ({ key, row })));
+  }, [classified, matchesFilters, printAllTabs, tab]);
 
   const totalPages = Math.max(
     Math.ceil(filteredRows.length / pageSize),
@@ -455,6 +497,66 @@ function ScopedPage({
       hour: "2-digit",
       minute: "2-digit",
     });
+  }
+
+  function printAudit() {
+    if (loading || actorsBusy || !auditRows.length) return;
+    if (auditRows.length > 3000) {
+      setPrintNotice("Lebih dari 3.000 baris. Bagi periode dengan filter tanggal agar laporan tidak terpotong.");
+      return;
+    }
+    const selected = effectiveFilters;
+    const missingNames = auditRows.filter(({row}) => row.created_by && !actorNames[row.created_by]).length;
+    const withoutActor = auditRows.filter(({row}) => !row.created_by).length;
+    const meta = [
+      "INTERNAL · Lampiran audit | Semua halaman hasil filter",
+      `Gudang: ${warehouseName || "Semua gudang dalam akses akun"} · Kategori: ${printAllTabs ? "Semua kategori" : tabLabels[tab]} · ${formatNumber(auditRows.length)} movement`,
+      `Periode WIB: ${selected.dateFrom || "awal histori"} s.d. ${selected.dateTo || "terbaru"} · Dicetak: ${formatDate(new Date().toISOString())} WIB`,
+      `Jenis: ${movementLabels[selected.type] || (selected.type === "adjustment" ? "Penyesuaian" : selected.type) || "Semua"} · Kanal: ${selected.salesChannel || "Semua"} · Referensi: ${selected.reference || "Semua"} · Cari: ${selected.search || "—"}`,
+      ...(missingNames || withoutActor ? [`Nama tidak tersedia: ${formatNumber(missingNames)} baris (ID ditampilkan). Petugas tidak tercatat/tidak ditampilkan untuk akses ini: ${formatNumber(withoutActor)} baris.`] : []),
+    ];
+    const rows = auditRows.map(({key,row: m}) => [
+      `#${m.movement_no}
+${formatDate(m.created_at)} WIB`, `${movementLabels[m.movement_type] ?? m.movement_type}
+${tabLabels[key]}`,
+      `${m.sku}
+${m.product_name}
+${m.product_code || ""}`, formatNumber(m.quantity),
+      `Asal: ${m.from_location || "—"}
+Tujuan: ${m.to_location || "—"}`,
+      `${m.reference_no || "—"}
+${m.reason || ""}`, m.sales_channel || "—",
+      m.created_by ? actorNames[m.created_by] || `ID: ${m.created_by}` : "Tidak tersedia", m.notes || "—",
+    ]);
+    const ok = openMovementPrint("Hi.PRIMA | Laporan Pergerakan Stok", meta,
+      ["Movement / Waktu", "Jenis / Kategori", "SKU / Produk", "Qty", "Asal / Tujuan", "Referensi / Alasan", "Kanal", "Petugas", "Catatan"], rows, true);
+    setPrintNotice(ok ? "" : "Izinkan popup di browser untuk membuka pratinjau cetak.");
+  }
+
+  async function prepareVendor(movementId: string) {
+    if (vendorBusy || !warehouseId) return;
+    setVendorBusy(true); setVendor(null); setVendorName(""); setPrintNotice("");
+    try {
+      const {data,error} = await supabase.rpc("wms_print_posted_vendor_return",{p_warehouse_id:warehouseId,p_movement_id:movementId});
+      if (error) throw Error(error.message);
+      if (!data || !Array.isArray(data.lines) || !data.lines.length) throw Error("Daftar retur belum tersedia.");
+      setVendor(data as VendorPrint);
+    } catch(e) {
+      setPrintNotice(e instanceof Error ? e.message : "Daftar retur belum bisa dibuka.");
+    } finally { setVendorBusy(false); }
+  }
+
+  function printVendor() {
+    if (!vendor) return;
+    const rows = vendor.lines.map((line,i) => [String(i+1),line.sku,line.product,line.qc,formatNumber(line.quantity)]);
+    const total = vendor.lines.reduce((sum,line) => sum+line.quantity,0);
+    const ok = openMovementPrint("Hi.PRIMA | Daftar Barang Retur Vendor", [
+      "Lampiran pengiriman · Sudah diposting di WMS",
+      `Referensi retur: ${vendor.reference} · ${formatDate(vendor.posted_at)} WIB`,
+      `Vendor: ${vendorName.trim() || "—"} · No. Surat Jalan / Retur Vendor: ${vendor.vendor_doc || "—"}`,
+      `Total: ${formatNumber(total)} pcs · ${formatNumber(rows.length)} baris`,
+    ],["No.","SKU","Nama barang","Kondisi","Qty retur"],rows);
+    setPrintNotice(ok ? "" : "Izinkan popup di browser untuk membuka pratinjau cetak.");
   }
 
   function handleSearch(event: FormEvent<HTMLFormElement>) {
@@ -827,10 +929,32 @@ function ScopedPage({
                     {warehouseName ? ` · ${warehouseName}` : ""}
                   </p>
                 </div>
-                <p className="text-sm text-slate-500">
-                  Halaman {currentPage} dari {totalPages}
-                </p>
+                <div className="flex flex-wrap items-center gap-3 text-sm">
+                  <p className="text-slate-500">Halaman {currentPage} dari {totalPages}</p>
+                  <label className="flex items-center gap-2"><input type="checkbox" checked={printAllTabs}
+                    onChange={(e) => {setPrintAllTabs(e.target.checked);setPrintNotice("");}}/> Semua kategori histori</label>
+                  <button type="button" onClick={printAudit} disabled={loading || actorsBusy || !auditRows.length}
+                    className="inline-flex items-center gap-2 rounded-lg bg-wms-ocean px-3 py-2 font-semibold text-white disabled:opacity-45">
+                    <Printer size={16} aria-hidden="true"/> Cetak Laporan Audit ({formatNumber(auditRows.length)})
+                  </button>
+                </div>
               </div>
+              {printNotice && <p role="status" className="border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{printNotice}</p>}
+              {vendor && <section id="posted-vendor-print-preview" aria-label="Daftar retur untuk vendor" className="border-b border-slate-200 bg-wms-mint/30 px-4 py-3">
+                <p className="mb-2 font-semibold">Daftar untuk vendor · {vendor.reference} · {vendor.lines.length} baris</p>
+                <div className="flex flex-wrap items-end gap-3">
+                <label className="text-sm">Nama vendor (opsional)
+                  <input maxLength={120} value={vendorName} onChange={(e) => setVendorName(e.target.value)}
+                    className="mt-1 block rounded-lg border border-slate-300 px-3 py-2" placeholder="Isi untuk lampiran"/>
+                </label>
+                <button type="button" onClick={printVendor} className="inline-flex items-center gap-2 rounded-lg bg-wms-ocean px-3 py-2 text-sm font-semibold text-white">
+                  <Printer size={16} aria-hidden="true"/> Cetak Daftar Retur
+                </button>
+                <button type="button" onClick={() => setVendor(null)} className="rounded-lg border px-3 py-2 text-sm">Tutup</button>
+                </div>
+                <p className="mt-2 text-xs text-slate-600">Lampiran vendor tidak memuat nama petugas, rak, stok sisa, HPP, atau catatan internal.</p>
+              </section>}
+              {!warehouseId && effectiveFilters.type === "return_out" && <p className="px-4 py-2 text-sm text-slate-600">Pilih satu gudang untuk membuka daftar retur vendor.</p>}
 
               {classified.unclassified.length > 0 && !loading && (
                 <div
@@ -948,6 +1072,13 @@ function ScopedPage({
                           </td>
                           <td className="break-words px-3 py-4">
                             <div>{movement.reference_no ?? "–"}</div>
+                            {movement.movement_type === "return_out" && warehouseId && movement.reference_no &&
+                              (userRole === "owner" || userRole === "admin" || userRole === "warehouse_manager" || userRole === "warehouse_staff") && (
+                              <button type="button" disabled={vendorBusy} onClick={() => void prepareVendor(movement.movement_id)}
+                                className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-teal-800 underline disabled:opacity-50">
+                                <Printer size={12} aria-hidden="true"/> Daftar untuk Vendor
+                              </button>
+                            )}
                             {movement.reason && (
                               <div className="mt-1 text-xs text-slate-400">
                                 {movement.reason}
