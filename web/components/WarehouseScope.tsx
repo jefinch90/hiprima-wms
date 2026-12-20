@@ -19,7 +19,7 @@ type Warehouse = {
 export type WarehousePageProps = {
   warehouseId: string;
   warehouseName: string;
-  renderWarehousePicker: (disabled: boolean) => ReactNode;
+  renderWarehousePicker: (disabled: boolean, compact?: boolean) => ReactNode;
 };
 
 export function WarehouseScope({
@@ -103,14 +103,14 @@ export function WarehouseScope({
     warehouses.find(w => w.warehouse_id === warehouseId)
       ?.warehouse_name ?? "Semua Gudang";
 
-  const renderWarehousePicker = (disabled: boolean) => (
-    <section className="mb-5 rounded-2xl border border-blue-200 bg-blue-50 p-4">
-      <label className="block text-sm font-semibold text-blue-900">
-        {history ? "Filter Gudang" : "Gudang Operasional"}
+  const renderWarehousePicker = (disabled: boolean, compact=false) => (
+    <section className={compact ? "min-w-0" : "mb-5 rounded-2xl border border-blue-200 bg-blue-50 p-4"}>
+      <label className={compact ? "block text-sm font-semibold text-slate-700" : "block text-sm font-semibold text-blue-900"}>
+        {compact ? "Gudang" : history ? "Filter Gudang" : "Gudang Operasional"}
         <select
           value={warehouseId}
           disabled={disabled}
-          className="mt-2 block w-full max-w-md rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 disabled:opacity-60"
+          className={compact ? "mt-1 block min-h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-2 text-sm text-slate-900 disabled:opacity-60" : "mt-2 block w-full max-w-md rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 disabled:opacity-60"}
           onChange={event => {
             const next = event.target.value;
             if (next === warehouseId) return;
@@ -123,7 +123,7 @@ export function WarehouseScope({
           }}
         >
           {history && <option value="">Semua Gudang</option>}
-          {warehouses.map(w => (
+          {warehouses.filter(w=>!compact||w.is_active).map(w => (
             <option
               key={w.warehouse_id}
               value={w.warehouse_id}
@@ -134,11 +134,11 @@ export function WarehouseScope({
           ))}
         </select>
       </label>
-      <p className="mt-2 text-xs text-blue-800">
+      {!compact && <p className="mt-2 text-xs text-blue-800">
         {history
           ? "Menampilkan movement berdasarkan gudang asal atau tujuan."
           : "Pilihan rak transaksi mengikuti gudang terpilih."}
-      </p>
+      </p>}
       {disabled && !history && (
         <p className="mt-1 text-xs text-blue-800">
           Selesaikan atau reset formulir sebelum mengganti gudang.

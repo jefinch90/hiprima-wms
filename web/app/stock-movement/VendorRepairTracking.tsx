@@ -1,6 +1,7 @@
 "use client";
 
-import {useRef,useState,type FormEvent} from "react";
+import {useEffect,useRef,useState,type FormEvent,type ReactNode} from "react";
+import {ArrowRight, RefreshCw} from "lucide-react";
 import {createClient} from "@/utils/supabase/client";
 
 type Client=ReturnType<typeof createClient>;
@@ -107,39 +108,65 @@ export function VendorRepairLine({line,index,movementId,client,canViewHpp,onSave
 }
 
 type QueueRow={reference:string;warehouse:string;vendor:string|null;movement_id:string;qty:number;waiting:number;repair:number;cannot:number;repaired:number;back:number;eta:string|null;age_days?:number;follow_on?:string|null;follow_due?:boolean;value_open?:number|null;hpp_missing_qty?:number|null};
-export function VendorRepairQueue({client,warehouseId,onOpen}:{client:Client;warehouseId:string;onOpen:(id:string,reference:string)=>void}){
- const [items,setItems]=useState<QueueRow[]|null>(null),[busy,setBusy]=useState(false),[err,setErr]=useState(""),[page,setPage]=useState(0),[status,setStatus]=useState("all");
- async function load(p:number,filter=status){
-  setBusy(true);setErr("");
-  try{const r=await client.rpc("wms_vendor_repair_queue",{p_warehouse_id:warehouseId||null,p_offset:p*40,p_status:filter});
-   if(r.error)throw r.error;if(!Array.isArray(r.data))throw Error("Daftar tracking belum tersedia");
-   setItems(r.data as QueueRow[]);setPage(p);
-  }catch(e){setErr(errorText(e));}finally{setBusy(false);}
- }
- return <details className="rounded-2xl border border-teal-200 bg-white px-4 py-3 shadow-sm sm:px-5">
-  <summary className="cursor-pointer text-base font-semibold text-wms-ocean">Pantau Retur Vendor</summary>
-  <div className="mt-2 space-y-2"><p className="text-xs text-slate-600">Patokan follow-up: 3 hari kalender jika belum ada jawaban atau estimasi. Jika ada estimasi, cek saat jatuh tempo dan barang belum kembali.</p><button type="button" disabled={busy} className={btn} onClick={()=>void load(items?page:0)}>{busy?"Memuat…":items?"Muat ulang tracking":"Muat daftar retur defect"}</button>
-  <label className="block text-xs font-medium">Saring status<select className={field+" max-w-xs"} value={status} disabled={busy}
-    onChange={e=>{const next=e.target.value;setStatus(next);setItems(null);void load(0,next);}}>
-    <option value="all">Semua retur defect</option><option value="follow">Perlu follow-up</option><option value="waiting">Menunggu jawaban vendor</option>
-    <option value="late">Lewat estimasi</option><option value="open">Belum kembali lengkap</option>
-    <option value="cannot">Ada yang tidak bisa diperbaiki</option><option value="closed">Sudah kembali lengkap</option>
-  </select></label>
-  {err&&<p role="alert" className="text-sm text-rose-800">{err}</p>}
-  {items&&!items.length&&<p className="text-sm">Belum ada retur DEFECT pada halaman ini.</p>}
-  {items?.slice(0,40).map(r=><article key={r.movement_id} className="rounded-lg border border-slate-200 p-2.5 text-sm">
-    <button type="button" className="break-all font-semibold text-teal-900 underline" onClick={()=>onOpen(r.movement_id,r.reference)}>{r.reference}</button>
-    <p className="text-xs">{r.warehouse} · {r.vendor||"Vendor belum tercatat"}</p>
-    <p className="mt-1 text-xs">Kirim {fmt.format(r.qty)} · Menunggu jawaban {fmt.format(r.waiting)} · Tidak bisa {fmt.format(r.cannot)} · Kembali {fmt.format(r.back)} pcs</p>
-    {r.age_days!=null&&<p className="mt-1 text-xs">{r.back===r.qty?"Sampai kembali lengkap":"Sejak posting keluar"}: {fmt.format(r.age_days)} hari</p>}
-    {r.follow_on&&<p className={r.follow_due?"mt-1 text-xs font-semibold text-rose-800":"mt-1 text-xs text-slate-600"}>
-      {r.follow_due?"Perlu follow-up":"Follow-up berikutnya"}: {r.follow_on}
-    </p>}
-    <p className="mt-1 text-xs font-medium">Belum kembali {fmt.format(r.qty-r.back)} pcs{r.eta?" · Estimasi terdekat "+r.eta:""}{r.eta&&r.eta<day.format(new Date())?" · Lewat estimasi":""}</p>
-    {r.hpp_missing_qty!=null&&r.hpp_missing_qty>0?<p className="text-xs">HPP belum tersedia untuk {fmt.format(r.hpp_missing_qty)} pcs yang belum kembali.</p>:
-     r.value_open!=null&&<p className="text-xs">Nilai belum kembali: {money.format(r.value_open)}</p>}
-  </article>)}
-  {items&&<div className="flex flex-wrap items-center gap-2 text-xs"><button type="button" className={btn} disabled={busy||page===0} onClick={()=>void load(page-1)}>Sebelumnya</button> Halaman {page+1} <button type="button" className={btn} disabled={busy||items.length<=40} onClick={()=>void load(page+1)}>Berikutnya</button></div>}
+const shortDate=new Intl.DateTimeFormat("id-ID",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Jakarta"});
+const dayLabel=(value:string)=>shortDate.format(new Date(value+"T00:00:00+07:00"));
+type QueuePage={rows:QueueRow[];error:string;request:string};
+export function VendorRepairQueue({client,warehouseId,warehouseFilter,refreshKey,onOpen}:{
+ client:Client;warehouseId:string;warehouseFilter:ReactNode;refreshKey:number;onOpen:(id:string,reference:string)=>void
+}){
+ const [page,setPage]=useState(0),[status,setStatus]=useState("follow"),[retry,setRetry]=useState(0);
+ const [result,setResult]=useState<QueuePage|null>(null);
+ const request=JSON.stringify([warehouseId,page,status,retry,refreshKey]);
+ useEffect(()=>{
+  let current=true;
+  async function load(){
+   try{
+    const r=await client.rpc("wms_vendor_repair_queue",{p_warehouse_id:warehouseId||null,p_offset:page*40,p_status:status});
+    if(r.error)throw r.error;
+    if(!Array.isArray(r.data))throw Error("Daftar tracking belum tersedia.");
+    if(current)setResult({rows:r.data as QueueRow[],error:"",request});
+   } catch(e){if(current)setResult({rows:[],error:errorText(e),request});}
+  }
+  void load();
+  return ()=>{current=false;};
+ },[client,warehouseId,page,status,request]);
+ const busy=result?.request!==request;
+ const items=busy?[]:result.rows;
+ const err=busy?"":result.error;
+ const heading=status==="follow"?"Perlu follow-up":status==="closed"?"Sudah kembali lengkap":"Daftar retur vendor";
+ return <section aria-label="Daftar pemantauan retur" className="space-y-4">
+  <div className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-3 sm:grid-cols-[minmax(0,260px)_minmax(0,260px)_1fr] sm:gap-4 sm:p-4">
+   {warehouseFilter}
+   <label className="block min-w-0 text-sm font-semibold text-slate-700">Status retur<select className={field+" min-h-11"} value={status}
+    onChange={e=>{setPage(0);setStatus(e.target.value);}}>
+     <option value="follow">Perlu follow-up</option><option value="all">Semua status</option><option value="waiting">Menunggu jawaban vendor</option>
+     <option value="late">Lewat estimasi</option><option value="open">Belum kembali lengkap</option>
+     <option value="cannot">Tidak bisa diperbaiki</option><option value="closed">Sudah kembali lengkap</option>
+   </select></label>
   </div>
- </details>;
+  <div className="flex min-w-0 items-center justify-between gap-2">
+   <h2 className="text-lg font-bold text-wms-ocean">{heading}</h2>
+   <button type="button" onClick={()=>setRetry(n=>n+1)} disabled={busy} className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-teal-900 disabled:opacity-50"><RefreshCw size={14} aria-hidden="true"/> Muat ulang</button>
+  </div>
+  {busy&&<p role="status" className="rounded-xl bg-white p-4 text-sm text-slate-700">Memuat daftar retur…</p>}
+  {err&&<p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-800">{err}</p>}
+  {!busy&&!err&&!items.length&&<p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
+   {page>0?"Tidak ada retur pada halaman ini.":status==="follow"?"Tidak ada retur yang perlu follow-up sekarang. Pilih Semua status untuk lihat daftar lainnya.":"Tidak ada retur yang sesuai dengan filter."}</p>}
+  {items.slice(0,40).map(r=>{
+   const open=r.qty-r.back;
+   const late=Boolean(open>0&&r.eta&&r.eta<day.format(new Date()));
+   const next=open===0?"Sudah kembali lengkap":late&&r.eta?"Lewat estimasi "+dayLabel(r.eta):
+    r.follow_on?(r.follow_due?"Follow-up sejak ":"Follow-up ")+dayLabel(r.follow_on):
+    r.eta?"Estimasi "+dayLabel(r.eta):r.waiting>0?"Menunggu jawaban vendor":"Belum ada estimasi";
+   return <article key={r.movement_id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-2xl border border-slate-200 bg-white px-3 py-3 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,.75fr)_minmax(0,1fr)_auto] sm:px-4">
+    <div className="min-w-0"><h3 className="break-words text-base font-bold text-wms-ocean">{r.vendor||"Vendor belum tercatat"}</h3><p className="break-words text-xs text-slate-600">{r.reference} · {r.warehouse}</p></div>
+    <p className="max-w-32 text-right text-sm font-semibold text-slate-800 sm:max-w-none sm:text-left">{open>0?fmt.format(open)+" pcs belum kembali":fmt.format(r.back)+" pcs kembali"}</p>
+    <p className={late||r.follow_due?"text-sm font-semibold text-amber-900":"text-sm text-slate-600"}>{next}</p>
+    <button type="button" aria-haspopup="dialog" aria-controls="posted-vendor-print-preview" aria-label={"Lihat detail "+r.reference}
+      onClick={()=>onOpen(r.movement_id,r.reference)} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-teal-200 px-2.5 text-xs font-bold text-teal-900 hover:bg-teal-50">Lihat detail <ArrowRight aria-hidden="true" size={14}/></button>
+   </article>;
+  })}
+  {!busy&&!err&&(page>0||items.length>40)&&<div className="flex flex-wrap items-center gap-2 text-xs"><button type="button" className={btn} disabled={page===0} onClick={()=>setPage(p=>p-1)}>Sebelumnya</button> Halaman {page+1} <button type="button" className={btn} disabled={items.length<=40} onClick={()=>setPage(p=>p+1)}>Berikutnya</button></div>}
+  {!busy&&!err&&items.length>0&&<p className="text-xs text-slate-600">Rincian barang, bukti, dan HPP (sesuai akses) ada di Lihat detail.</p>}
+ </section>;
 }
