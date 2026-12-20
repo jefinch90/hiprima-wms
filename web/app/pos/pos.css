@@ -418,3 +418,18 @@ html[data-hiprima-native-printer="ready"] .hp-pos .tools .nativePrinterSettings{
  .hp-pos .historyCardActions button{min-width:120px}
 }
 }
+
+/* Gentle service reminder, shown on each new order until the customer choice. */
+@media screen {
+.hp-pos-workspace .welcomeReminder{display:flex;align-items:center;gap:10px;flex:1 1 310px;min-width:0;padding:5px 0}
+.hp-pos-workspace .welcomeIcon{display:grid;place-items:center;width:40px;height:40px;flex:0 0 40px;background:#e3efe9;color:#236551;border-radius:12px}
+.hp-pos-workspace .welcomeReminder>div{min-width:0}
+.hp-pos-workspace .welcomeReminder b{display:block;font-size:14px;font-weight:750;line-height:1.4;color:#245c4d}
+.hp-pos-workspace .welcomeReminder p{color:#49655c;font-size:12px;line-height:1.45;margin:3px 0 0}
+.hp-pos-workspace .crmStart:has(.crmFields) .welcomeReminder{margin:4px 0 8px}
+@media(max-width:480px){
+ .hp-pos-workspace .welcomeReminder{flex-basis:100%;gap:8px;padding:2px 0}
+ .hp-pos-workspace .welcomeIcon{width:36px;height:36px;flex-basis:36px}
+ .hp-pos-workspace .welcomeReminder b{font-size:13px}
+}
+}

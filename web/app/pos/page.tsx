@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
 import Clearance from "./Clearance";
-import {Camera, ScanLine, ShoppingBag, Boxes, Maximize2, Minimize2, MoreHorizontal} from "lucide-react";
+import {Camera, ScanLine, ShoppingBag, Boxes, Maximize2, Minimize2, MoreHorizontal, Smile} from "lucide-react";
 import {SearchPhoto,photoColorKey,photoPath,type Photo,type PhotoRow} from "./ProductPhoto";
 import QuickStockView from "../quick-stock/QuickStockView";
 import Sidebar from "@/components/Sidebar";
@@ -56,6 +56,9 @@ function source(r:Row,regular=true){
 }
 const details=(r:Row)=>[r.color,r.size,r.sku].filter(Boolean).join(" · ");
 const methods=["Tunai","QRIS","Debit","Kredit","Transfer"];
+function WelcomeReminder(){
+ return <div className="welcomeReminder"><span className="welcomeIcon"><Smile size={25} strokeWidth={1.8} aria-hidden="true" focusable="false"/></span><div><b>Make Every Customer Feel Welcome</b><p>Senyum · Sapa · Perkenalkan diri · Tanyakan nama pelanggan</p></div></div>;
+}
 const banks=["BCA","BNI"] as const;
 const digits=(s:string)=>s.replace(/\D/g,"");
 const rupiah=(v:string)=>v?money(Number(v)):"";
@@ -760,11 +763,12 @@ export default function Store(){
  {access.crm&&<div className="crmStart" aria-label="Pelanggan">
  <div className="crmTitle"><h2>Pelanggan</h2><small>{customer?.name??(guest?"Tamu":"Opsional")}</small></div>
  {!crmOpen?<div className="crmCompact">
- {!customer&&!guest&&<p>Halo, Kak! Boleh tahu namanya?</p>}
+ {!customer&&!guest&&<WelcomeReminder/>}
  <div className="crmQuick">
  <button type="button" className="light" aria-expanded={false} disabled={frozen} onClick={()=>setCrmOpen(true)}><ActionLabel icon="user">{customer||guest?"Ubah pelanggan":"Pilih pelanggan"}</ActionLabel></button>
  {!guest&&<button type="button" className="light" disabled={frozen} onClick={()=>{setError("");chooseGuest();}}><ActionLabel icon="guest">Tamu</ActionLabel></button>}
  </div></div>:<>
+ {!customer&&!guest&&<WelcomeReminder/>}
  <div className="row crmFields">
  <label>Nama pelanggan<input autoComplete="off" value={name} maxLength={80} disabled={frozen} onChange={e=>{setName(e.target.value);setConsent(false);}} placeholder="Nama pelanggan"/></label>
  <label>Nomor HP<input autoComplete="off" type="tel" value={phone} maxLength={32} disabled={frozen} onChange={e=>{setPhone(e.target.value);setConsent(false);}} placeholder="08… atau +62…"/></label>
