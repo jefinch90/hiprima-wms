@@ -18,6 +18,7 @@ import {
   ArrowUp,
   CircleAlert,
   CircleCheck,
+  Download,
   FileClock,
   PackageMinus,
   PackagePlus,
@@ -37,10 +38,13 @@ import {
   WarehouseScope,
   type WarehousePageProps,
 } from "@/components/WarehouseScope";
+import { downloadMovementExcel } from "./movementExport";
 import { openMovementPrint } from "./postedPrint";
 import { createClient } from "@/utils/supabase/client";
 import {
   classifyMovements,
+  outboundGroup,
+  outboundLabel,
   type MovementRow,
   type MovementTab,
   type RuntimePhase,
@@ -62,6 +66,7 @@ type MovementFilters = {
   type: string;
   reference: string;
   salesChannel: string;
+  outbound: "" | "sale" | "non_sale" | "unknown";
   dateFrom: string;
   dateTo: string;
 };
@@ -78,6 +83,7 @@ const movementLabels: Record<string, string> = {
 };
 
 const movementPageSize = 500;
+const outboundFilterLabels = {sale:"Penjualan",non_sale:"Non-penjualan",unknown:"Belum terklasifikasi"} as const;
 const tabLabels: Record<MovementTab, string> = {
   operational: "Operasional",
   migration: "Migrasi Stok",
@@ -103,6 +109,7 @@ const emptyFilters: MovementFilters = {
   type: "",
   reference: "",
   salesChannel: "",
+  outbound: "",
   dateFrom: "",
   dateTo: "",
 };
@@ -164,6 +171,7 @@ function ScopedPage({
   const [actorSnapshot, setActorSnapshot] = useState<{rows: MovementRow[]; role: AppRole | null} | null>(null);
   const [printNotice, setPrintNotice] = useState("");
   const [printAllTabs, setPrintAllTabs] = useState(false);
+  const [excelBusy, setExcelBusy] = useState(false);
   const [vendor, setVendor] = useState<VendorPrint | null>(null);
   const [vendorName, setVendorName] = useState("");
   const [vendorBusy, setVendorBusy] = useState(false);
@@ -193,6 +201,7 @@ function ScopedPage({
   },[]);
   const [referenceInput, setReferenceInput] = useState("");
   const [channelInput, setChannelInput] = useState("");
+  const [outboundInput, setOutboundInput] = useState<MovementFilters["outbound"]>("");
   const [dateFromInput, setDateFromInput] = useState("");
   const [dateToInput, setDateToInput] = useState("");
   const [filters, setFilters] = useState<MovementFilters>(emptyFilters);
@@ -297,15 +306,9 @@ function ScopedPage({
         let restart = false;
 
         while (expectedCount === null || offset < expectedCount) {
-          const { data, error } = profile.role==="sales_coordinator" ? await supabase.rpc("wms_scom_read_v1",{op:"movement",wh:warehouseId||null,start_row:offset}) : await supabase.rpc(
-            "wms_stock_movements_scoped",
-            {
-              p_warehouse_id: warehouseId || null,
-              p_search: null,
-              p_type: null,
-              p_limit: movementPageSize,
-              p_offset: offset,
-            },
+          const { data, error } = await supabase.rpc(
+            profile.role==="sales_coordinator" ? "wms_scom_movement_tracking_v2" : "wms_stock_movements_tracking_v2",
+            {p_warehouse_id:warehouseId||null,p_offset:offset},
           );
           if (error) throw Error(error.message);
 
@@ -412,10 +415,6 @@ function ScopedPage({
     [movements],
   );
 
-  const rowsForTab = useMemo(() => {
-    return classified[tab];
-  }, [classified, tab]);
-
   const effectiveFilters = useMemo(
     () => ({
       ...filters,
@@ -438,11 +437,13 @@ function ScopedPage({
         movement.notes,
         movement.sales_channel,
         movement.movement_no,
+        outboundLabel(movement),
+        movement.created_by ? actorNames[movement.created_by] : null,
       ]
         .filter(Boolean)
         .join(" ")
         .toLocaleLowerCase("id-ID");
-      const date = localDate(movement.created_at);
+      const date = (effectiveFilters.dateFrom || effectiveFilters.dateTo) ? localDate(movement.created_at) : "";
 
       return (
         (!searchTerm || searchableText.includes(searchTerm)) &&
@@ -452,19 +453,27 @@ function ScopedPage({
           (movement.reference_no ?? "")
             .toLocaleLowerCase("id-ID")
             .includes(referenceTerm)) &&
+        (!effectiveFilters.outbound || outboundGroup(movement)===effectiveFilters.outbound) &&
         (!effectiveFilters.salesChannel ||
           movement.sales_channel === effectiveFilters.salesChannel) &&
         (!effectiveFilters.dateFrom ||
           date >= effectiveFilters.dateFrom) &&
         (!effectiveFilters.dateTo || date <= effectiveFilters.dateTo)
       );
-  }, [effectiveFilters]);
-  const filteredRows = useMemo(() => rowsForTab.filter(matchesFilters), [rowsForTab, matchesFilters]);
+  }, [effectiveFilters, actorNames]);
+  const matchedCategories = useMemo(() => ({
+    operational: classified.operational.filter(matchesFilters),
+    migration: classified.migration.filter(matchesFilters),
+    archive: classified.archive.filter(matchesFilters),
+    unclassified: classified.unclassified.filter(matchesFilters),
+  }),[classified,matchesFilters]);
   const auditRows = useMemo(() => {
-    const tabs = printAllTabs ? Object.keys(tabLabels) as MovementTab[] : [tab];
-    return tabs.flatMap(key => classified[key].filter(matchesFilters).map(row => ({ key, row })));
-  }, [classified, matchesFilters, printAllTabs, tab]);
-
+    const keys = printAllTabs ? Object.keys(tabLabels) as MovementTab[] : [tab];
+    const list=keys.flatMap(key => matchedCategories[key].map(row => ({ key,row })));
+    return printAllTabs ? list.sort((a,b)=>Number(b.row.movement_no)-Number(a.row.movement_no)) : list;
+  }, [matchedCategories, printAllTabs, tab]);
+  const filteredRows = useMemo(() => auditRows.map(x=>x.row),[auditRows]);
+  const selectedTabById = useMemo(() => new Map(auditRows.map(x=>[x.row.movement_id,x.key])),[auditRows]);
   const totalPages = Math.max(
     Math.ceil(filteredRows.length / pageSize),
     1,
@@ -512,13 +521,13 @@ function ScopedPage({
       "INTERNAL · Lampiran audit | Semua halaman hasil filter",
       `Gudang: ${warehouseName || "Semua gudang dalam akses akun"} · Kategori: ${printAllTabs ? "Semua kategori" : tabLabels[tab]} · ${formatNumber(auditRows.length)} movement`,
       `Periode WIB: ${selected.dateFrom || "awal histori"} s.d. ${selected.dateTo || "terbaru"} · Dicetak: ${formatDate(new Date().toISOString())} WIB`,
-      `Jenis: ${movementLabels[selected.type] || (selected.type === "adjustment" ? "Penyesuaian" : selected.type) || "Semua"} · Kanal: ${selected.salesChannel || "Semua"} · Referensi: ${selected.reference || "Semua"} · Cari: ${selected.search || "—"}`,
+      `Jenis: ${movementLabels[selected.type] || (selected.type === "adjustment" ? "Penyesuaian" : selected.type) || "Semua"} · Kanal: ${selected.salesChannel || "Semua"} · Barang Keluar: ${selected.outbound ? outboundFilterLabels[selected.outbound] : "Semua"} · Referensi: ${selected.reference || "Semua"} · Cari: ${selected.search || "—"}`,
       ...(missingNames || withoutActor ? [`Nama tidak tersedia: ${formatNumber(missingNames)} baris (ID ditampilkan). Petugas tidak tercatat/tidak ditampilkan untuk akses ini: ${formatNumber(withoutActor)} baris.`] : []),
     ];
     const rows = auditRows.map(({key,row: m}) => [
       `#${m.movement_no}
 ${formatDate(m.created_at)} WIB`, `${movementLabels[m.movement_type] ?? m.movement_type}
-${tabLabels[key]}`,
+${tabLabels[key]}${outboundLabel(m) ? "\n"+outboundLabel(m) : ""}`,
       `${m.sku}
 ${m.product_name}
 ${m.product_code || ""}`, formatNumber(m.quantity),
@@ -533,11 +542,47 @@ ${m.reason || ""}`, m.sales_channel || "—",
     setPrintNotice(ok ? "" : "Izinkan popup di browser untuk membuka pratinjau cetak.");
   }
 
+  async function exportExcel() {
+    if (excelBusy || actorsBusy || loading || !auditRows.length) return;
+    setExcelBusy(true); setPrintNotice("");
+    try {
+      const f = effectiveFilters;
+      const scope: [string,string|number][] = [
+        ["Dokumen", "Internal · Audit Pergerakan Stok"],
+        ["Waktu ekspor", formatDate(new Date().toISOString())+" WIB"],
+        ["Gudang", warehouseName || "Semua gudang dalam akses akun"],
+        ["Kategori", printAllTabs ? "Semua kategori histori" : tabLabels[tab]],
+        ["Dari tanggal WIB", f.dateFrom || "Awal histori"],
+        ["Sampai tanggal WIB", f.dateTo || "Terbaru"],
+        ["Jenis", f.type ? (movementLabels[f.type] || "Penyesuaian") : "Semua"],
+        ["Tipe Barang Keluar", f.outbound ? outboundFilterLabels[f.outbound] : "Semua"],
+        ["Kanal penjualan", f.salesChannel || "Semua"],
+        ["Referensi", f.reference || "Semua"],
+        ["Kata pencarian", f.search || "—"],
+        ["Jumlah movement", auditRows.length],
+        ["Arti waktu", "Waktu movement tercatat di WMS, zona WIB."],
+        ["Nama petugas", "Nama yang tersedia sesuai izin; bukan nama penyetuju."],
+      ];
+      const lines = auditRows.map(({key,row:m})=>[
+        String(m.movement_no), formatDate(m.created_at)+" WIB", tabLabels[key],
+        movementLabels[m.movement_type] ?? m.movement_type, outboundLabel(m),
+        m.sku, m.product_name, m.product_code || "", Number(m.quantity),
+        m.from_location || "", m.to_location || "", m.reference_no || "", m.reason || "",
+        m.sales_channel || "", m.created_by ? actorNames[m.created_by] || "ID: "+m.created_by : "Tidak tersedia", m.notes || "",
+      ]);
+      await downloadMovementExcel(scope,["No. movement","Waktu WIB","Kategori histori","Jenis","Subtipe Barang Keluar",
+        "SKU","Produk","Kode produk","Qty","Gudang / rak asal","Gudang / rak tujuan","Referensi","Alasan",
+        "Kanal penjualan","Petugas","Catatan"],lines,localDate(new Date().toISOString()));
+    } catch {
+      setPrintNotice("Excel belum bisa dibuat. Coba lagi atau persempit periode.");
+    } finally { setExcelBusy(false); }
+  }
+
   async function prepareVendor(movementId: string) {
-    if (vendorBusy || !warehouseId) return;
+    if (vendorBusy) return;
     setVendorBusy(true); setVendor(null); setVendorName(""); setPrintNotice("");
     try {
-      const {data,error} = await supabase.rpc("wms_print_posted_vendor_return",{p_warehouse_id:warehouseId,p_movement_id:movementId});
+      const {data,error} = await supabase.rpc("wms_print_vendor_from_movement_v2",{p_movement_id:movementId});
       if (error) throw Error(error.message);
       if (!data || !Array.isArray(data.lines) || !data.lines.length) throw Error("Daftar retur belum tersedia.");
       setVendor(data as VendorPrint);
@@ -577,7 +622,8 @@ ${m.reason || ""}`, m.sales_channel || "—",
       search: appliedSearch,
       type: typeInput,
       reference: referenceInput.trim(),
-      salesChannel: channelInput,
+      salesChannel: (typeInput==="outbound" && (outboundInput==="non_sale" || outboundInput==="unknown")) ? "" : channelInput,
+      outbound: typeInput==="outbound" ? outboundInput : "",
       dateFrom: dateFromInput,
       dateTo: dateToInput,
     });
@@ -590,6 +636,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
     setTypeInput("");
     setReferenceInput("");
     setChannelInput("");
+    setOutboundInput("");
     setDateFromInput("");
     setDateToInput("");
     setFilters(emptyFilters);
@@ -796,12 +843,16 @@ ${m.reason || ""}`, m.sales_channel || "—",
                   Jenis Transaksi
                   <select
                     value={typeInput}
-                    onChange={(event) => setTypeInput(event.target.value)}
+                    onChange={(event) => {
+                      const value=event.target.value;setTypeInput(value);
+                      if (value!=="outbound") setOutboundInput("");
+                      if (value && value!=="outbound") setChannelInput("");
+                    }}
                     aria-label="Jenis Transaksi"
                     className="h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900"
                   >
                     <option value="">Semua Jenis Transaksi</option>
-                    {typeInput==="adjustment"&&<option value="adjustment">Penyesuaian</option>}
+                    <option value="adjustment">Semua Penyesuaian</option>
                     {Object.entries(movementLabels).map(([type, label]) => (
                       <option key={type} value={type}>
                         {label}
@@ -809,6 +860,15 @@ ${m.reason || ""}`, m.sales_channel || "—",
                     ))}
                   </select>
                 </label>
+                {typeInput==="outbound" && <label className="flex min-w-0 flex-col gap-1 text-xs text-slate-500 2xl:col-span-2">
+                  Tipe Barang Keluar
+                  <select aria-label="Tipe Barang Keluar" value={outboundInput}
+                    onChange={event=>{const v=event.target.value as MovementFilters["outbound"];setOutboundInput(v);if(v==="non_sale"||v==="unknown")setChannelInput("");}}
+                    className="h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900">
+                    <option value="">Semua Tipe</option>
+                    {Object.entries(outboundFilterLabels).map(([key,label])=><option value={key} key={key}>{label}</option>)}
+                  </select>
+                </label>}
                 <label className="flex min-w-0 flex-col gap-1 text-xs text-slate-500 2xl:col-span-2">
                   Referensi
                   <input
@@ -825,6 +885,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                     value={channelInput}
                     onChange={(event) => setChannelInput(event.target.value)}
                     aria-label="Kanal Penjualan"
+                    disabled={Boolean(typeInput && typeInput!=="outbound") || outboundInput==="non_sale" || outboundInput==="unknown"}
                     className="h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900"
                   >
                     <option value="">Semua Kanal Penjualan</option>
@@ -902,20 +963,21 @@ ${m.reason || ""}`, m.sales_channel || "—",
                       key={key}
                       type="button"
                       role="tab"
-                      aria-selected={tab === key}
+                      aria-selected={!printAllTabs && tab === key}
                       onClick={() => {
                         setTab(key);
+                        setPrintAllTabs(false);
                         setCurrentPage(1);
                       }}
                       className={`shrink-0 rounded-t-xl border-b-2 px-4 py-3 text-sm font-semibold transition-colors ${
-                        tab === key
+                        !printAllTabs && tab === key
                           ? "border-wms-teal bg-wms-mint/40 text-wms-ocean"
                           : "border-transparent text-slate-500 hover:bg-slate-50 hover:text-wms-ocean"
                       }`}
                     >
                       {tabLabels[key]}
                       <span className="ml-2 rounded-full bg-white px-2 py-0.5 text-xs text-slate-600">
-                        {formatNumber(classified[key].length)}
+                        {formatNumber(matchedCategories[key].length)}
                       </span>
                     </button>
                   ))}
@@ -923,7 +985,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
 
               <div className="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                 <div>
-                  <h2 className="text-lg font-semibold">{tabLabels[tab]}</h2>
+                  <h2 className="text-lg font-semibold">{printAllTabs ? "Semua kategori histori" : tabLabels[tab]}</h2>
                   <p className="text-sm text-slate-500">
                     {formatNumber(filteredRows.length)} movement sesuai filter
                     {warehouseName ? ` · ${warehouseName}` : ""}
@@ -932,10 +994,14 @@ ${m.reason || ""}`, m.sales_channel || "—",
                 <div className="flex flex-wrap items-center gap-3 text-sm">
                   <p className="text-slate-500">Halaman {currentPage} dari {totalPages}</p>
                   <label className="flex items-center gap-2"><input type="checkbox" checked={printAllTabs}
-                    onChange={(e) => {setPrintAllTabs(e.target.checked);setPrintNotice("");}}/> Semua kategori histori</label>
+                    onChange={(e) => {setPrintAllTabs(e.target.checked);setPrintNotice("");setCurrentPage(1);}}/> Semua kategori histori</label>
                   <button type="button" onClick={printAudit} disabled={loading || actorsBusy || !auditRows.length}
                     className="inline-flex items-center gap-2 rounded-lg bg-wms-ocean px-3 py-2 font-semibold text-white disabled:opacity-45">
                     <Printer size={16} aria-hidden="true"/> Cetak Laporan Audit ({formatNumber(auditRows.length)})
+                  </button>
+                  <button type="button" onClick={()=>void exportExcel()} disabled={loading || actorsBusy || excelBusy || !auditRows.length}
+                    className="inline-flex items-center gap-2 rounded-lg border border-teal-700 px-3 py-2 font-semibold text-teal-900 disabled:opacity-45">
+                    <Download size={16} aria-hidden="true"/> {excelBusy ? "Menyiapkan Excel…" : "Unduh Excel"}
                   </button>
                 </div>
               </div>
@@ -954,7 +1020,6 @@ ${m.reason || ""}`, m.sales_channel || "—",
                 </div>
                 <p className="mt-2 text-xs text-slate-600">Lampiran vendor tidak memuat nama petugas, rak, stok sisa, HPP, atau catatan internal.</p>
               </section>}
-              {!warehouseId && effectiveFilters.type === "return_out" && <p className="px-4 py-2 text-sm text-slate-600">Pilih satu gudang untuk membuka daftar retur vendor.</p>}
 
               {classified.unclassified.length > 0 && !loading && (
                 <div
@@ -996,7 +1061,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                 />
               ) : (
                 <div className="w-full min-w-0 overflow-x-auto">
-                  <table className="w-full min-w-[1120px] table-fixed text-left text-sm">
+                  <table className="w-full min-w-[1240px] table-fixed text-left text-sm">
                     <colgroup>
                       <col className="w-[5%]" />
                       <col className="w-[11%]" />
@@ -1007,7 +1072,8 @@ ${m.reason || ""}`, m.sales_channel || "—",
                       <col className="w-[12%]" />
                       <col className="w-[12%]" />
                       <col className="w-[9%]" />
-                      <col className="w-[11%]" />
+                      <col className="w-[10%]" />
+                      <col className="w-[10%]" />
                     </colgroup>
                     <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
                       <tr>
@@ -1020,11 +1086,12 @@ ${m.reason || ""}`, m.sales_channel || "—",
                         <th className="px-3 py-4">Pergerakan</th>
                         <th className="px-3 py-4">Referensi</th>
                         <th className="px-3 py-4">Kanal Penjualan</th>
+                        <th className="px-3 py-4">Petugas</th>
                         <th className="px-3 py-4">Catatan</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {pageRows.map((movement) => (
+                      {pageRows.map((movement) => {const category=selectedTabById.get(movement.movement_id) || tab; return (
                         <tr
                           key={movement.movement_id}
                           className="align-top hover:bg-slate-50"
@@ -1040,17 +1107,16 @@ ${m.reason || ""}`, m.sales_channel || "—",
                               {movementLabels[movement.movement_type] ??
                                 movement.movement_type}
                             </span>
-                            {(tab === "archive" || tab === "unclassified") && (
+                            {!!outboundLabel(movement) && <span className="mt-1 block text-xs font-semibold text-teal-800">{outboundLabel(movement)}</span>}
+                            {(printAllTabs || category === "archive" || category === "unclassified") && (
                               <span
                                 className={`mt-1 block text-[11px] font-medium ${
-                                  tab === "unclassified"
+                                  category === "unclassified"
                                     ? "text-amber-700"
                                     : "text-slate-500"
                                 }`}
                               >
-                                {tab === "unclassified"
-                                  ? "Perlu verifikasi"
-                                  : "Arsip lama"}
+                                {tabLabels[category]}
                               </span>
                             )}
                           </td>
@@ -1072,7 +1138,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                           </td>
                           <td className="break-words px-3 py-4">
                             <div>{movement.reference_no ?? "–"}</div>
-                            {movement.movement_type === "return_out" && warehouseId && movement.reference_no &&
+                            {movement.movement_type === "return_out" && movement.reference_no &&
                               (userRole === "owner" || userRole === "admin" || userRole === "warehouse_manager" || userRole === "warehouse_staff") && (
                               <button type="button" disabled={vendorBusy} onClick={() => void prepareVendor(movement.movement_id)}
                                 className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-teal-800 underline disabled:opacity-50">
@@ -1088,11 +1154,14 @@ ${m.reason || ""}`, m.sales_channel || "—",
                           <td className="break-words px-3 py-4">
                             {movement.sales_channel ?? "–"}
                           </td>
+                          <td className="break-words px-3 py-4 text-slate-600">
+                            {movement.created_by ? actorNames[movement.created_by] || (actorsBusy ? "Memuat…" : "Nama tidak tersedia") : "Tidak tersedia"}
+                          </td>
                           <td className="break-words px-3 py-4 text-slate-500">
                             {movement.notes ?? "–"}
                           </td>
                         </tr>
-                      ))}
+                      );})}
                     </tbody>
                   </table>
                 </div>

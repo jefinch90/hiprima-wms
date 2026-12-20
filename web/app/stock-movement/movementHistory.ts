@@ -2,6 +2,7 @@ export type MovementRow = {
   movement_id: string;
   movement_no: number | string;
   movement_type: string;
+  outbound_subtype?: string | null;
   created_at: string;
   variant_id: string;
   sku: string;
@@ -17,6 +18,21 @@ export type MovementRow = {
   created_by: string | null;
   total_count: number | string;
 };
+
+const outboundLabels = {sale:"Penjualan",sample:"Sampel",giveaway:"Giveaway",internal_use:"Pemakaian internal",other:"Lainnya"} as const;
+export function outboundGroup(row: MovementRow) {
+  if (row.movement_type !== "outbound") return "";
+  const subtype = row.outbound_subtype?.trim().toLowerCase() ?? "";
+  if (subtype === "sale") return "sale";
+  if (["sample","giveaway","internal_use","other"].includes(subtype)) return "non_sale";
+  return "unknown";
+}
+export function outboundLabel(row: MovementRow) {
+  const group = outboundGroup(row);
+  if (!group) return "";
+  if (group==="unknown") return "Belum terklasifikasi";
+  return outboundLabels[row.outbound_subtype!.trim().toLowerCase() as keyof typeof outboundLabels];
+}
 
 export type MovementTab =
   | "operational"
