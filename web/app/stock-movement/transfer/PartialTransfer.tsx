@@ -7,7 +7,7 @@ type Payload={p_request_id:string;p_transfer_id:string;p_action:"receive"|"close
 type Result={request_id:string;status:string;received_now:number;remaining:number;closed_short?:number;transfer_no:string};
 type Api={rpc(name:string,args:Record<string,unknown>):PromiseLike<{data:unknown;error:{message:string;code?:string}|null}>};
 const button="rounded-lg border border-teal-700 px-3 py-2 font-semibold text-sm disabled:opacity-50 text-teal-900";
-export default function PartialTransfer({db,account,id,no,getRacks,onPosted}:{db:Api;account:string;id:string;no:string;getRacks:(line:Line)=>Promise<Rack[]>;onPosted:(message:string)=>void}){
+export default function PartialTransfer({db,account,id,no,getRacks,onPosted}:{db:Api;account:string;id:string;no:string;getRacks:(line:Line)=>Promise<Rack[]>;onPosted:(result:Result)=>void}){
  const [state,setState]=useState<Data>(),[racks,setRacks]=useState<Record<string,Rack[]>>({}),[rows,setRows]=useState<Record<string,{qty:string;rack:string}>>({});
  const [memo,note]=useState(""),[confirmed,confirm]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[retry,setRetry]=useState<Payload>();
  const lock=useRef(false);
@@ -74,8 +74,7 @@ export default function PartialTransfer({db,account,id,no,getRacks,onPosted}:{db
      const result=res.data as Result;
      if(result?.request_id!==args.p_request_id||result.transfer_no!==no||!["PARTIAL","RECEIVED","CLOSED_SHORT"].includes(result.status))throw Error("Respons belum terverifikasi. Gunakan request yang sama, jangan posting baru.");
      localStorage.removeItem(storage);setRetry(undefined);note("");confirm(false);
-     onPosted(result.status==="CLOSED_SHORT"?"Sisa ditutup sebagai selisih: "+result.closed_short+" pcs, tanpa menambah stok.":
-       "Diterima "+result.received_now+" pcs. Sisa "+result.remaining+" pcs.");
+     onPosted(result);
     });
    }catch(e){setError(e instanceof Error?e.message:"Status belum pasti. Jangan membuat request baru.");}
    finally{lock.current=false;setBusy(false);}
