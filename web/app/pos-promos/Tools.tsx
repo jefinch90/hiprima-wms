@@ -8,7 +8,7 @@ import {useState,useEffect,useMemo,useRef} from 'react';
 import {createClient} from '@/utils/supabase/client';
 import {key,format,money,validate,parsePrice,type Product,type Line} from './pricing';
 import RupiahInput from '@/components/RupiahInput';
-import {isWholeRupiah,rupiahInputError} from '@/utils/rupiah';
+import {isWholeRupiah,rupiahInputError,wholeRupiahInput} from '@/utils/rupiah';
 
 const primary="rounded-lg bg-emerald-900 text-white px-4 py-3 disabled:opacity-50";
 const secondary="rounded-lg border px-3 py-2 disabled:opacity-50";
@@ -139,6 +139,35 @@ function Preview({rows,status="Draf"}:{rows:Line[];status?:string}){
  <table className="w-full text-left"><thead><tr>{['SKU','QC','Normal','Event','Hemat','Status WIB'].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>
  {rows.slice(at*40,at*40+40).map(r=><tr className="border-t" key={r.id+r.qc}><td>{r.sku}</td><td className={r.qc==="NORMAL"?"text-emerald-700":r.qc==="DEFECT"?"text-amber-700":"text-red-700"}>{r.qc}</td><td>{money(r.master)}</td><td>{money(r.price)}</td><td>{money(r.master-r.price)}</td><td className="whitespace-nowrap">{status}</td></tr>)}</tbody></table>
  {n>1&&<><button className={secondary} disabled={!at} onClick={()=>go(at-1)}>Sebelumnya</button> {at+1}/{n} <button className={secondary} disabled={at===n-1} onClick={()=>go(at+1)}>Berikutnya</button></>}</div>
+}
+function EventPriceCorrection({store,id,lines,onSaved}:{store:string;id:string;lines:Line[];onSaved:()=>Promise<void>}){
+ const db=useMemo(()=>createClient(),[]),gate=useRef(false);
+ const [q,setQ]=useState(''),[selected,choose]=useState(''),[amount,setAmount]=useState(''),[reason,setReason]=useState(''),[busy,setBusy]=useState(false),[notice,say]=useState('');
+ const exact=lines.find(x=>x.id+'|'+x.qc===selected);
+ const rows=q.trim()?lines.filter(x=>x.sku.toLowerCase().includes(q.trim().toLowerCase())).slice(0,25):[];
+ const price=Number(wholeRupiahInput(amount)??'NaN');
+ const valid=!!exact&&Number.isSafeInteger(price)&&price>0&&price<exact.master&&price!==exact.price&&reason.trim().length>=3;
+ async function save(){
+  if(!exact||!valid||gate.current||!confirm(exact.sku+' · '+exact.qc+': '+money(exact.price)+' → '+money(price)+'. Tag fisik harus sesuai sebelum barang dijual. Lanjutkan?'))return;
+  gate.current=true;setBusy(true);say('');
+  try{
+   const r=await db.rpc('wms_clearance_reprice_v1',{op:'change',p:{id,store,variant:exact.id,qc:exact.qc,previous:exact.price,price,reason:reason.trim()}});
+   if(r.error)throw Error(r.error.message);
+   setAmount('');setReason('');choose('');say('Harga Event tersimpan. Cocokkan tag fisik sebelum barang dijual.');
+   await onSaved();
+  }catch(e){say(e instanceof Error?e.message:'Harga belum bisa dikoreksi. Muat ulang daftar sebelum mencoba lagi.');}
+  finally{gate.current=false;setBusy(false);}
+ }
+ return <details className="my-3 rounded-xl border border-teal-200 p-3">
+  <summary className="cursor-pointer font-semibold">Koreksi Harga Event</summary>
+  <p className="my-2">Hanya mengubah harga akhir satu SKU × kondisi. Struk dan harga master tetap.</p>
+  <label>Cari SKU<input className={input} disabled={busy} value={q} onChange={e=>{setQ(e.target.value);choose('');}}/></label>
+  <label>Pilih SKU × kondisi<select className={input} disabled={busy} value={selected} onChange={e=>choose(e.target.value)}><option value="">Pilih SKU × kondisi</option>{rows.map(x=><option key={x.id+'|'+x.qc} value={x.id+'|'+x.qc}>{x.sku} · {x.qc} · {money(x.price)}</option>)}</select></label>
+  {exact&&<div className="mt-2 space-y-2"><p>Harga Event sekarang: <b>{money(exact.price)}</b></p><label>Harga akhir baru<RupiahInput className={input} aria-label="Harga akhir baru" value={amount} disabled={busy} onValue={setAmount}/></label>
+   <label>Alasan singkat<input className={input} disabled={busy} value={reason} maxLength={200} onChange={e=>setReason(e.target.value)}/></label>
+   <button type="button" className={primary} disabled={!valid||busy} onClick={()=>void save()}>Simpan koreksi harga</button></div>}
+  <p role="status">{notice}</p>
+ </details>;
 }
 type Supplement={id:string;state:'submitted'|'approved'|'rejected';mine:boolean;lines:Line[]};
 function SupplementPanel({id,store,catalog,onApproved}:{id:string;store:string;catalog:Product[];onApproved:()=>Promise<void>}){
@@ -302,7 +331,8 @@ export function EventPrices({store,actor,boss,catalog,approval,visible}:Props){
  {view&&<div><b>{view.batch.name} · {view.batch.starts} – {view.batch.ends} WIB</b><Preview key={view.batch.id} rows={view.lines} status={phase(view.batch,now)}/>
  {approval&&boss&&view.batch.state==='submitted'&&!view.batch.mine&&['approve','reject'].map(op=><button className={secondary} key={op} onClick={()=>run(async()=>{if(!confirm((op==='approve'?'Setujui':'Tolak')+' seluruh '+view.lines.length+' harga '+view.batch.name+' termasuk kondisi yang ditandai layak jual?'))return;await rpc(op,{id:view.batch.id});show(null);say('Status diperbarui.');await refresh()})}>{op==='approve'?'Setujui semua':'Tolak semua'}</button>)}
  {view.batch.state==='approved'&&boss&&approval&&<button className={secondary} onClick={()=>run(async()=>{if(confirm('Nonaktifkan daftar ini?')){await rpc('stop',{id:view.batch.id});show(null);await refresh()}})}>Nonaktifkan</button>}
- {view.batch.state==='approved'&&boss&&<SupplementPanel key={view.batch.id} id={view.batch.id} store={store} catalog={catalog} onApproved={async()=>{const b=view.batch;await refresh();const lines=await rpc('detail',{id:b.id});show(s=>s?.batch.id===b.id?{batch:s.batch,lines}:s);bump(x=>x+1);}}/>}
+ {view.batch.state==='approved'&&boss&&<EventPriceCorrection key={'price:'+view.batch.id} store={store} id={view.batch.id} lines={view.lines} onSaved={async()=>{const b=view.batch;const lines=await rpc('detail',{id:b.id});show(s=>s?.batch.id===b.id?{batch:s.batch,lines}:s);bump(x=>x+1);}}/>}
+ {view.batch.state==='approved'&&boss&&<SupplementPanel key={'supplement:'+view.batch.id} id={view.batch.id} store={store} catalog={catalog} onApproved={async()=>{const b=view.batch;await refresh();const lines=await rpc('detail',{id:b.id});show(s=>s?.batch.id===b.id?{batch:s.batch,lines}:s);bump(x=>x+1);}}/>}
  {['approved','inactive'].includes(view.batch.state)&&boss&&<EventAdmin key={view.batch.id+':'+revision} store={store} id={view.batch.id} name={view.batch.name} schedule={phase(view.batch,now)} starts={view.batch.starts} ends={view.batch.ends}/>}</div>}
  </fieldset><p role="status">{msg} {issue}</p></section>
 }

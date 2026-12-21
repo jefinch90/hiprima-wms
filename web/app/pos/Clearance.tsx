@@ -59,7 +59,7 @@ export default function Clearance({id,store,identity,cashierName,style,toggle,fu
  async function call(op:string,more:object={}){
   const u=await db.auth.getUser();if(u.data.user?.id+":"+store!==identity)throw Error("Sesi berubah. Muat ulang.");
   const p={id,store,shift:desk?.shift,...more};
-  const r=op==="original"?await db.rpc("wms_clearance_original_v1",{p}):await db.rpc("wms_clearance_v3",{op,p});
+  const r=op==="original"?await db.rpc("wms_clearance_original_v1",{p}):op==="price_review"?await db.rpc("wms_clearance_reprice_v1",{op:"cart",p}):await db.rpc("wms_clearance_v3",{op,p});
   if(r.error||!r.data)throw Error(r.error?.message||"Status belum pasti. Jangan terima pembayaran ulang.");return r.data;
  }
  function remember(req:string){try{localStorage.setItem(storage,req);if(localStorage.getItem(storage)!==req)throw Error()}catch{throw Error("Penyimpanan transaksi tidak tersedia. Jangan terima pembayaran.")}}
@@ -95,9 +95,20 @@ export default function Clearance({id,store,identity,cashierName,style,toggle,fu
  }
  useEffect(()=>{if(!blocked&&!panel&&!bill&&step===0&&desk?.shift)scan.current?.focus();},[blocked,panel,bill,step,desk?.shift]);
  function add(item:Item,delta:number){if(blocked||!desk?.active||!desk.shift)return;const old=cart.find(i=>key(i)===key(item)),n=(old?.count??0)+delta;if(n<0||n>item.qty||n>9999)return;setCart(old?cart.map(x=>key(x)===key(item)?{...x,count:n}:x).filter(x=>x.count>0):[...cart,{...item,count:n}]);setChecked(false);setBill(undefined);}
+ async function reviewPrices(){
+  const changes=await call("price_review",{lines:lines(cart)}) as {variant:string;location:string;qc:string;previous:number;current:number}[];
+  if(!changes.length)return false;
+  let details:string[]=[];
+  const next=cart.map(i=>{const c=changes.find(x=>x.variant===i.variant&&x.location===i.location&&x.qc===i.qc);
+   if(!c)return i;details.push(i.sku+" · "+i.qc+": "+money(c.previous)+" → "+money(c.current));return {...i,price:c.current};});
+  setCart(next);setPaid("");setChecked(false);setBill(undefined);
+  setMsg("Harga Event berubah. "+details.join("; ")+". Cocokkan tag lalu tinjau kembali sebelum menerima pembayaran.");
+  return true;
+ }
  async function prepare(){if(blocked||!cart.length||!desk?.active||!desk.shift||!Number.isSafeInteger(total)||total<=0||!Number.isSafeInteger(paid)||paid<total||(method==="Debit"&&!edc))return;
+  if(await reviewPrices())return;
   const request=crypto.randomUUID();remember(request);setUncertain(request);try{const r=await call("prepare",{request,lines:lines(cart),total,paid,method,...(method==="Debit"?{edc}:{})});accept(r);setMsg("Siap menerima pembayaran. Periksa bukti sebelum mengonfirmasi.");}
-  catch(e){const st=await call("status",{request});if(st.unknown){clearRemember();}else accept(st);throw e;}
+  catch(e){const st=await call("status",{request});if(st.unknown){clearRemember();if(await reviewPrices())return;}else accept(st);throw e;}
  }
  async function payment(){if(!attempt||(!checked&&!localPaid&&attempt.state==="prepared"))return;remember(attempt.request);localStorage.setItem(storage+":paid",attempt.request);if(localStorage.getItem(storage+":paid")!==attempt.request)throw Error("Jurnal pembayaran tidak tersedia. Hubungi PIC.");setLocalPaid(true);setChecked(false);setUncertain(attempt.request);const r=await call("commit_payment",{request:attempt.request,confirmed:true});accept(r);if(!r.receipt)setMsg("Pembayaran telah dikonfirmasi, struk belum terbit. Jangan tagih ulang. Cek status atau coba catat request yang sama.");else await refresh();}
  const moneyInput=(text:string,fn:(s:string)=>void)=>{const n=wholeRupiahInput(text);fn(n===null?text:n);};

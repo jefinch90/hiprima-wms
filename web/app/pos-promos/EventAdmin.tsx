@@ -25,6 +25,60 @@ function Barcode({code}:{code:string}){
  });return()=>{valid=false};},[code]);
  return width?<svg viewBox={`0 0 ${width} 55`} aria-label={code} shapeRendering="crispEdges" className="ceBarcode"><rect width={width} height="55" fill="white"/>{bars.map((b,i)=><rect key={i} x={b.start} y={2} width={b.width} height={51} fill="black"/>)}</svg>:<p>Menyiapkan barcode…</p>;
 }
+type Readiness={
+ opening:{scheduled:boolean;prepared:boolean;two_cashiers:boolean;regular_mode:boolean;regular_shifts:number;regular_payments:number;regular_cancellations:number;regular_corrections:number;sellable_qty:number;invalid_stock:number;transit_rows:number};
+ closing:{event_shifts:number;event_payments:number;event_voids:number;balance_rows:number;returns:{reference:string;status:string}[]};
+};
+function ReadinessPanel({id,store,plan,onChanged}:{id:string;store:string;plan:Plan;onChanged:()=>Promise<Plan>}){
+ const db=useMemo(()=>createClient(),[]),lock=useRef(false);
+ const [data,show]=useState<Readiness>(),[busy,setBusy]=useState(false),[notice,say]=useState('');
+ const [old,setOld]=useState(''),[next,setNext]=useState(''),[reason,setReason]=useState('');
+ const who=(cid:string)=>plan.candidates.find(c=>c.id===cid)?.name??'Kasir tidak lagi aktif';
+ async function run(op:'check'|'replace_cashier'){
+  if(lock.current)return;
+  if(op==='replace_cashier'&&!confirm('Ganti '+who(old)+' dengan '+who(next)+'? Kasir baru harus membuka shift sendiri.'))return;
+  lock.current=true;setBusy(true);say('');
+  try{
+   const response=await db.rpc('wms_clearance_readiness_v1',{op,p:op==='check'?{id,store}:{id,store,old,new:next,reason:reason.trim()}});
+   if(response.error)throw Error(response.error.message);
+   if(op==='check')show(response.data as Readiness);
+   else{await onChanged();setOld('');setNext('');setReason('');show(undefined);say('Kasir pengganti ditugaskan. Minta kasir baru membuka shift dengan akun sendiri.');}
+  }catch(e){say(e instanceof Error?e.message:'Tidak bisa membaca status. Muat ulang sebelum mengulang.');}
+  finally{lock.current=false;setBusy(false);}
+ }
+ const o=data?.opening,c=data?.closing;
+ const checks=o?[
+  ['Jadwal WIB',o.scheduled?'Siap':'Belum masuk jadwal atau harga belum disetujui',o.scheduled],
+  ['Rak & penugasan',o.prepared&&o.two_cashiers?'Siap':'Siapkan Event dan cek dua akun kasir',o.prepared&&o.two_cashiers],
+  ['Mode POS',o.regular_mode?'Siap':'Periksa mode Reguler, Loyalty lama atau Event lain',o.regular_mode],
+  ['Shift Reguler',o.regular_shifts?o.regular_shifts+' masih terbuka':'Tidak ada',!o.regular_shifts],
+  ['Pembayaran Reguler',o.regular_payments?o.regular_payments+' belum selesai':'Tidak ada',!o.regular_payments],
+  ['Pembatalan/koreksi Reguler',(o.regular_cancellations+o.regular_corrections)+' menunggu',!o.regular_cancellations&&!o.regular_corrections],
+  ['Stok jual Event',o.sellable_qty+' pcs siap · '+o.invalid_stock+' baris tidak valid',!!o.sellable_qty&&!o.invalid_stock],
+  ['Rak penerimaan',o.transit_rows?o.transit_rows+' baris masih menunggu':'Kosong',!o.transit_rows],
+ ]:null;
+ const closingChecks=c?[
+  ['Shift Event',c.event_shifts+' terbuka',!c.event_shifts],
+  ['Pembayaran Event',c.event_payments+' belum selesai',!c.event_payments],
+  ['Void Event',c.event_voids+' belum selesai',!c.event_voids],
+  ['Saldo rak Event',c.balance_rows+' baris belum kosong',!c.balance_rows],
+  ['Retur ke Gudang Utama',c.returns.length+' belum diterima penuh',!c.returns.length],
+ ]:null;
+ return <div className="ceAdminBox"><h3>Pemeriksaan Hari H</h3>
+  <button className={btn} type="button" disabled={busy} onClick={()=>void run('check')}>Cek kesiapan sistem</button>
+  {data&&<><p>Hasil saat terakhir diperiksa. Tombol aktivasi/penutupan tetap memeriksa ulang.</p>
+   {(plan.phase==='prepared'||plan.phase==='unprepared'?checks:closingChecks)?.map(([label,value,ok])=><div key={String(label)} className="ceLine"><span>{label}</span><b>{ok?'✓ ':'Belum · '}{value}</b></div>)}
+   {(plan.phase==='active'||plan.phase==='closing')&&c?.returns.map(x=><p key={x.reference}>{x.reference} · {x.status}. Cocokkan fisik dengan Gudang Utama; jangan tandai diterima penuh kalau kurang.</p>)}</>}
+  {plan.phase==='active'&&<details><summary>Ganti kasir Event</summary><p>Selesaikan pembayaran dan tutup shift kasir lama. Kasir lainnya tetap bertugas.</p>
+   <div className="ceTwo"><label>Kasir lama<select value={old} onChange={e=>setOld(e.target.value)}><option value="">Pilih kasir</option>{(plan.cashiers??[]).map(x=><option key={x} value={x}>{who(x)}</option>)}</select></label>
+   <label>Kasir pengganti<select value={next} onChange={e=>setNext(e.target.value)}><option value="">Pilih akun cadangan</option>{plan.candidates.filter(x=>!plan.cashiers?.includes(x.id)).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label></div>
+   <label>Alasan penggantian<input value={reason} maxLength={200} onChange={e=>setReason(e.target.value)}/></label>
+   <button className={btn} type="button" disabled={busy||!old||!next||reason.trim().length<3} onClick={()=>void run('replace_cashier')}>Tugaskan kasir pengganti</button>
+  </details>}
+  <p role="status">{notice}</p>
+ </div>;
+}
+
 export default function EventAdmin({id,store,name,schedule,starts,ends}:{id:string;store:string;name:string;schedule:string;starts:string;ends:string}){
  const db=useMemo(()=>createClient(),[]);const [p,set]=useState<Plan>(),[busy,lock]=useState(false),[msg,say]=useState(""),[failed,setFailed]=useState(false);
  const [first,one]=useState(""),[second,two]=useState(""),[label,select]=useState(""),[copies,count]=useState("1"),[print,showPrint]=useState(false);
@@ -50,6 +104,7 @@ export default function EventAdmin({id,store,name,schedule,starts,ends}:{id:stri
  return <section className="ceAdmin"><div className="ceAdminHeader"><div><b>Operasional · {name}</b><p>{p?.phase==="active"?"EVENT AKTIF":p?.phase==="closing"?"PENUTUPAN EVENT":p?.phase==="closed"?"EVENT SELESAI":p?.phase==="prepared"?"Persiapan · Event masih OFF":"Belum disiapkan"}</p></div><button type="button" className={btn} disabled={busy} onClick={()=>void run(async()=>{await refresh();})}>Muat ulang</button></div>
 
  {!p?<p>Memuat status event…</p>:<>
+ <ReadinessPanel id={id} store={store} plan={p} onChanged={refresh}/>
  {p.phase==="unprepared"&&<div className="ceAdminBox"><h3>1. Siapkan rak EVENT dan dua kasir</h3><p>Rak jual dan Rak Transit Event dibuat otomatis sesuai QC. Reguler tetap ON.</p><div className="ceTwo">
  <label>Kasir 1<select disabled={busy} value={first} onChange={e=>one(e.target.value)}><option value="">Pilih kasir</option>{p.candidates.map(c=><option key={c.id} value={c.id}>{c.name} · {c.role}</option>)}</select></label>
  <label>Kasir 2<select disabled={busy} value={second} onChange={e=>two(e.target.value)}><option value="">Pilih kasir</option>{p.candidates.filter(c=>c.id!==first).map(c=><option key={c.id} value={c.id}>{c.name} · {c.role}</option>)}</select></label></div><button type="button" className={btn} disabled={busy||!first||!second||first===second} onClick={()=>{if(confirm("Buat rak kosong EVENT dan tugaskan dua kasir? Penjualan event tetap OFF."))act("setup",{cashiers:[first,second]})}}>Siapkan EVENT</button></div>}
