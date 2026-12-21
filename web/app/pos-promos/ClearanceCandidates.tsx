@@ -21,12 +21,12 @@ function validate(raw:unknown):Result{
   seen.add(k(r));
  }return x;
 }
-async function workbook(rows:Ranked[],x:Result,financial:boolean){
+async function workbook(rows:Ranked[],x:Result,financial:boolean,scope:"Pilihan"|"DEFECT"|"NORMAL"){
  const Excel=await import("exceljs"),book=new Excel.Workbook();
  const plan=book.addWorksheet("Panduan Pengisian"),price=book.addWorksheet("Harga");
  plan.addRows([
   ["HI.PRIMA · KANDIDAT CLEARANCE · GUDANG UTAMA"],
-  ["Snapshot",new Date(x.as_of).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})+" WIB"+(financial?" · "+summaryText(rows)+" (saldo pilihan)":"")],
+  ["Snapshot",new Date(x.as_of).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})+" WIB · "+rows.length+" SKU × QC · "+(scope==="Pilihan"?"Pilihan":"Semua "+scope)+(financial?" · "+summaryText(rows):"")],
   ["Petunjuk","Isi QTY_EVENT dan hasil pemeriksaan fisik di tab ini; harga akhir dan LAYAK_JUAL di tab Harga. Hapus baris Harga untuk SKU/QC yang tidak dipilih atau tidak layak. Hanya tab Harga dibaca saat impor; belum ada transfer."],
   ["Sumber","Penjualan iSeller yang terpetakan, sampai "+x.coverage.end+". Hari tercakup 30/60/90: "+x.coverage.days30+"/"+x.coverage.days60+"/"+x.coverage.days90+". Jika histori terbaru lebih dari 7 hari, rekomendasi berdasarkan demand ditahan. Skor potensi bukan prediksi. Tidak mencakup penjualan POS WMS setelah cutover; tanggal master bukan umur lot FIFO."],
   ["DEFECT","DEFECT utama: minimal "+x.fast_threshold+" unit terjual 30 hari dan defect ≥5. NORMAL utama: saldo ≥5, 0 jual 60 hari atau stok cukup ≥3 bulan; cadangan 1,5–<3 bulan. Produk baru/histori kurang harus review. Isi YA hanya setelah cek fisik. REJECT tidak disertakan."],
@@ -43,11 +43,11 @@ async function workbook(rows:Ranked[],x:Result,financial:boolean){
  for(const [sh,n,end] of [[plan,6,21],[price,1,4]] as const){const row=sh.getRow(n);row.height=27;for(let i=1;i<=end;i++){const c=row.getCell(i);c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFEAF2EE"}};c.font={bold:true,color:{argb:"FF263B37"}};c.alignment={vertical:"middle",wrapText:true};c.border={bottom:{style:"thin",color:{argb:"FFB9CCC3"}}};}}
  plan.mergeCells("B2:G2");plan.getRow(2).height=27;for(const n of [2,3,4,5])plan.getCell("B"+n).alignment={vertical:"middle",wrapText:true};
  plan.views=[{state:"frozen",ySplit:6}];
- const data=await book.xlsx.writeBuffer();exportPosFile(new Blob([data as ArrayBuffer]),"Kandidat_Clearance.xlsx");
+ const data=await book.xlsx.writeBuffer();exportPosFile(new Blob([data as ArrayBuffer]),scope==="Pilihan"?"Kandidat_Clearance.xlsx":"Kandidat_Clearance_Semua_"+scope+".xlsx");
 }
 export default function ClearanceCandidates({visible,financial}:{visible:boolean;financial:boolean}){
  const db=useMemo(()=>createClient(),[]),[open,setOpen]=useState(false),[data,setData]=useState<Result|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[qc,setQC]=useState<"DEFECT"|"NORMAL">("DEFECT"),[group,setGroup]=useState<Group|"all">("main"),[sort,setSort]=useState<CandidateSort>("recommendation"),[q,setQ]=useState(""),[page,setPage]=useState(0),[details,setDetails]=useState(false),[selected,setSelected]=useState<Set<string>>(new Set());
- const serial=useRef(0);
+ const serial=useRef(0),exporting=useRef(false);
  useEffect(()=>{if(!visible){serial.current++;setOpen(false);setBusy(false);setData(null);setSelected(new Set());}},[visible]);
  async function load(){const id=++serial.current;setBusy(true);setError("");setData(null);setSelected(new Set());setPage(0);
   try{const res=await db.rpc("wms_clearance_candidates_v1");if(res.error)throw Error("Gagal membaca kandidat. Periksa akses event atau coba lagi.");const x=validate(res.data);if(id===serial.current)setData(x);}
@@ -61,6 +61,16 @@ export default function ClearanceCandidates({visible,financial}:{visible:boolean
  const searching=scoped.filter(r=>!q.trim()||[r.sku,r.name,r.color,r.size].some(s=>(s??"").toLowerCase().includes(q.trim().toLowerCase())));
  const filtered=sortCandidates(searching.filter(r=>group==="all"||r.group===group),sort==="hpp"&&!financial?"recommendation":sort),recommended=searching.filter(r=>r.group==="main");
  const picked=rows.filter(r=>selected.has(k(r))),pages=Math.max(1,Math.ceil(filtered.length/40)),at=Math.min(page,pages-1),current=filtered.slice(at*40,at*40+40);
+ async function download(scope:"Pilihan"|"DEFECT"|"NORMAL"){
+  if(!data||busy||exporting.current)return;
+  const list=scope==="Pilihan"?picked:sortCandidates(scoped,sort==="hpp"&&!financial?"recommendation":sort);
+  if(!list.length)return;
+  const id=serial.current;
+  exporting.current=true;setBusy(true);setError("");
+  try{await workbook(list,data,financial,scope);}
+  catch{if(id===serial.current)setError("Gagal membuat Excel. Coba lagi.");}
+  finally{exporting.current=false;if(id===serial.current)setBusy(false);}
+ }
  function toggle(r:Candidate){setSelected(old=>{const next=new Set(old);next.has(k(r))?next.delete(k(r)):next.add(k(r));return next;});}
  const cards: {key:Group;title:string;sub:string}[]=[
   {key:"main",title:"Rekomendasi Utama",sub:qc==="DEFECT"?"Fast moving + defect ≥5 pcs":"Stok ≥5; 0 jual 60 hari / cukup ≥3 bulan"},
@@ -98,6 +108,13 @@ export default function ClearanceCandidates({visible,financial}:{visible:boolean
  {!current.length&&<p className="rounded-lg bg-slate-50 p-4 text-sm">Tidak ada kandidat di kelompok ini. Lihat Cadangan atau {qc==="DEFECT"?"Prioritas akhir":"Perlu Review"}; data yang kurang tidak dianggap nol.</p>}
  <div className="flex flex-wrap justify-between items-center gap-2"><div className="flex gap-2 items-center"><button className={btn} type="button" disabled={!at} onClick={()=>setPage(at-1)}>Sebelumnya</button><span className="text-sm">{at+1}/{pages} · {filtered.length} SKU</span><button className={btn} type="button" disabled={at>=pages-1} onClick={()=>setPage(at+1)}>Berikutnya</button></div><button type="button" className="text-sm underline text-emerald-800" onClick={()=>setDetails(!details)}>{details?"Sembunyikan detail 60/90 hari":"Lihat detail 60/90 hari"}</button></div>
  <div className="bg-white border-t border-slate-200 p-2 sm:p-3 flex flex-wrap items-center gap-2 justify-between"><div><strong aria-live="polite">{picked.length} SKU × QC dipilih · {picked.reduce((a,r)=>a+r.qty,0)} pcs saldo</strong><small className="block text-slate-600">NORMAL {picked.filter(r=>r.qc==="NORMAL").length} · DEFECT {picked.filter(r=>r.qc==="DEFECT").length} · qty final belum ditentukan.</small>{financial&&<b className="block text-sm text-emerald-800">{summaryText(picked)} · saldo pilihan</b>}</div>
- <div className="flex gap-2 flex-wrap"><button type="button" className={btn} disabled={!picked.length} onClick={()=>setSelected(new Set())}>Kosongkan pilihan</button><button type="button" className="rounded-lg bg-emerald-900 text-white px-4 py-2 disabled:opacity-50" disabled={!picked.length||busy} onClick={async()=>{setBusy(true);try{await workbook(picked,data,financial)}catch{setError("Gagal membuat Excel. Coba lagi.")}finally{setBusy(false)}}}><Download size={16} className="inline mr-1"/>Unduh kandidat Excel</button></div></div>
+ <div className="space-y-1">
+ <div className="flex gap-2 flex-wrap">
+ <button type="button" className={btn} disabled={!picked.length||busy} onClick={()=>setSelected(new Set())}>Kosongkan pilihan</button>
+ <button type="button" className={btn} disabled={!picked.length||busy} onClick={()=>void download("Pilihan")}><Download size={16} className="inline mr-1"/>Unduh yang dipilih ({picked.length})</button>
+ <button type="button" className="rounded-lg bg-emerald-900 text-white px-4 py-2 disabled:opacity-50" disabled={!scoped.length||busy} onClick={()=>void download(qc)}><Download size={16} className="inline mr-1"/>Unduh semua {qc} ({scoped.length})</button>
+ </div>
+ <small className="block text-slate-600">Unduh semua mencakup semua prioritas {qc}, tanpa mengikuti pencarian atau centang. Kandidat tetap wajib dicek fisik.</small>
+ </div></div>
  </>}</section></div>}</>;
 }
