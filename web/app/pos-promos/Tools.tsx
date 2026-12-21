@@ -140,10 +140,50 @@ function Preview({rows,status="Draf"}:{rows:Line[];status?:string}){
  {rows.slice(at*40,at*40+40).map(r=><tr className="border-t" key={r.id+r.qc}><td>{r.sku}</td><td className={r.qc==="NORMAL"?"text-emerald-700":r.qc==="DEFECT"?"text-amber-700":"text-red-700"}>{r.qc}</td><td>{money(r.master)}</td><td>{money(r.price)}</td><td>{money(r.master-r.price)}</td><td className="whitespace-nowrap">{status}</td></tr>)}</tbody></table>
  {n>1&&<><button className={secondary} disabled={!at} onClick={()=>go(at-1)}>Sebelumnya</button> {at+1}/{n} <button className={secondary} disabled={at===n-1} onClick={()=>go(at+1)}>Berikutnya</button></>}</div>
 }
+type Supplement={id:string;state:'submitted'|'approved'|'rejected';mine:boolean;lines:Line[]};
+function SupplementPanel({id,store,catalog,onApproved}:{id:string;store:string;catalog:Product[];onApproved:()=>Promise<void>}){
+ const db=useMemo(()=>createClient(),[]);
+ const [open,setOpen]=useState(false),[list,setList]=useState<Supplement[]>([]),[text,setText]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
+ const guard=useRef(false);
+ const parsed=useMemo(()=>validate(text.split(/\r?\n/).map(s=>s.split('\t')),catalog),[text,catalog]);
+ async function call(op:string,data:object={}){
+  const r=await db.rpc('wms_clearance_supplement_v1',{op,p:{id,store,...data}});
+  if(r.error)throw Error(r.error.message);
+  return r.data;
+ }
+ async function run(job:()=>Promise<void>){
+  if(guard.current)return;guard.current=true;setBusy(true);setMessage('');
+  try{await job();}catch(e){setMessage(e instanceof Error?e.message:'SKU susulan gagal diproses.');}finally{guard.current=false;setBusy(false);}
+ }
+ const pending=list.find(x=>x.state==='submitted');
+ const reload=async()=>{setList(await call('list') as Supplement[]);};
+ function review(batch:Supplement,op:'approve'|'reject'){
+  if(!confirm((op==='approve'?'Setujui ':'Tolak ')+batch.lines.length+' harga susulan? Daftar lama tetap utuh.'))return;
+  void run(async()=>{await call(op,{batch:batch.id});await reload();setMessage(op==='approve'?'SKU susulan disetujui. Barang baru hanya bisa dijual dari rak jual Event.':'Pengajuan susulan ditolak.');if(op==='approve')await onApproved();});
+ }
+ return <section className="my-3 rounded-xl border border-teal-200 p-3">
+  <button type="button" className={secondary} aria-expanded={open} disabled={busy} onClick={()=>{setOpen(!open);if(!open)void run(reload);}}>Tambah SKU Susulan</button>
+  {open&&<div className="mt-2 space-y-2">
+   <p>Impor template Harga Event berisi baris baru saja. Harga dan stok lama tidak ditimpa.</p>
+   <button type="button" className={secondary} disabled={busy} onClick={()=>void run(reload)}>Muat ulang persetujuan susulan</button>
+   {pending?<div><b>Menunggu persetujuan · {pending.lines.length} harga</b>
+    <ul className="max-h-48 overflow-auto">{pending.lines.map(x=><li key={x.id+x.qc}>{x.sku} · {x.qc} · {money(x.price)}</li>)}</ul>
+    {pending.mine?<p>Perlu ditinjau Owner/Admin lain.</p>:<div className="flex gap-2"><button type="button" className={primary} disabled={busy} onClick={()=>review(pending,'approve')}>Setujui semua susulan</button><button type="button" className={secondary} disabled={busy} onClick={()=>review(pending,'reject')}>Tolak susulan</button></div>}
+   </div>:<div>
+    <label>Excel susulan <input type="file" accept=".xlsx" disabled={busy} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)void run(async()=>{setText('');setText(await readBook(file));});}}/></label>
+    {text&&<><p>{parsed.rows.length} harga valid · {parsed.errors.length} masalah</p>{parsed.errors.length>0&&<p role="alert">{parsed.errors[0]}</p>}
+     <ul className="max-h-48 overflow-auto">{parsed.rows.map(x=><li key={x.id+x.qc}>{x.sku} · {x.qc} · {money(x.price)}</li>)}</ul>
+     <button type="button" className={primary} disabled={busy||!parsed.rows.length||!!parsed.errors.length} onClick={()=>void run(async()=>{await call('submit',{lines:parsed.rows});setText('');await reload();setMessage('Susulan dikirim untuk persetujuan.');})}>Ajukan harga susulan</button></>}
+   </div>}
+   {list.some(x=>x.state!=='submitted')&&<p className="text-sm">Riwayat: {list.filter(x=>x.state==='approved').length} disetujui · {list.filter(x=>x.state==='rejected').length} ditolak</p>}
+   <p role="status">{message}</p>
+  </div>}
+ </section>;
+}
 export function EventPrices({store,actor,boss,catalog,approval,visible}:Props){
  const db=useMemo(()=>createClient(),[]),cache='promo-event:final-v3:'+actor+':'+store;
  const [form,set]=useState({name:'',starts:'',ends:'',text:''}),[ready,init]=useState(false),[list,update]=useState<Batch[]>([]),[msg,say]=useState(''),[busy,lock]=useState(false),[view,show]=useState<{batch:Batch;lines:Line[]}|null>(null),[issue,warn]=useState('');
- const [q,search]=useState(''),[qc,condition]=useState('NORMAL'),[amount,price]=useState('');
+ const [q,search]=useState(''),[qc,condition]=useState('NORMAL'),[amount,price]=useState(''),[revision,bump]=useState(0);
  const gate=useRef(false);
  const [importOpen,setImportOpen]=useState(false);
  const fileInput=useRef<HTMLInputElement>(null);
@@ -262,6 +302,7 @@ export function EventPrices({store,actor,boss,catalog,approval,visible}:Props){
  {view&&<div><b>{view.batch.name} · {view.batch.starts} – {view.batch.ends} WIB</b><Preview key={view.batch.id} rows={view.lines} status={phase(view.batch,now)}/>
  {approval&&boss&&view.batch.state==='submitted'&&!view.batch.mine&&['approve','reject'].map(op=><button className={secondary} key={op} onClick={()=>run(async()=>{if(!confirm((op==='approve'?'Setujui':'Tolak')+' seluruh '+view.lines.length+' harga '+view.batch.name+' termasuk kondisi yang ditandai layak jual?'))return;await rpc(op,{id:view.batch.id});show(null);say('Status diperbarui.');await refresh()})}>{op==='approve'?'Setujui semua':'Tolak semua'}</button>)}
  {view.batch.state==='approved'&&boss&&approval&&<button className={secondary} onClick={()=>run(async()=>{if(confirm('Nonaktifkan daftar ini?')){await rpc('stop',{id:view.batch.id});show(null);await refresh()}})}>Nonaktifkan</button>}
- {['approved','inactive'].includes(view.batch.state)&&boss&&<EventAdmin key={view.batch.id} store={store} id={view.batch.id} name={view.batch.name} schedule={phase(view.batch,now)} starts={view.batch.starts} ends={view.batch.ends}/>}</div>}
+ {view.batch.state==='approved'&&boss&&<SupplementPanel key={view.batch.id} id={view.batch.id} store={store} catalog={catalog} onApproved={async()=>{const b=view.batch;await refresh();const lines=await rpc('detail',{id:b.id});show(s=>s?.batch.id===b.id?{batch:s.batch,lines}:s);bump(x=>x+1);}}/>}
+ {['approved','inactive'].includes(view.batch.state)&&boss&&<EventAdmin key={view.batch.id+':'+revision} store={store} id={view.batch.id} name={view.batch.name} schedule={phase(view.batch,now)} starts={view.batch.starts} ends={view.batch.ends}/>}</div>}
  </fieldset><p role="status">{msg} {issue}</p></section>
 }
