@@ -11,7 +11,7 @@ type Rack={location:string;qc:string;rack:string};
 type Detail={net?:number;discount?:number;movement:string;product:string;sku:string;color?:string;size?:string;qty:number;price:number;location:string;variant:string;rack:string;qc?:string;destination?:string};
 type Close={opened?:string;debit_edc?:Record<string,number>;expected:number;float:number;net:Record<string,number>;counted:number;difference:number};
 type CorrectionStatus={id:string;kind:string;status:"Menunggu"|"Disetujui"|"Ditolak"|"Selesai"};
-export type Ticket=Partial<Close>&{correction?:CorrectionStatus|null;remaining?:Record<string,number>;edc_bank?:"BCA"|"BNI"|null;receipt_no?:string;original_receipt_no?:string|null;cashier_name?:string|null;gross?:number;promo?:{scope?:"sku"|"receipt";title:string;rev:number;saving:number};action:string;request:string;operator:string;time:string;style:Style;lines:Detail[];total:number;method:string;paid:number;change:number;kind?:string;delta:number;sale?:string;replacement?:Detail};
+export type Ticket=Partial<Close>&{correction?:CorrectionStatus|null;remaining?:Record<string,number>;edc_bank?:"BCA"|"BNI"|null;receipt_no?:string;original_receipt_no?:string|null;cashier_name?:string|null;gross?:number;loyalty_revision?:number;loyalty_discount?:number;earned?:number;spent?:number;balance?:number;loyalty_return?:{restore:number;reverse_earn:number};promo?:{scope?:"sku"|"receipt";title:string;rev:number;saving:number};action:string;request:string;operator:string;time:string;style:Style;lines:Detail[];total:number;method:string;paid:number;change:number;kind?:string;delta:number;sale?:string;replacement?:Detail};
 type Case={id:string;sale_id:string;receipt_no?:string|null;requested?:string;sale_time?:string|null;requester_name?:string|null;edc_bank?:"BCA"|"BNI"|null;kind:string;reason:string;mine:boolean;self_approval_role?:"owner"|"admin"|null;status:string;parts:Detail[];delta:number;method:string;replacement?:Detail};
 type Task={op:string;p:Record<string,unknown>&{request:string}};
 type ShiftReturn={tab:"Riwayat";receipt:string;filter:string}|{tab:"Persetujuan";receipt:string;caseId:string};
@@ -145,6 +145,8 @@ function Paper({ticket,style,sample,original=false}:{ticket?:Ticket;style:Style;
  {ticket?.promo?.scope&&!ticket.kind&&ticket.gross!=null&&<div>Subtotal <span>{rp(ticket.gross)}</span></div>}
  {ticket?.promo&&<div>{ticket.promo.scope==="sku"?"Total promo SKU":ticket.promo.scope==="receipt"?"Promo nota":"Promo"} {ticket.promo.title} v{ticket.promo.rev} {!ticket.kind&&<b>−{rp(ticket.promo.saving)}</b>}</div>}
  {ticket?.replacement&&<section>Pengganti <b>{ticket.replacement.sku} × {ticket.replacement.qty}</b>{rp(ticket.replacement.price*ticket.replacement.qty)}</section>}
+ {ticket?.loyalty_revision!=null&&<><div>Poin ditukar <b>{ticket.spent??0} poin · −{rp(ticket.loyalty_discount??0)}</b></div><div>Poin diterima <b>{ticket.earned??0}</b></div><div>Saldo poin saat transaksi <b>{ticket.balance??0}</b></div></>}
+ {ticket?.loyalty_return&&<div>Poin kembali {ticket.loyalty_return.restore} · Poin ditarik {ticket.loyalty_return.reverse_earn}</div>}
  <hr/>{ticket?.kind?<b>{flow(ticket.delta)}</b>:<div className="grand">TOTAL <span>{rp(t.total)}</span></div>}
  <div>Metode pembayaran <span>{t.method==="Gratis"?"Gratis · tanpa pembayaran":(t.method||"—")+(t.method==="Debit"&&ticket?.edc_bank?" · EDC "+ticket.edc_bank:"")}</span></div>
  {t.method!=="Gratis"&&<>
@@ -337,7 +339,8 @@ export function Operations({newTransaction,lastTicket,printable,continuePayment,
  <legend>{desk.self_approval===true?"Koreksi langsung · Owner/Admin":"Ajukan koreksi · perlu supervisor lain"}</legend>
  <div className="correctionRequestTarget"><b>Struk terpilih: {receiptNo}</b><strong>{rp(t.total)} · {t.method}{t.edc_bank?" EDC "+t.edc_bank:""}</strong></div>
  <div className="correctionRequestItems">{t.lines.map(l=><p key={l.movement}>{l.sku} × {l.qty} · {l.rack}</p>)}</div>
- <select aria-label="Jenis koreksi" value={kind} onChange={e=>setKind(e.target.value)}>{(ticket.method==="Gratis"?["Retur","Void"]:["Retur","Tukar","Void"]).filter(k=>k!=="Void"||ticket.lines.every(l=>remainingQty(ticket,l)===l.qty)).map(k=><option key={k}>{k}</option>)}</select>
+ <select aria-label="Jenis koreksi" value={kind} onChange={e=>setKind(e.target.value)}>{(ticket.method==="Gratis"||ticket.loyalty_revision!=null?["Retur","Void"]:["Retur","Tukar","Void"]).filter(k=>k!=="Void"||ticket.lines.every(l=>remainingQty(ticket,l)===l.qty)).map(k=><option key={k}>{k}</option>)}</select>
+ {ticket.loyalty_revision!=null&&<p>Untuk tukar barang, lakukan Retur lalu buat transaksi baru.</p>}
  <select aria-label="Alasan" value={reason} onChange={e=>setReason(e.target.value)}>{["Ukuran","Kondisi","Salah transaksi","Berubah pikiran"].map(k=><option key={k}>{k}</option>)}</select>
  {kind==="Void"?<p>Seluruh struk kembali NORMAL ke rak asal. Hanya jika semua barang utuh.</p>:<>
  <select aria-label="Barang asal" value={index} onChange={e=>{setIndex(+e.target.value);setQty("1");setSwap(undefined);}}>{ticket.lines.map((l,i)=><option value={i} key={i} disabled={remainingQty(ticket,l)===0}>{l.sku} · {l.rack} · sisa {remainingQty(ticket,l)} pcs</option>)}</select>

@@ -15,7 +15,7 @@ import "./pos.css";
 
 type Row={variant:string;location:string;sku:string;barcode:string|null;product:string;color:string;size:string;source:string;rack:string;qty:number;price:number};
 type Line=Row&{count:number};
-type Access=Desk&{sc_correction?:boolean;promo_live?:boolean;staff_payments?:boolean;store:string;sales:boolean;crm:boolean;loyalty:boolean;earn_step:number|null;redeem_value:number|null};
+type Access=Desk&{sc_correction?:boolean;promo_live?:boolean;staff_payments?:boolean;store:string;sales:boolean;crm:boolean;loyalty:boolean;loyalty_v2?:boolean;minimum_redeem?:number|null;earn_step:number|null;redeem_value:number|null};
 // Persist only a safe menu name for this browser tab, account, warehouse and mode.
 // Never persist a payment review, receipt preview, form, or approval checkbox.
 const panelKey=(id:string,desk:Desk)=>"pos-menu-v1:"+id+(desk.correction_only?":supervisor":":store");
@@ -93,11 +93,15 @@ export default function Store(){
  const [completed,setCompleted]=useState<{owner:string;ticket:Ticket}>();
  const lastTicket=completed?.owner===identity?completed?.ticket:undefined;
  const [redemption,setRedemption]=useState(""),[optIn,setOptIn]=useState(false);
- const member=!!access?.loyalty&&customer?.balance!=null;
+ const loyaltyVisible=!eventId&&!!(access?.loyalty||access?.loyalty_v2);
+ const member=loyaltyVisible&&customer?.balance!=null;
+ const [holdInfo,setHoldInfo]=useState<{request:string;total:number;status?:string|null}>();
+ const [holdReason,setHoldReason]=useState("");
  const gross=cart.reduce((s,x)=>s+x.price*x.count,0);
  const redeem=member?Number(redemption):0;
  const limit=member?Math.min(customer?.balance??0,Math.floor(gross/(access?.redeem_value||Infinity))):0;
- const invalidPoints=!Number.isSafeInteger(redeem)||redeem<0||redeem>limit;
+ const invalidPoints=!Number.isSafeInteger(redeem)||redeem<0||redeem>limit
+  || (redeem>0&&redeem<(access?.minimum_redeem??1));
  const discount=invalidPoints?0:redeem*(access?.redeem_value??0);
  function invalidCash(){
    setCash("");setConfirmed(false);setCashError("Gunakan rupiah bulat tanpa tanda atau desimal, maksimal "+money(Number.MAX_SAFE_INTEGER)+".");
@@ -141,7 +145,7 @@ export default function Store(){
  const frozen=busy||!!pending||!!armed||blocked;
  const live=access?.promo_live===true&&access.sales===true;
  const canSimulate=!eventId&&(access?.sales===false||live)&&access.loyalty===false&&!!identity&&!pending&&!armed&&!blocked&&
-   !discount&&!!cart.length&&cart.every(x=>x.count<=x.qty)&&Number.isSafeInteger(gross);
+   (!discount||access?.loyalty_v2===true)&&!!cart.length&&cart.every(x=>x.count<=x.qty)&&Number.isSafeInteger(gross);
  const requestKey=canSimulate?JSON.stringify({identity,live,choice,retry,store:access?.store,lines:cart.map(({variant,location,count,price})=>({variant,location,qty:count,price}))}):"";
  useEffect(()=>{
    let stopped=false,timer:number,refreshTimer:number;
@@ -204,7 +208,7 @@ export default function Store(){
  const due=pending?.total??armed?.total??(live?total:total-saving);
  const gateEnabled=!!access?.sales&&!eventId&&!access.loyalty&&!access.correction_only;
  const prepareKey=safeRuntime&&gateEnabled&&accepted&&!frozen&&!blocked&&!!access?.shift&&(!live||!!quote)
-  &&(gift||method==="Tunai"||(staffEnabled&&total>0&&(method!=="Debit"||!!edc)))
+  &&(gift||(method==="Tunai"&&total>=0)||(staffEnabled&&total>0&&(method!=="Debit"||!!edc)))
   ?JSON.stringify({shift:access.shift,redeem,earn_step:access.earn_step,redeem_value:access.redeem_value,store:access.store,
      ...(live&&quote?{choice,promo:quote.stamp}:{}),total,method:gift?giftMethod:method,
      ...(gift||method==="Tunai"?{}:{payment_source:"staff_confirmed",...(method==="Debit"&&edc?{edc_bank:edc}:{})}),
@@ -571,7 +575,7 @@ export default function Store(){
    setRedemption("");setOptIn(false);setConfirmed(false);setEdc("");
  }
  function join(){
-   if(!customer||!optIn||!access?.loyalty||frozen)return;
+   if(!customer||!optIn||!loyaltyVisible||frozen)return;
    void run(async()=>{
      const r=await rpc("join",{customer:customer.id,opt_in:true});
      if(r?.id!==customer.id||!Number.isSafeInteger(r.balance))throw Error("Cek ulang keanggotaan.");
@@ -594,6 +598,24 @@ export default function Store(){
    const r=await db.rpc("wms_pos_checkout_cancel_v1",{op,p:{store:access?.store,...fields}});
    if(r.error)throw Error("Pembatalan belum dapat diverifikasi. Jangan ulang transaksi. Periksa izin STORE atau hubungi admin.");
    return r.data;
+ }
+ function checkLoyaltyHold(){
+   if(!access||pending||armed||busy)return;
+   void run(async()=>{
+     const r=await db.rpc("wms_pos_payment_attempt_v1",{op:"loyalty_prepared",p:{store:access.store}});
+     if(r.error)throw Error("Status poin belum bisa diperiksa.");
+     setHoldInfo(r.data?.request?r.data:undefined);
+     if(!r.data?.request){accept("");setPrepared(undefined);setReceipt("Tidak ada poin yang ditahan.");}
+   });
+ }
+ function cancelLoyaltyHold(){
+   if(!access||!holdInfo||pending||armed||busy||holdReason.trim().length<5)return;
+   void run(async()=>{
+     const r=await db.rpc("wms_pos_payment_attempt_v1",{op:"loyalty_cancel",p:{store:access.store,request:holdInfo.request,reason:holdReason.trim()}});
+     if(r.error||r.data?.status!=="pending")throw Error("Pembatalan belum terverifikasi. Jangan tagih ulang.");
+     setHoldInfo({...holdInfo,status:"pending"});setHoldReason("");setPrepared(undefined);accept("");
+     setReceipt("Pembatalan dikirim. Supervisor harus memastikan pembayaran belum diterima.");
+   });
  }
  function unlockCancelled(){
    localStorage.removeItem(storage);localStorage.removeItem(storage+":prepared");setJournal(false);setCanRetryPending(false);setArmed(null);
@@ -844,17 +866,23 @@ export default function Store(){
  {quote&&!saving&&!eventId&&<small>{choice==="none"?"Harga normal · tanpa promo":"Tidak ada promo yang sesuai."}</small>}
  {breakdown}
  <div className="sum">{saving&&!live?"Total simulasi":"Total tagihan"} <b>{money(due)}</b></div>
- </section>{access.loyalty&&<section aria-label="Loyalty" inert={!!armed}>
- <h2>Loyalty <small>{member?customer?.balance+" poin":access.loyalty?"Keanggotaan":"Belum aktif"}</small></h2>
- {!access.loyalty?<p>Perolehan dan penukaran poin terkunci.</p>:!customer?<p>Pilih pelanggan untuk melihat saldo.</p>:!member?
+ </section>{loyaltyVisible&&<section aria-label="Loyalty" inert={!!armed}>
+ <h2>Loyalty <small>{member?customer?.balance+" poin":"Keanggotaan"}</small></h2>
+ {!customer?<p>Pilih pelanggan untuk melihat saldo.</p>:!member?
  <><label><input type="checkbox" disabled={frozen} checked={optIn} onChange={e=>setOptIn(e.target.checked)}/> Pelanggan setuju menjadi anggota loyalty</label>
  <button disabled={!optIn||frozen} onClick={join}><ActionLabel icon="addUser">Daftar anggota</ActionLabel></button></>:
- <><label>Tukar poin · Maks. {limit}<input type="number" min={0} max={limit} disabled={frozen||!access.sales} value={redemption} onChange={e=>{setRedemption(e.target.value);setConfirmed(false);setEdc("");}}/></label>
- {invalidPoints?<p role="alert">Jumlah poin tidak valid.</p>:<p>Potongan {money(discount)} · Estimasi +{Math.floor(total/(access.earn_step||Infinity))} poin setelah transaksi berhasil.</p>}</>}
+ <><label>Tukar poin · Min. {access.minimum_redeem??1} · Maks. {limit}<input type="number" min={0} max={limit} disabled={frozen||!access.sales} value={redemption} onChange={e=>{setRedemption(e.target.value);setConfirmed(false);setEdc("");}}/></label>
+ {invalidPoints?<p role="alert">Periksa saldo dan batas penukaran poin.</p>:<p>Potongan {money(discount)} · Estimasi +{Math.floor(total/(access.earn_step||Infinity))} poin setelah transaksi berhasil.</p>}</>}
  </section>}
  {!pending&&<section id="paymentPanel" tabIndex={-1} data-reviewed={accepted||!!armed}><h2>Pembayaran</h2>
  {armed?<div className="paymentConfirmed" role="status"><b>{giftPayment?"Nota gratis dikonfirmasi":"Pembayaran dikonfirmasi"}</b><p>Belum tercatat sebagai struk. {giftPayment?"":"Jangan tagih ulang. "}Tekan Selesaikan transaksi.</p></div>:gateEnabled&&accepted&&<p role="status">{!safeRuntime?"Perangkat belum mendukung penyimpanan atau pengaman transaksi. Jangan terima pembayaran; gunakan Chrome terbaru.":isPrepared?"Siap terima pembayaran":prepIssue||"Memeriksa pesanan. Jangan terima pembayaran dulu."}</p>}
  {!accepted&&!pending&&!armed&&<div className="reviewGate"><p>{cart.length?"Periksa barang dan promo sebelum menerima pembayaran.":"Tambahkan barang untuk melanjutkan."}</p><button className="reviewOrder" disabled={!cart.length||frozen} onClick={()=>navigate(2)}><ActionLabel icon="review">Tinjau pesanan</ActionLabel></button></div>}
+ {access.loyalty_v2&&!pending&&!armed&&<details><summary>Pesanan poin tertahan?</summary>
+   <button type="button" className="light" disabled={busy} onClick={checkLoyaltyHold}>Cek pesanan</button>
+   {holdInfo&&<p>Pesanan {money(holdInfo.total)} · {holdInfo.status==="pending"?"Menunggu supervisor":"Poin masih ditahan"}</p>}
+   {holdInfo&&holdInfo.status!=="pending"&&<><label>Alasan pembatalan <input value={holdReason} onChange={e=>setHoldReason(e.target.value)} maxLength={200}/></label>
+   <button type="button" className="light" disabled={busy||holdReason.trim().length<5} onClick={cancelLoyaltyHold}>Ajukan batal sebelum bayar</button></>}
+ </details>}
  <fieldset style={{display:"contents"}} disabled={!!armed||(!accepted&&!pending)}>{!giftPayment&&<div className="row methods">{methods.map(x=><button key={x} disabled={frozen} aria-pressed={tenderMethod===x} onClick={()=>{setMethod(x);setCash("");setCashError("");setConfirmed(false);setEdc("");}}><ActionLabel icon={paymentIcon(x)}>{x}</ActionLabel></button>)}</div>}
  {breakdown}
  <div className="amountDue"><span>Total tagihan{saving>0&&!live&&<small>Simulasi</small>}</span><strong>{money(due)}</strong></div>

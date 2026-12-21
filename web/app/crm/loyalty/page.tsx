@@ -28,13 +28,14 @@ export default function LoyaltySettings(){
  const [demo,setDemo]=useState("250000"),[notice,setNotice]=useState(""),[error,setError]=useState("");
  const [busy,setBusy]=useState(false),[reload,setReload]=useState(0),[loading,setLoading]=useState(true);
  const run=useRef(false),session=useRef(0);
+ const [live,setLive]=useState<{enabled:boolean;revision:number|null}>();
  function show(d:Draft){setDraft(d);setEarn(String(d.earn_step));setValue(String(d.redeem_value));setMinimum(String(d.minimum_redeem));}
  useEffect(()=>{
    let active=true;
    const generation=++session.current;
    const {data:sub}=db.auth.onAuthStateChange(event=>{
     if(event==="SIGNED_OUT"||event==="USER_UPDATED"){
-      session.current++;setDraft(undefined);setEarn("");setValue("");setMinimum("");setNotice("");setError("Sesi berubah. Masuk kembali untuk membuka pengaturan.");setLoading(false);
+      session.current++;setLive(undefined);setDraft(undefined);setEarn("");setValue("");setMinimum("");setNotice("");setError("Sesi berubah. Masuk kembali untuk membuka pengaturan.");setLoading(false);
     }
    });
    async function load(){
@@ -42,6 +43,8 @@ export default function LoyaltySettings(){
      const r=await db.rpc("wms_store_loyalty_draft_v1",{p:{op:"read"}});
      if(r.error)throw Error(r.error.message);
      if(active&&generation===session.current)show(readDraft(r.data));
+     const mode=await db.rpc("wms_loyalty_release_mode_v3",{p:{op:"read"}});
+     if(active&&generation===session.current&&typeof mode.data?.enabled==="boolean")setLive(mode.data);
     }catch(e){if(active&&generation===session.current)setError(e instanceof Error?e.message:"Pengaturan tidak tersedia.");}
     finally{if(active&&generation===session.current)setLoading(false);}
    }
@@ -61,6 +64,17 @@ export default function LoyaltySettings(){
   }catch(e){if(generation===session.current)setError(e instanceof Error?e.message:"Draf belum tersimpan.");}
   finally{run.current=false;setBusy(false);}
  }
+ async function setMode(enabled:boolean){
+  if(!live||!draft||run.current||(enabled&&(dirty||draft.revision<1)))return;
+  if(!window.confirm(enabled?"Aktifkan Loyalty untuk POS Reguler STORE dengan draf ini?":"Nonaktifkan Loyalty untuk transaksi baru?"))return;
+  run.current=true;setBusy(true);setError("");setNotice("");const generation=session.current;
+  try{
+    const r=await db.rpc("wms_loyalty_release_mode_v3",{p:enabled?{op:"on",revision:draft.revision}:{op:"off"}});
+    if(r.error)throw Error(r.error.message);
+    if(generation===session.current){setLive(r.data);setNotice(enabled?"Loyalty aktif. Kasir bisa muat ulang POS.":"Loyalty nonaktif untuk transaksi baru.");}
+  }catch(e){if(generation===session.current)setError(e instanceof Error?e.message:"Status Loyalty belum berubah.");}
+  finally{run.current=false;setBusy(false);}
+ }
  function reread(){
   if(busy||loading)return;
   if(draft&&draft.revision>0&&dirty&&!window.confirm("Buang perubahan yang belum disimpan?"))return;
@@ -78,7 +92,13 @@ export default function LoyaltySettings(){
    {!loading&&!draft&&<button type="button" onClick={reread} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold">Coba lagi</button>}
    {draft&&<>
     <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-      <LockKeyhole className="mt-0.5 shrink-0" size={18} aria-hidden="true"/><div><b>Belum aktif di POS</b><p>Draf tidak mengubah poin atau struk. Aktivasi tersedia setelah alur checkout dan retur siap.</p></div>
+      <LockKeyhole className="mt-0.5 shrink-0" size={18} aria-hidden="true"/><div>
+       <b>{live?.enabled?"Aktif di POS Reguler · versi "+live.revision:"Belum aktif di POS"}</b>
+       <p>Draf tidak mengubah poin atau struk. Program hanya untuk pelanggan baru yang setuju mendaftar.</p>
+       {live&&<button type="button" className="mt-2 rounded-lg border border-amber-900 px-3 py-2 font-semibold disabled:opacity-50" disabled={busy||(!live.enabled&&(!draft.revision||!!dirty))} onClick={()=>void setMode(!live.enabled)}>
+        {live.enabled?"Nonaktifkan Loyalty":"Aktifkan Loyalty"}
+       </button>}
+      </div>
     </div>
     <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
      <form onSubmit={save} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
