@@ -1,7 +1,8 @@
 "use client";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import "./promo.css";
-import {Tags,Percent,CalendarDays,ClipboardCheck,Save,Send,Calculator} from "lucide-react";
+import {Tags,Percent,CalendarDays,ClipboardCheck,Save,Send,Calculator,Sparkles} from "lucide-react";
+import FocusEditor from "./FocusEditor";
 import {Bulk,EventPrices} from "./Tools";
 import {format,type Product} from "./pricing";
 import RupiahInput from "@/components/RupiahInput";
@@ -37,7 +38,7 @@ export default function Promotions(){
 function PromoEditor({actor}:{actor:string}){
  const [tab,changeTab]=useState("regular");
  const tabKey="promo:tab:"+actor;
- useEffect(()=>{try{const v=sessionStorage.getItem(tabKey);if(v==="approval"||v==="event")changeTab(v)}catch{}},[tabKey]);
+ useEffect(()=>{try{const v=sessionStorage.getItem(tabKey);if(v==="approval"||v==="event"||v==="focus")changeTab(v)}catch{}},[tabKey]);
  function setTab(next:string){changeTab(next);try{sessionStorage.setItem(tabKey,next)}catch{}}
  const db=useMemo(()=>createClient(),[]);
  const [catalog,setCatalog]=useState<Product[]|null>(null);
@@ -255,9 +256,10 @@ function PromoEditor({actor}:{actor:string}){
  <p>{board?.regular_sales?(board.regular_promo_live?"POS Reguler aktif. Hanya promo disetujui yang bisa dipakai.":"Penjualan reguler aktif. Promo masih OFF; draf tetap bisa disiapkan."):"Hanya pilot. Satu promo dengan hemat terbesar."} Harga master tidak berubah.</p>
  <p role="status" className="my-3 font-semibold">{notice||(!board?"Memeriksa akses STORE…":"")}</p>
  {board&&<>
- <nav className="flex flex-wrap gap-2 border-b my-4">{[{id:"regular",label:"Promo Reguler",Icon:Percent},{id:"event",label:"Harga Event",Icon:CalendarDays},{id:"approval",label:"Persetujuan",Icon:ClipboardCheck}].map(({id,label,Icon})=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)} className={`flex items-center gap-2 px-4 py-3 ${tab===id?"border-b-2 border-emerald-800 text-emerald-900 font-semibold":"text-slate-600"}`}><Icon size={17}/>{label}</button>)}</nav>
- <div hidden={tab==="regular"}>
- {catalog?<EventPrices approval={tab==="approval"} visible={tab!=="regular"} key={actor+board.store} store={board.store} actor={actor} boss={board.boss} catalog={catalog}/>:catalog&&<p role="status">Katalog event belum tersedia. Promo reguler tetap dapat digunakan.</p>}
+ <nav className="flex flex-wrap gap-2 border-b my-4">{[{id:"regular",label:"Promo Reguler",Icon:Percent},{id:"event",label:"Harga Event",Icon:CalendarDays},{id:"approval",label:"Persetujuan",Icon:ClipboardCheck},{id:"focus",label:"Produk Fokus POS",Icon:Sparkles}].map(({id,label,Icon})=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)} className={`flex items-center gap-2 px-4 py-3 ${tab===id?"border-b-2 border-emerald-800 text-emerald-900 font-semibold":"text-slate-600"}`}><Icon size={17}/>{label}</button>)}</nav>
+ {tab==="focus"&&<FocusEditor key={actor+board.store} store={board.store}/>}
+ <div hidden={tab==="regular"||tab==="focus"}>
+ {catalog?<EventPrices approval={tab==="approval"} visible={tab==="event"||tab==="approval"} key={actor+board.store} store={board.store} actor={actor} boss={board.boss} catalog={catalog}/>:catalog&&<p role="status">Katalog event belum tersedia. Promo reguler tetap dapat digunakan.</p>}
  </div><div hidden={tab!=="regular"}>
  {board.boss&&<details className="my-4"><summary>Izin khusus Sales Coordinator</summary>
  <p>Hanya promo STORE. Gunakan ID profil akun yang sudah diverifikasi.</p>

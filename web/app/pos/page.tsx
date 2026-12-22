@@ -9,6 +9,7 @@ import Sidebar from "@/components/Sidebar";
 import {createClient} from "@/utils/supabase/client";
 import {Operations,type Desk,type Ticket} from "./Operations";
 import {available,isDisplayRack,pickRack,pickAutoAddRack,validateDisplay,variantGroups} from "./rack-priority";
+import FocusProducts,{type FocusProduct} from "./FocusProducts";
 import CameraScanner,{validCameraCode} from "./CameraScanner";
 import {ActionLabel,paymentIcon} from "./ActionLabel";
 import "./pos.css";
@@ -400,6 +401,21 @@ export default function Store(){
      setScanStatus("Belum ada kecocokan SKU persis. Pilih manual setelah memeriksa label.");
    }
    }catch(e){if(token===serial.current)setSearchMessage(e instanceof Error&&e.message.includes("ambigu")?e.message:eventId?"Periksa periode, persetujuan, stok dan akses event.":"Pencarian gagal. Periksa kode dan koneksi.")}
+   });
+ }
+ function openFocusProduct(product:FocusProduct){
+   if(eventId||frozen||lock.current||!access?.sales)return;
+   const token=++serial.current;
+   setQuery(product.code);setSearchMessage("");setScanStatus("");setPhotos({});setItems([]);setSearched(false);
+   void run(async()=>{
+     if(token!==serial.current)return;
+     const {data,error}=await db.rpc("wms_pos_focus_v1",{op:"browse",p:{store:access.store,product:product.id}});
+     if(token!==serial.current)return;
+     setSearched(true);
+     if(error||!Array.isArray(data)){setSearchMessage("Produk Fokus belum bisa dibuka. Cari SKU secara manual.");return;}
+     const rows=data as Row[];
+     setItems(rows);
+     if(!rows.length)setSearchMessage("Stok siap jual berubah atau grup tidak aktif. Cari SKU lain.");
    });
  }
  function focusSearch(){scan.current?.focus();scan.current?.select();}
@@ -816,7 +832,7 @@ export default function Store(){
  }}><ActionLabel icon="reset">Reset</ActionLabel></button></form>{searchMessage&&<p role="alert">{searchMessage}</p>}{scanStatus&&<p role="status" className="rounded-lg bg-teal-50 p-2 font-semibold text-teal-900">{scanStatus}</p>}
  <p>{eventId?"Simulasi harga event · Pilih QC dan rak fisik. Tanpa diskon tambahan.":"Scan kode persis untuk tambah 1 pcs dari Lt. 2. Klik Cari untuk lihat saja. Display perlu konfirmasi."}</p>
  {items.length>=60&&<p role="status">Hasil dibatasi. Ketik SKU lebih lengkap untuk mencari varian lain.</p>}
- {!items.length&&<div className="empty productEmpty"><ScanLine size={32} aria-hidden="true"/><b>{searched?"Tidak ada varian siap jual":"Siap scan produk"}</b><span>{searched?"Cek SKU, stok dan harga.":"Scan barcode atau ketik SKU/nama produk di atas."}</span></div>}
+ {!items.length&&(!eventId&&access.sales&&!frozen&&!searched&&!query.trim()?<FocusProducts store={access.store} disabled={frozen} onPick={openFocusProduct} fallback={<div className="empty productEmpty"><ScanLine size={32} aria-hidden="true"/><b>Siap scan produk</b><span>Scan barcode atau ketik SKU/nama produk di atas.</span></div>}/>:<div className="empty productEmpty"><ScanLine size={32} aria-hidden="true"/><b>{searched?"Tidak ada varian siap jual":"Siap scan produk"}</b><span>{searched?"Cek SKU, stok dan harga.":"Scan barcode atau ketik SKU/nama produk di atas."}</span></div>)}
  {matchGroups.map(group=>{
    const {primary,display}=pickRack(group,cart);
    const r=primary??group[0];
