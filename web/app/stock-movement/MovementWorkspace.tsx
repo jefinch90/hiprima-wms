@@ -53,6 +53,8 @@ import {
   type MovementTab,
   type RuntimePhase,
 } from "./movementHistory";
+import {WmsSearchField,WmsActionIcon} from "@/components/wms/SearchControls";
+
 
 type AppRole =
   | "owner"
@@ -749,7 +751,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                   </>}
                   {vendorError && <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{vendorError}</p>}
                   <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3">
-                    <button type="button" onClick={()=>vendorDialog.current?.close()} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">Tutup</button>
+                    <button type="button" onClick={()=>vendorDialog.current?.close()} className="rounded-lg border border-slate-300 px-3 py-2 text-sm"><WmsActionIcon name="close"/>Tutup</button>
                     {!vendorTracking&&<button type="button" onClick={printVendor} disabled={!vendor || vendorBusy}
                       className="inline-flex items-center gap-2 rounded-lg bg-wms-ocean px-3 py-2 text-sm font-semibold text-white disabled:opacity-45">
                       <Printer size={16} aria-hidden="true"/> Cetak Daftar Retur
@@ -966,7 +968,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
               >
                 <label className="flex min-w-0 flex-col gap-1 text-xs text-slate-500 sm:col-span-2 2xl:col-span-3">
                   Cari histori
-                  <input
+                  <WmsSearchField
                     value={searchDirty ? searchInput : searchQuery}
                     onChange={(event) => {
                       setSearchInput(event.target.value);
@@ -975,7 +977,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                     placeholder="SKU, produk, lokasi, catatan"
                     aria-label="Cari SKU, produk, lokasi, atau catatan"
                     className="h-11 w-full min-w-0 rounded-xl border border-slate-300 px-4 text-sm text-slate-900 outline-none focus:border-slate-500"
-                  />
+                   onClear={()=>{setSearchInput("");setSearchDirty(true);setSearchSubmitted(true);setCurrentPage(1);setFilters(old=>({...old,search:""}));}} forceClear={!!filters.search}/>
                 </label>
                 <label className="flex min-w-0 flex-col gap-1 text-xs text-slate-500 2xl:col-span-2">
                   Jenis Transaksi
@@ -1009,13 +1011,13 @@ ${m.reason || ""}`, m.sales_channel || "—",
                 </label>}
                 <label className="flex min-w-0 flex-col gap-1 text-xs text-slate-500 2xl:col-span-2">
                   Referensi
-                  <input
+                  <WmsSearchField
                     value={referenceInput}
                     onChange={(event) => setReferenceInput(event.target.value)}
                     placeholder="Cari referensi"
                     aria-label="Referensi"
                     className="h-11 w-full min-w-0 rounded-xl border border-slate-300 px-4 text-sm text-slate-900"
-                  />
+                   onClear={()=>{setReferenceInput("");setSearchSubmitted(true);setCurrentPage(1);setFilters(old=>({...old,reference:""}));}} forceClear={!!filters.reference}/>
                 </label>
                 <label className="flex min-w-0 flex-col gap-1 text-xs text-slate-500 2xl:col-span-2">
                   Kanal Penjualan
@@ -1077,7 +1079,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                     onClick={() => void loadMovements()}
                     disabled={loading}
                     className="rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm disabled:opacity-50"
-                  >
+                  ><WmsActionIcon name="refresh"/>
                     Muat ulang
                   </button>
                 </div>

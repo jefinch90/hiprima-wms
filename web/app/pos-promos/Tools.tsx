@@ -9,6 +9,8 @@ import {createClient} from '@/utils/supabase/client';
 import {key,format,money,validate,type Product,type Line} from './pricing';
 import RupiahInput from '@/components/RupiahInput';
 import {wholeRupiahInput} from '@/utils/rupiah';
+import {WmsSearchField,WmsActionIcon} from "@/components/wms/SearchControls";
+
 
 const primary="rounded-lg bg-emerald-900 text-white px-4 py-3 disabled:opacity-50";
 const secondary="rounded-lg border px-3 py-2 disabled:opacity-50";
@@ -195,7 +197,7 @@ function ManualEventSku({catalog,existing,onAdd}:{catalog:Product[];existing:Lin
  return <section className="rounded-xl border border-teal-200 p-3 space-y-2">
   <h3 className="font-semibold">Tambah SKU manual</h3>
   <p className="text-sm text-slate-600">Pilih varian, tentukan kondisi, lalu isi harga final per pcs. Menambah ke daftar tidak langsung mengajukan harga.</p>
-  <label className="block">Cari SKU atau nama produk<input className={input} placeholder="Contoh: R19 atau R19-CREAM" value={query} onChange={e=>{search(e.target.value);select(null);setAmount('');setEligible(false);say('')}}/></label>
+  <label className="block">Cari SKU atau nama produk<WmsSearchField className={input} placeholder="Contoh: R19 atau R19-CREAM" value={query} onChange={e=>{search(e.target.value);select(null);setAmount('');setEligible(false);say('')}} onClear={()=>{search("");select(null);setAmount('');setEligible(false);say('')}}/></label>
   {!selected&&compactEventSku(query).length>=2&&(results.length?<ul className="max-h-48 overflow-auto rounded-lg border">{results.map(x=><li key={x.id}><button type="button" className="w-full text-left px-3 py-2 border-b hover:bg-emerald-50" onClick={()=>{select(x);search(x.sku);setQc('NORMAL');setAmount('');setEligible(false);say('')}}><b>{x.sku}</b><span className="block text-sm">{x.name} · {money(x.master)}</span></button></li>)}</ul>:<p role="status">{catalog.length?'SKU tidak ditemukan. Coba kode model atau nama yang lain.':'Katalog Event belum tersedia.'}</p>)}
   {selected&&<div className="space-y-2">
    <p><b>{selected.sku}</b> · Harga reguler {money(selected.master)}</p>
@@ -205,7 +207,7 @@ function ManualEventSku({catalog,existing,onAdd}:{catalog:Product[];existing:Lin
    </div>
    {qc==='DEFECT'&&<label className="flex items-start gap-2"><input type="checkbox" checked={eligible} onChange={e=>setEligible(e.target.checked)}/>Barang sudah dicek dan layak dijual</label>}
    {duplicate?<p role="alert">SKU dan kondisi ini sudah ada. Harga lama tidak diubah.</p>:amount&&!!check?.errors.length?<p role="alert">{check.errors[0]}</p>:null}
-   <button type="button" className={primary} disabled={!canAdd} onClick={add}>Tambah ke daftar</button>
+   <button type="button" className={primary} disabled={!canAdd} onClick={add}><WmsActionIcon name="add"/>Tambah ke daftar</button>
   </div>}
   {notice&&<p role="status" className="text-emerald-800">{notice}</p>}
  </section>
@@ -356,7 +358,7 @@ export function EventPrices({store,actor,boss,catalog,approval,visible}:Props){
  <small>Tanpa promo tambahan · Aktivasi terpisah</small>
  </aside></div></div>
  <fieldset className="rounded-xl bg-white p-4 mt-3 min-w-0 space-y-2" disabled={busy}>
- <div><ClipboardCheck size={18} className="inline mr-2"/><b>{approval?"Persetujuan harga event":"Status harga event"}</b> <button className={secondary} onClick={()=>run(refresh)}>Muat ulang</button></div>
+ <div><ClipboardCheck size={18} className="inline mr-2"/><b>{approval?"Persetujuan harga event":"Status harga event"}</b> <button className={secondary} onClick={()=>run(refresh)}><WmsActionIcon name="refresh"/>Muat ulang</button></div>
  <p className="text-sm">Jadwal harga dalam WIB · Persiapan dan aktivasi terpisah.</p>
  {!list.length&&<p>Belum ada daftar.</p>}
  {list.map(b=><button className={"block text-left w-full border rounded-lg px-3 py-3 "+(view?.batch.id===b.id?"bg-emerald-50 border-emerald-700 font-semibold":"border-slate-200")} aria-pressed={view?.batch.id===b.id} key={b.id} onClick={()=>run(async()=>{show(null);const lines=await rpc('detail',{id:b.id});show({batch:b,lines})})}>{b.name} · {b.size} harga · {phase(b,now)} · {b.starts} – {b.ends} WIB</button>)}

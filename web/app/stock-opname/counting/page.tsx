@@ -36,6 +36,8 @@ import Sidebar from "@/components/Sidebar";
 import { createClient } from "@/utils/supabase/client";
 
 import CycleCountVarianceEditor from "@/components/stock-opname/CycleCountVarianceEditor";
+import {WmsSearchField,WmsActionIcon} from "@/components/wms/SearchControls";
+
 
 
 
@@ -2522,7 +2524,7 @@ export default function StockOpnameCountingPage() {
 
 
 
-                  <input
+                  <WmsSearchField
 
                     value={rackSearch}
 
@@ -2540,7 +2542,13 @@ export default function StockOpnameCountingPage() {
 
                     className="mt-3 h-10 w-full rounded-xl border border-slate-300 px-3 text-sm outline-none focus:border-slate-500"
 
-                  />
+                   onClear={()=>{setRackSearch(
+
+                        ""
+
+                      )
+
+                    ;}}/>
 
                 </div>
 
@@ -2854,7 +2862,7 @@ export default function StockOpnameCountingPage() {
 
                       >
 
-                        <input
+                        <WmsSearchField
 
                           value={
 
@@ -2882,7 +2890,13 @@ export default function StockOpnameCountingPage() {
 
                           className="h-11 min-w-0 flex-1 rounded-xl border border-slate-300 px-4 text-sm outline-none focus:border-slate-500"
 
-                        />
+                         onClear={()=>{setLineSearch(
+
+                              ""
+
+                            )
+
+                          ;}}/>
 
 
 
@@ -2892,7 +2906,7 @@ export default function StockOpnameCountingPage() {
 
                           className="shrink-0 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white"
 
-                        >
+                        ><WmsActionIcon name="search"/>
 
                           Search
 
@@ -2914,7 +2928,7 @@ export default function StockOpnameCountingPage() {
 
                             className="shrink-0 rounded-xl border border-slate-300 px-4 py-2.5 text-sm"
 
-                          >
+                          ><WmsActionIcon name="reset"/>
 
                             Reset
 
@@ -2960,7 +2974,7 @@ export default function StockOpnameCountingPage() {
 
                             >
 
-                              <input
+                              <WmsSearchField
 
                                 value={
 
@@ -2990,7 +3004,13 @@ export default function StockOpnameCountingPage() {
 
                                 className="h-10 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm"
 
-                              />
+                               onClear={()=>{setSkuSearch(
+
+                                    ""
+
+                                  )
+
+                                ;}}/>
 
 
 

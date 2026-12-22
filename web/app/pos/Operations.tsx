@@ -6,6 +6,8 @@ export type Style={logo:boolean;bits?:string;header:string;footer:string};
 import SalesReport from "./SalesReport";
 import {ActionLabel} from "./ActionLabel";
 import {CashierTool} from "./CashierChrome";
+import {WmsSearchField} from "@/components/wms/SearchControls";
+
 export type Desk={cashier_name?:string|null;store:string;manager:boolean;supervisor:boolean;self_approval?:boolean;correction_only?:boolean;shift:string|null;style:Style;sales:boolean;reversals:boolean};
 type Rack={location:string;qc:string;rack:string};
 type Detail={net?:number;discount?:number;movement:string;product:string;sku:string;color?:string;size?:string;qty:number;price:number;location:string;variant:string;rack:string;qc?:string;destination?:string};
@@ -312,7 +314,7 @@ export function Operations({newTransaction,lastTicket,printable,continuePayment,
  {tab==="Laporan penjualan"&&desk.supervisor&&<SalesReport rpc={p=>rpc("report",p)}/>}
  {tab==="Riwayat"&&<>
  <p id="historyHelp">Cari nomor struk asal atau ID transaksi. Koreksi terkait ikut ditampilkan. Kosongkan untuk melihat 50 transaksi terbaru.</p>
- <form className="historySearch" onSubmit={e=>{e.preventDefault();reset();void run(()=>load(tab,id.trim()));}}><input aria-label="Nomor struk atau ID lama" aria-describedby="historyHelp" placeholder="POS-STORE-YYYYMMDD-0001" maxLength={64} value={id} onChange={e=>setId(e.target.value)}/><button disabled={busy}><ActionLabel icon="search">Cari</ActionLabel></button></form>
+ <form className="historySearch" onSubmit={e=>{e.preventDefault();reset();void run(()=>load(tab,id.trim()));}}><WmsSearchField aria-label="Nomor struk atau ID lama" aria-describedby="historyHelp" placeholder="POS-STORE-YYYYMMDD-0001" maxLength={64} value={id} onChange={e=>setId(e.target.value)} onClear={()=>{setId("");void run(()=>load(tab,""));}} clearDisabled={locked}/><button disabled={busy}><ActionLabel icon="search">Cari</ActionLabel></button></form>
  {!history.length&&<p>Belum ada hasil.</p>}
  {history.map(t=>{
  if(t.action==="close")return <p key={t.request}>{when(t.time)} · Tutup shift · Kas {rp(t.counted!)} · Selisih {rp(t.difference!)} · {Object.entries(t.net!).map(([k,v])=>k+" "+rp(v)).join(" / ")}</p>;
@@ -346,7 +348,7 @@ export function Operations({newTransaction,lastTicket,printable,continuePayment,
  <select aria-label="Barang asal" value={index} onChange={e=>{setIndex(+e.target.value);setQty("1");setSwap(undefined);}}>{ticket.lines.map((l,i)=><option value={i} key={i} disabled={remainingQty(ticket,l)===0}>{l.sku} · {l.rack} · sisa {remainingQty(ticket,l)} pcs</option>)}</select>
  <label>Jumlah<input inputMode="numeric" value={qty} onChange={e=>setQty(e.target.value)}/></label>
  <select aria-label="QC dan rak" value={dest} onChange={e=>setDest(e.target.value)}><option value="">Pilih QC dan rak fisik</option>{racks.map(r=><option key={r.location} value={r.location}>{r.qc} · Rak {r.rack}</option>)}</select>
- {kind==="Tukar"&&<><form onSubmit={e=>{e.preventDefault();setSwap(undefined);void run(async()=>setOptions(await rpc("search",{q:query}) as Detail[]));}}><input value={query} onChange={e=>{setQuery(e.target.value);setSwap(undefined);setOptions([]);}} placeholder="SKU pengganti"/><button><ActionLabel icon="search">Cari</ActionLabel></button></form>
+ {kind==="Tukar"&&<><form onSubmit={e=>{e.preventDefault();setSwap(undefined);void run(async()=>setOptions(await rpc("search",{q:query}) as Detail[]));}}><WmsSearchField value={query} onChange={e=>{setQuery(e.target.value);setSwap(undefined);setOptions([]);}} placeholder="SKU pengganti" onClear={()=>{setQuery("");setSwap(undefined);setOptions([]);}} clearDisabled={locked}/><button><ActionLabel icon="search">Cari</ActionLabel></button></form>
  {options.map(x=><button key={x.variant+x.location} aria-pressed={swap===x} disabled={x.variant===line?.variant||x.qty<Number(qty)} onClick={()=>setSwap(x)}>{x.sku} · {x.rack} · {rp(x.price)}</button>)}
  {swap&&line&&<p>{flow((swap.price-line.price)*Number(qty))}</p>}</>}
  </>}

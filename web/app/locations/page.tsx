@@ -13,6 +13,8 @@ import Sidebar from "@/components/Sidebar";
 import SmartLocationSettings from "./SmartLocationSettings";
 import RackManagementV676 from "./RackManagementV676";
 import { createClient } from "@/utils/supabase/client";
+import {WmsSearchField,WmsActionIcon} from "@/components/wms/SearchControls";
+
 
 type LocationRow = {
   location_id: string;
@@ -343,26 +345,26 @@ export default function LocationsPage() {
                 onSubmit={handleSearch}
                 className="flex flex-col gap-3 lg:flex-row"
               >
-                <input
+                <WmsSearchField
                   value={searchInput}
                   onChange={(event) =>
                     setSearchInput(event.target.value)
                   }
                   placeholder="Cari rak / lokasi..."
                   className="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-slate-500"
-                />
+                 onClear={()=>{setSearchInput("");setSearch("");setCurrentPage(1);}} forceClear={!!search}/>
 
                 <button
                   type="submit"
                   className="rounded-xl bg-slate-900 px-6 py-3 text-sm font-medium text-white"
-                >Cari</button>
+                ><WmsActionIcon name="search"/>Cari</button>
 
                 {search && (
                   <button
                     type="button"
                     onClick={handleReset}
                     className="rounded-xl border border-slate-300 px-5 py-3 text-sm"
-                  >
+                  ><WmsActionIcon name="reset"/>
                     Reset
                   </button>
                 )}

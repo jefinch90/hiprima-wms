@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import SimulationApprovalPanel from "./SimulationApprovalPanel";
 import { createClient } from "@/utils/supabase/client";
+import {WmsSearchField} from "@/components/wms/SearchControls";
+
 
 type Decision = "PROPOSE" | "HOLD" | "EXCLUDE";
 
@@ -1648,7 +1650,7 @@ export default function ProductionReviewV42() {
                 Produk bermasalah tidak dapat dipilih.
               </p>
             </div>
-            <input
+            <WmsSearchField
               type="search"
               placeholder="Cari SKU, model, vendor..."
               value={search}
@@ -1657,7 +1659,10 @@ export default function ProductionReviewV42() {
                 setPage(0);
               }}
               className="min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
+             onClear={()=>{
+                setSearch("");
+                setPage(0);
+              }}/>
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-2 border-b border-slate-200 px-3 py-1.5 text-xs text-slate-600"><span className="mr-auto">Geser tabel mendatar untuk melihat semua kolom.</span><button type="button" aria-pressed={r10Freeze} onClick={()=>setR10Freeze(v=>!v)} className={"rounded-md border px-2 py-1.5 font-medium "+(r10Freeze?"border-teal-700 bg-teal-50 text-teal-800":"border-slate-200 bg-white text-slate-600")}>{r10Freeze?"Lepas kunci produk":"Kunci produk"}</button><button type="button" onClick={()=>document.getElementById("r10-review-table")?.scrollTo({left:0})} className="rounded-md border border-slate-200 bg-white px-2 py-1.5 font-medium text-teal-800">Ke awal tabel</button></div>

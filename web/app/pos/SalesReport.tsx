@@ -2,6 +2,8 @@
 import {ActionLabel} from "./ActionLabel";
 import {exportPosFile} from "./exportFile";
 import {useState} from "react";
+import {WmsSearchField} from "@/components/wms/SearchControls";
+
 
 type Line={at_time:string;shift_id:string|null;method:string;cashier:string;receipt:string;entry:string;sku:string;product:string;qty:number;gross:number;net:number};
 type Totals={row_count:number;receipts:number;corrections:number;gross:number;discounts:number;returns:number;replacements:number;net:number;units_sold:number;units_returned:number;units_replaced:number};
@@ -59,10 +61,10 @@ export default function SalesReport({rpc}:{rpc:(fields:object)=>Promise<unknown>
   <form className="posReportFilters" onSubmit={e=>{e.preventDefault();void load(f,0);}}>
    <label>Dari<input type="date" required max={today()} value={f.from} onChange={e=>set("from",e.target.value)}/></label>
    <label>Sampai<input type="date" required min={f.from} max={today()} value={f.to} onChange={e=>set("to",e.target.value)}/></label>
-   <label>Kasir<input value={f.cashier} maxLength={100} onChange={e=>set("cashier",e.target.value)} placeholder="Cari nama kasir"/></label>
+   <label>Kasir<WmsSearchField value={f.cashier} maxLength={100} onChange={e=>set("cashier",e.target.value)} placeholder="Cari nama kasir" onClear={()=>{set("cashier","");void load({...f,cashier:""},0);}} clearDisabled={busy} forceClear={!!applied?.cashier}/></label>
    <label>ID shift<input value={f.shift} maxLength={36} pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" onChange={e=>set("shift",e.target.value)} placeholder="Opsional"/></label>
    <label>Metode bayar<select value={f.method} onChange={e=>set("method",e.target.value)}>{["","Tunai","QRIS","Debit","Kredit","Transfer","Gratis"].map(x=><option key={x} value={x}>{x||"Semua"}</option>)}</select></label>
-   <label>SKU persis<input value={f.sku} maxLength={100} onChange={e=>set("sku",e.target.value)} placeholder="Contoh: BZ40-Black"/></label>
+   <label>SKU persis<WmsSearchField value={f.sku} maxLength={100} onChange={e=>set("sku",e.target.value)} placeholder="Contoh: BZ40-Black" onClear={()=>{set("sku","");void load({...f,sku:""},0);}} clearDisabled={busy} forceClear={!!applied?.sku}/></label>
    <button disabled={busy}><ActionLabel icon="report">{busy?"Memproses…":"Tampilkan laporan"}</ActionLabel></button>
   </form>
   {error&&<p role="alert">{error}</p>}

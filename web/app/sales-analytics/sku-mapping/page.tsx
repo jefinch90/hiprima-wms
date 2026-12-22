@@ -6,6 +6,8 @@ import Link from "next/link";
 import Sidebar from "@/components/Sidebar";
 import SkuMappingExcelImport from "./SkuMappingExcelImport";
 import { createClient } from "@/utils/supabase/client";
+import {WmsSearchField,WmsActionIcon} from "@/components/wms/SearchControls";
+
 
 type ReviewStatus = "pending" | "verified" | "rejected";
 type Category = "fashion" | "non_fashion" | "unclassified";
@@ -400,7 +402,7 @@ export default function SkuMappingPage() {
                     onClick={() => void loadRows()}
                     disabled={loading || saving}
                     className="rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white disabled:opacity-50"
-                  >
+                  ><WmsActionIcon name="refresh"/>
                     Refresh
                   </button>
                 </div>
@@ -444,7 +446,7 @@ export default function SkuMappingPage() {
             <SkuMappingExcelImport onCompleted={() => void loadRows()} />
 
             <div className="mb-5 flex flex-wrap gap-3 rounded-2xl border border-slate-200 bg-white p-4">
-              <input
+              <WmsSearchField
                 type="search"
                 value={search}
                 onChange={(event) => {
@@ -453,7 +455,10 @@ export default function SkuMappingPage() {
                 }}
                 placeholder="Cari SKU, produk, atau tipe..."
                 className="min-w-[180px] flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm"
-              />
+               onClear={()=>{
+                  setSearch("");
+                  setPage(1);
+                }}/>
 
               <select
                 value={statusFilter}
@@ -708,7 +713,7 @@ export default function SkuMappingPage() {
                           </label>
 
                           <div className="flex gap-2">
-                            <input
+                            <WmsSearchField
                               value={variantSearch}
                               disabled={!canManage}
                               onChange={(event) =>
@@ -721,14 +726,14 @@ export default function SkuMappingPage() {
                               }}
                               placeholder="Contoh: BZ51"
                               className="min-w-0 flex-1 rounded-xl border border-slate-300 p-3 text-sm"
-                            />
+                             onClear={()=>{setVariantSearch("");setVariantResults([]);}} clearDisabled={searchingVariant}/>
 
                             <button
                               type="button"
                               disabled={!canManage || searchingVariant}
                               onClick={() => void findVariants()}
                               className="shrink-0 rounded-xl bg-slate-900 px-4 text-sm text-white disabled:opacity-40"
-                            >
+                            ><WmsActionIcon name="search"/>
                               Cari
                             </button>
                           </div>
@@ -821,7 +826,7 @@ export default function SkuMappingPage() {
                         disabled={!canManage || saving}
                         onClick={() => void saveMapping(false)}
                         className="rounded-xl border border-slate-300 px-4 py-3 text-sm font-medium disabled:opacity-40"
-                      >
+                      ><WmsActionIcon name="save"/>
                         Simpan Draft
                       </button>
 

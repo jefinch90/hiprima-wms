@@ -8,6 +8,8 @@ import RupiahInput from "@/components/RupiahInput";
 import {isWholeRupiah,storedWholeRupiah,rupiahInputError} from "@/utils/rupiah";
 import Sidebar from "@/components/Sidebar";
 import {createClient} from "@/utils/supabase/client";
+import {WmsSearchField,WmsActionIcon} from "@/components/wms/SearchControls";
+
 
 const noEnd="infinity";
 const unavailable="Manajemen Promo tidak tersedia untuk akun atau penugasan STORE ini.";
@@ -271,7 +273,7 @@ function PromoEditor({actor}:{actor:string}){
  {formula==="bundle"&&<label>Susunan<select value={mixed?"mix":"same"} onChange={e=>{resetSelectors();setMixed(e.target.value==="mix");setTerms({...terms,kind:"sku",pack:"2"})}}><option value="same">SKU sama</option><option value="mix">Kombinasi SKU</option></select></label>}
  {formula==="gift"&&<label>Hadiah Y<select value={giftKind} onChange={e=>{setGiftKind(e.target.value);setGifts([]);setGiftQuery("");if(terms.kind==="cart"){setTerms({...terms,kind:"sku"})}}}><option value="same">SKU yang sama</option><option value="sku">SKU hadiah</option><option value="category">Kategori hadiah</option></select></label>}
  <label>{distinct?"Syarat beli X":"Sasaran"}<select disabled={mixed} value={terms.kind} onChange={e=>{pick([]);search("");setTerms({...terms,kind:e.target.value})}}><option value="sku">SKU</option><option value="category">Kategori</option>{!distinct&&<option value="cart">Seluruh keranjang</option>}</select></label>
- {terms.kind!=="cart"&&<div><label>{terms.kind==="sku"?"Cari produk atau SKU":"Cari kategori"}<input aria-label={terms.kind==="sku"?"Cari produk atau SKU":"Cari kategori"} autoComplete="off" value={query} maxLength={80} placeholder={terms.kind==="sku"?"Contoh: Venisha, T142, atau T142-Black":undefined} onChange={e=>search(e.target.value)}/></label>
+ {terms.kind!=="cart"&&<div><label>{terms.kind==="sku"?"Cari produk atau SKU":"Cari kategori"}<WmsSearchField aria-label={terms.kind==="sku"?"Cari produk atau SKU":"Cari kategori"} autoComplete="off" value={query} maxLength={80} placeholder={terms.kind==="sku"?"Contoh: Venisha, T142, atau T142-Black":undefined} onChange={e=>search(e.target.value)} onClear={()=>{search("");show([]);setSearchState("idle");}}/></label>
  {terms.kind==="sku"?<div className="mt-2 max-h-64 overflow-y-auto rounded-lg">
   {(query.trim().length<2||searchState==="loading"||searchState==="error"||(searchState==="done"&&!matchedProducts.length))&&<small role="status" className="text-slate-600">{query.trim().length<2?"Ketik minimal 2 karakter.":searchState==="loading"?"Mencari produk STORE…":searchState==="error"?"Pencarian gagal. Periksa koneksi dan ketik ulang.":"Produk atau SKU tidak ditemukan di STORE."}</small>}
   {matchedProducts.map(group=>{
@@ -294,7 +296,7 @@ function PromoEditor({actor}:{actor:string}){
  {choices.map(x=><button aria-label={"Lepas "+x.label} className="p-2 bg-emerald-100 rounded m-1" type="button" key={x.id} onClick={()=>pick(choices.filter(y=>y.id!==x.id))}>{x.label} ×</button>)}</div>}
  {catalog&&terms.kind==="sku"&&<Bulk catalog={catalog} matchIds={results.some(r=>r.rank===0||r.exact_sku)?[]:results.map(r=>r.product_id??"")} choices={choices} apply={items=>{pick(items);search("");show([])}} amount={terms.amount} special={formula==="special"}/>}
  {mixed&&<div>{choices.map(c=><label key={c.id}>Jumlah {c.label} per paket<input type="number" min="1" max="9999" required value={parts[c.id]??"1"} onChange={e=>setParts({...parts,[c.id]:e.target.value})}/></label>)}<small>Pilih minimal dua SKU. Hanya paket lengkap yang dihitung.</small></div>}
- {distinct&&<div><label>Cari hadiah {giftKind==="sku"?"SKU":"kategori"}<input value={giftQuery} maxLength={80} onChange={e=>setGiftQuery(e.target.value)}/></label>
+ {distinct&&<div><label>Cari hadiah {giftKind==="sku"?"SKU":"kategori"}<WmsSearchField value={giftQuery} maxLength={80} onChange={e=>setGiftQuery(e.target.value)} onClear={()=>{setGiftQuery("");setMatches([]);}}/></label>
  <div className="max-h-40 overflow-auto">{matches.filter(x=>!gifts.some(y=>y.id===x.id)).map(x=><button type="button" key={x.id} className="p-2" onClick={()=>setGifts([...gifts,x])}>Hadiah + {x.label}</button>)}</div>
  {gifts.map(x=><button className="p-2 bg-emerald-100 rounded m-1" type="button" key={x.id} onClick={()=>setGifts(gifts.filter(y=>y.id!==x.id))}>{x.label} ×</button>)}
  <p role={overlap?"alert":undefined}>Target pembelian dan hadiah tidak boleh beririsan. Pindai semua hadiah. Prioritas harga hadiah tertinggi.</p></div>}
@@ -329,7 +331,7 @@ function PromoEditor({actor}:{actor:string}){
  {formSuccess&&<p role="status" className="sm:col-span-2 text-emerald-900">{formSuccess}</p>}
  {formError&&!formError.key&&<p role="alert" className="sm:col-span-2 text-red-700">{formError.text}</p>}
  <button disabled={overlap||(distinct&&!gifts.length)||(mixed&&choices.length<2)||(terms.kind!=="cart"&&!choices.length)} className={btn}><Save size={16} className="inline mr-2"/>Simpan draf</button>
- {canSavePublish&&<button type="submit" value="publish" disabled={overlap||(distinct&&!gifts.length)||(mixed&&choices.length<2)||(terms.kind!=="cart"&&!choices.length)} className={btn}>Simpan &amp; Terbitkan</button>}{editing&&<button type="button" onClick={()=>edit()}>Batal</button>}
+ {canSavePublish&&<button type="submit" value="publish" disabled={overlap||(distinct&&!gifts.length)||(mixed&&choices.length<2)||(terms.kind!=="cart"&&!choices.length)} className={btn}>Simpan &amp; Terbitkan</button>}{editing&&<button type="button" onClick={()=>edit()}><WmsActionIcon name="close"/>Batal</button>}
  </fieldset></form><aside className="bg-white rounded-xl p-4 shadow-sm lg:sticky lg:top-4"><h2 className="font-bold"><Calculator size={18} className="inline mr-2"/>Ringkasan Promo</h2><p className="mt-3 text-slate-600">{choices.length} target terpilih</p><p className="mt-2 text-2xl font-bold text-emerald-800">{moneyPreviewValid&&formula==="special"&&Number(terms.amount)>0?"Rp"+format(terms.amount):moneyPreviewValid&&enough?"Rp"+format(String(gross-preview)):"—"}</p><small>{formula==="special"?"Harga per unit":"Neto simulasi"}</small><p className="mt-3 text-sm">Harga master tidak berubah.</p></aside></div></div><div hidden={tab!=="approval"}>
  <h2 className="mt-6 font-bold">Persetujuan promo reguler · WIB</h2>
  {board.rows.map(r=><article key={r.id} className="bg-white rounded-xl shadow-sm p-4 mt-3 break-words">
@@ -346,11 +348,11 @@ function PromoEditor({actor}:{actor:string}){
   <p className="font-semibold text-amber-800">{Number(r.maximum)===Number.MAX_SAFE_INTEGER?"Seluruh nota gratis · tanpa tanggal berakhir.":"Diskon 100% nota dengan batas potongan · tanpa tanggal berakhir."}</p>}
  {rowStatus?.id===r.id&&<p role={rowStatus.ok?"status":"alert"} className={rowStatus.ok?"text-emerald-900":"text-red-700"}>{rowStatus.text}</p>}
  <fieldset disabled={busy} className="mt-2 flex flex-wrap gap-2">
- {r.mine&&r.state!=="submitted"&&!(board.regular_sales&&r.state==="approved")&&<button className={btn} onClick={()=>{edit(r);setTab("regular")}}>Ubah</button>}
+ {r.mine&&r.state!=="submitted"&&!(board.regular_sales&&r.state==="approved")&&<button className={btn} onClick={()=>{edit(r);setTab("regular")}}><WmsActionIcon name="edit"/>Ubah</button>}
  {board.boss&&r.mine&&r.state==="draft"&&r.phase!=="expired"&&r.margin!=null&&(!r.hpp_issue||r.partial_hpp)&&<button className={btn} onClick={()=>act("publish",r)}>Terbitkan</button>}
  {r.mine&&r.state==="draft"&&r.phase!=="expired"&&<button className={btn} onClick={()=>act("submit",r)}><Send size={16} className="inline mr-2"/>Ajukan</button>}
  {board.manager&&r.state==="approved"&&<button className="border rounded px-3" onClick={()=>act("deactivate",r)}>Nonaktifkan</button>}
- {r.review&&(!r.gifts.length||r.gifts.length===r.rewards?.length)&&(r.kind==="cart"||r.targets.length===r.choices?.length)&&<><button className={btn} disabled={!!r.hpp_issue&&!r.partial_hpp} onClick={()=>act("approve",r)}>Setujui</button><button className="px-4 border rounded-lg" onClick={()=>act("reject",r)}>Tolak</button></>}
+ {r.review&&(!r.gifts.length||r.gifts.length===r.rewards?.length)&&(r.kind==="cart"||r.targets.length===r.choices?.length)&&<><button className={btn} disabled={!!r.hpp_issue&&!r.partial_hpp} onClick={()=>act("approve",r)}><WmsActionIcon name="approval"/>Setujui</button><button className="px-4 border rounded-lg" onClick={()=>act("reject",r)}>Tolak</button></>}
  </fieldset></article>)}</div></>}
  </main></div>
 }

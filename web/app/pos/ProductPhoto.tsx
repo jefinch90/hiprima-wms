@@ -1,5 +1,7 @@
 "use client";
 import {useRef,useState} from "react";
+import {WmsActionIcon} from "@/components/wms/SearchControls";
+
 type PhotoProduct={image_path?:string|null;color_image_paths?:unknown};
 export type PhotoRow={id:string;color?:string|null;products:PhotoProduct|PhotoProduct[]|null};
 export type Photo={src:string;cover?:string;reference:boolean};
@@ -17,7 +19,7 @@ export function SearchPhoto({photo,label}:{photo?:Photo;label:string}){
    {reference&&<small className="photoReference">Foto referensi · bukan warna varian</small>}
    {src&&<dialog ref={dialog} className="posPhotoPreview" aria-label={"Foto "+label} onClick={e=>{if(e.target===e.currentTarget)dialog.current?.close();}}>
       <div className="posPhotoContent">
-       <div className="row"><b>{label}</b><button type="button" className="light" autoFocus onClick={()=>dialog.current?.close()}>Tutup</button></div>
+       <div className="row"><b>{label}</b><button type="button" className="light" autoFocus onClick={()=>dialog.current?.close()}><WmsActionIcon name="close"/>Tutup</button></div>
        <small>{photoLabel}</small>
        <img key={src} src={src} alt={photoLabel+" "+label} loading="lazy" onError={fail}/>
       </div>

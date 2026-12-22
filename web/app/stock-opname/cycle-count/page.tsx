@@ -16,6 +16,8 @@ import {
 } from "react";
 import Sidebar from "@/components/Sidebar";
 import { createClient } from "@/utils/supabase/client";
+import {WmsSearchField,WmsActionIcon} from "@/components/wms/SearchControls";
+
 
 type LocationRow = {
   location_id: string;
@@ -483,7 +485,7 @@ function ScopedPage({
                 <Link data-hp-v4-link="opname"
                   href="/stock-opname"
                   className="shrink-0 rounded-xl border border-slate-300 bg-white px-5 py-3 text-center text-sm font-medium"
-                >
+                ><WmsActionIcon name="back"/>
                   Kembali
                 </Link>
               </div>
@@ -505,7 +507,7 @@ function ScopedPage({
                 <div className="border-b border-slate-200 p-3">
                   <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
                     <div className="min-w-0 flex-1">
-                      <input
+                      <WmsSearchField
                         value={search}
                         onChange={(
                           event
@@ -517,7 +519,10 @@ function ScopedPage({
                         }
                         placeholder="Cari kode rak / area..."
                         className="h-11 w-full min-w-0 rounded-xl border border-slate-300 px-4 text-sm outline-none focus:border-slate-500"
-                      />
+                       onClear={()=>{setSearch(
+                            ""
+                          )
+                        ;}}/>
                     </div>
 
                     <div className="flex min-w-0 gap-2 overflow-x-auto pb-1 lg:pb-0">

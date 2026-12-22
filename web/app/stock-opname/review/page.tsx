@@ -32,6 +32,8 @@ import Sidebar from "@/components/Sidebar";
 import { createClient } from "@/utils/supabase/client";
 
 import CycleCountVarianceEditor from "@/components/stock-opname/CycleCountVarianceEditor";
+import {WmsSearchField,WmsActionIcon} from "@/components/wms/SearchControls";
+
 
 function ReviewInvestigationHistoryV676({ line, finalized, children }: {
   line: import("react").ComponentProps<typeof CycleCountVarianceEditor>["line"];
@@ -2156,7 +2158,7 @@ export default function StockOpnameReviewPage() {
 
 
 
-                  <input
+                  <WmsSearchField
 
                     value={
 
@@ -2184,7 +2186,13 @@ export default function StockOpnameReviewPage() {
 
                     className="mt-3 h-10 w-full rounded-xl border border-slate-300 px-3 text-sm outline-none focus:border-slate-500"
 
-                  />
+                   onClear={()=>{setRackSearch(
+
+                        ""
+
+                      )
+
+                    ;}}/>
 
                 </div>
 
@@ -2492,7 +2500,7 @@ export default function StockOpnameReviewPage() {
 
                         >
 
-                          <input
+                          <WmsSearchField
 
                             value={
 
@@ -2522,7 +2530,13 @@ export default function StockOpnameReviewPage() {
 
                             className="h-10 min-w-0 flex-1 rounded-xl border border-slate-300 px-3 text-sm"
 
-                          />
+                           onClear={()=>{setLineSearch(
+
+                                ""
+
+                              )
+
+                            ;}}/>
 
 
 
@@ -2532,7 +2546,7 @@ export default function StockOpnameReviewPage() {
 
                             className="shrink-0 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white"
 
-                          >Cari</button>
+                          ><WmsActionIcon name="search"/>Cari</button>
 
 
 
@@ -2550,7 +2564,7 @@ export default function StockOpnameReviewPage() {
 
                               className="shrink-0 rounded-xl border border-slate-300 px-3 text-sm"
 
-                            >
+                            ><WmsActionIcon name="reset"/>
 
                               Reset
 

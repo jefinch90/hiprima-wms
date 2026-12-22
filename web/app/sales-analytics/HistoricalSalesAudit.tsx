@@ -5,6 +5,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/utils/supabase/client";
+import {WmsSearchField} from "@/components/wms/SearchControls";
+
 
 type Amount = number | string | null;
 
@@ -1080,11 +1082,14 @@ export default function HistoricalSalesAudit({
             </p>
 
             <div className="flex flex-wrap gap-2">
-              <input type="search" value={search}
+              <WmsSearchField type="search" value={search}
                 placeholder="Cari SKU, produk, tanggal..."
                 className="min-w-0 flex-1 rounded-xl border p-3 text-sm"
                 onChange={e=>{
                   setSearch(e.target.value);
+                  setPage(1);
+                }} onClear={()=>{
+                  setSearch("");
                   setPage(1);
                 }}/>
 

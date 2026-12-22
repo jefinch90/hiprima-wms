@@ -12,6 +12,8 @@ import Sidebar from "@/components/Sidebar";
 import CreateStaff from "./CreateStaff";
 import AccessChecklist from "./AccessChecklist";
 import { createClient } from "@/utils/supabase/client";
+import {WmsSearchField,WmsActionIcon} from "@/components/wms/SearchControls";
+
 
 type AppRole =
   | "owner"
@@ -496,7 +498,7 @@ export default function UsersPage() {
                 onSubmit={handleSearch}
                 className="flex w-full min-w-0 flex-col gap-3 lg:flex-row"
               >
-                <input
+                <WmsSearchField
                   value={
                     searchInput
                   }
@@ -510,12 +512,12 @@ export default function UsersPage() {
                   }
                   placeholder="Cari nama, email, atau role..."
                   className="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-slate-500"
-                />
+                 onClear={()=>{setSearchInput("");setSearch("");setCurrentPage(1);}} forceClear={!!search}/>
 
                 <button
                   type="submit"
                   className="shrink-0 rounded-xl bg-slate-900 px-6 py-3 text-sm font-medium text-white"
-                >Cari</button>
+                ><WmsActionIcon name="search"/>Cari</button>
 
                 {search && (
                   <button
@@ -524,7 +526,7 @@ export default function UsersPage() {
                       handleReset
                     }
                     className="shrink-0 rounded-xl border border-slate-300 px-5 py-3 text-center text-sm"
-                  >
+                  ><WmsActionIcon name="reset"/>
                     Reset
                   </button>
                 )}

@@ -12,6 +12,8 @@ import {available,isDisplayRack,pickRack,pickAutoAddRack,validateDisplay,variant
 import CameraScanner,{validCameraCode} from "./CameraScanner";
 import {ActionLabel,paymentIcon} from "./ActionLabel";
 import "./pos.css";
+import {WmsSearchField} from "@/components/wms/SearchControls";
+
 
 type Row={variant:string;location:string;sku:string;barcode:string|null;product:string;color:string;size:string;source:string;rack:string;qty:number;price:number};
 type Line=Row&{count:number};
@@ -807,7 +809,7 @@ export default function Store(){
  {access.sc_correction&&<a className="light reviewOrder" href="/pos/?persetujuan=1"><ActionLabel icon="approval">Persetujuan Koreksi STORE</ActionLabel></a>}
  <div className="row scanHeading"><h2>Scan atau cari produk</h2><button type="button" className="light cameraTrigger" aria-haspopup="dialog" disabled={frozen} onClick={()=>{setStep(0);setCameraOpen(true);}}><Camera size={17} aria-hidden="true"/> Scan kamera</button></div>
  {cameraOpen&&!panel&&!frozen&&step===0&&<CameraScanner onClose={()=>{setCameraOpen(false);requestAnimationFrame(()=>scan.current?.focus());}} onScan={value=>{setCameraOpen(false);setQuery(value);searchProduct(value,true);}}/>}
- <form onSubmit={e=>{e.preventDefault();searchProduct(query);}}><input ref={scan} autoFocus aria-label="SKU atau barcode" placeholder="Barcode, SKU atau nama" enterKeyHint="search" value={query} disabled={frozen} onKeyDown={e=>{if(e.key==="Enter"&&!e.nativeEvent.isComposing){e.preventDefault();if(!e.repeat)searchProduct(query,false,true);}}} onChange={e=>{serial.current++;setQuery(e.target.value);setSearchMessage("");setScanStatus("");setSearched(false);setItems([]);}}/><button disabled={frozen||!query.trim()}><ActionLabel icon="search">Cari</ActionLabel></button>
+ <form onSubmit={e=>{e.preventDefault();searchProduct(query);}}><WmsSearchField ref={scan} autoFocus aria-label="SKU atau barcode" placeholder="Barcode, SKU atau nama" enterKeyHint="search" value={query} disabled={frozen} onKeyDown={e=>{if(e.key==="Enter"&&!e.nativeEvent.isComposing){e.preventDefault();if(!e.repeat)searchProduct(query,false,true);}}} onChange={e=>{serial.current++;setQuery(e.target.value);setSearchMessage("");setScanStatus("");setSearched(false);setItems([]);}} onClear={()=>{serial.current++;setQuery("");setSearchMessage("");setScanStatus("");setSearched(false);setItems([]);}}/><button disabled={frozen||!query.trim()}><ActionLabel icon="search">Cari</ActionLabel></button>
  <button type="button" className="light resetSearch" aria-label="Reset pencarian" onClick={()=>{
    serial.current++;setSearchMessage("");setScanStatus("");setItems([]);setPhotos({});setSearched(false);setQuery("");
    refocus.current=true;scan.current?.focus();

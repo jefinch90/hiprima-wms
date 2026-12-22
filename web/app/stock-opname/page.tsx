@@ -21,6 +21,8 @@ import {
   WmsLoadingState,
   WmsPageHeader,
 } from "@/components/wms/DesignSystem";
+import {WmsSearchField} from "@/components/wms/SearchControls";
+
 
 type StockOpnameSession = {
   session_id: string;
@@ -303,7 +305,7 @@ export default function StockOpnamePage() {
                 </button>
               </div>
 
-              <div className="flex flex-wrap gap-2 px-4 py-2"><input className="min-w-[180px] flex-1 rounded-lg border px-3 py-2" value={historyQuery} onChange={e=>setHistoryQuery(e.target.value)} placeholder="Cari nomor sesi / catatan"/><select className="rounded-lg border px-3 py-2" value={historyStatus} onChange={e=>setHistoryStatus(e.target.value)}><option value="all">Semua status</option>{Object.entries(STATUS_LABELS).map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></div>{loading ? (
+              <div className="flex flex-wrap gap-2 px-4 py-2"><WmsSearchField className="min-w-[180px] flex-1 rounded-lg border px-3 py-2" value={historyQuery} onChange={e=>setHistoryQuery(e.target.value)} placeholder="Cari nomor sesi / catatan" onClear={()=>{setHistoryQuery("");}}/><select className="rounded-lg border px-3 py-2" value={historyStatus} onChange={e=>setHistoryStatus(e.target.value)}><option value="all">Semua status</option>{Object.entries(STATUS_LABELS).map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></div>{loading ? (
                 <div className="p-5">
                   <WmsLoadingState label="Memuat riwayat..." />
                 </div>

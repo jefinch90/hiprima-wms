@@ -14,6 +14,8 @@ import IntegratedOpeningImport, {
 } from "./IntegratedOpeningImport";
 import { createClient } from "@/utils/supabase/client";
 import { WmsPageHeader } from "@/components/wms/DesignSystem";
+import {WmsSearchField,WmsActionIcon} from "@/components/wms/SearchControls";
+
 
 type Warehouse = {
   id: string;
@@ -765,10 +767,10 @@ export default function WarehouseControlPage() {
                         </div>
 
                         <div className="flex flex-wrap gap-2">
-                          <input className={field + " flex-1"}
+                          <WmsSearchField className={field + " flex-1"}
                             placeholder="Cari SKU"
                             value={search}
-                            onChange={e => setSearch(e.target.value)} />
+                            onChange={e => setSearch(e.target.value)}  onClear={()=>{setSearch("");}}/>
                           <button className={secondary}
                             disabled={!source}
                             onClick={() => void findSku()}>
@@ -803,7 +805,7 @@ export default function WarehouseControlPage() {
                               placeholder="Qty" value={qty}
                               onChange={e => setQty(e.target.value)} />
 
-                            <button className={secondary} onClick={addLine}>
+                            <button className={secondary} onClick={addLine}><WmsActionIcon name="add"/>
                               Tambah SKU
                             </button>
                           </div>
@@ -817,7 +819,7 @@ export default function WarehouseControlPage() {
                             </span>
                             <button className={secondary}
                               onClick={() => setLines(prev =>
-                                prev.filter((_, j) => i !== j))}>
+                                prev.filter((_, j) => i !== j))}><WmsActionIcon name="trash"/>
                               Hapus
                             </button>
                           </div>
@@ -914,7 +916,7 @@ export default function WarehouseControlPage() {
                         </button>
                         <button className={secondary + " ml-2"}
                           disabled={busy}
-                          onClick={() => setReceipt(null)}>
+                          onClick={() => setReceipt(null)}><WmsActionIcon name="close"/>
                           Tutup
                         </button>
                       </section>

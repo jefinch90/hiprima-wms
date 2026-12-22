@@ -28,6 +28,8 @@ import SmartLocationSettings from "../locations/SmartLocationSettings";
 
 import { createClient } from "@/utils/supabase/client";
 import { useLocationSearch } from "@/utils/useLocationSearch";
+import {WmsSearchField,WmsActionIcon} from "@/components/wms/SearchControls";
+
 
 
 
@@ -2070,7 +2072,7 @@ export default function ProductsPage() {
 
                           <td className="px-4 py-3">{formatDate(variant.last_sale_date)}</td>
 
-                          <td className="px-4 py-3"><div className="flex flex-col gap-2">{canManageMaster && <><button type="button" onClick={() => openEditVariant(variant)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium">Edit</button></>}</div></td>
+                          <td className="px-4 py-3"><div className="flex flex-col gap-2">{canManageMaster && <><button type="button" onClick={() => openEditVariant(variant)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium"><WmsActionIcon name="edit"/>Edit</button></>}</div></td>
 
                         </tr>
 
@@ -2094,11 +2096,11 @@ export default function ProductsPage() {
 
               <form data-hp-v6-form="" onSubmit={handleSearch} className="flex w-full min-w-0 flex-col gap-3 lg:flex-row">
 
-                <input name="q" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Cari kode produk, nama produk, atau brand..." className="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-slate-500" />
+                <WmsSearchField name="q" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Cari kode produk, nama produk, atau brand..." className="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-slate-500"  onClear={()=>{setSearchInput("");setSearch("");setCurrentPage(1);updateUrl(1,"",selectedProductId);}} forceClear={!!search}/>
 
-                <button type="submit" className="shrink-0 rounded-xl bg-slate-900 px-6 py-3 text-sm font-medium text-white hover:bg-slate-800">Search</button>
+                <button type="submit" className="shrink-0 rounded-xl bg-slate-900 px-6 py-3 text-sm font-medium text-white hover:bg-slate-800"><WmsActionIcon name="search"/>Search</button>
 
-                {search && <button type="button" onClick={handleReset} className="shrink-0 rounded-xl border border-slate-300 px-5 py-3 text-sm hover:bg-slate-50">Reset</button>}
+                {search && <button type="button" onClick={handleReset} className="shrink-0 rounded-xl border border-slate-300 px-5 py-3 text-sm hover:bg-slate-50"><WmsActionIcon name="reset"/>Reset</button>}
 
               </form>
 
@@ -2200,7 +2202,7 @@ export default function ProductsPage() {
                 </div>
               </div>
 
-              <div className="sticky bottom-0 z-10 space-y-2 border-t border-slate-200 bg-white py-3">{errorMessage&&<div role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{errorMessage}</div>}<div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" disabled={savingProduct} onClick={() => setShowProductEditor(false)} className="rounded-xl border border-slate-300 px-5 py-3 text-sm font-medium">Batal</button><button type="submit" disabled={savingProduct||Boolean(photoError)} className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{savingProduct ? "Menyimpan..." : "Simpan Produk"}</button></div></div>
+              <div className="sticky bottom-0 z-10 space-y-2 border-t border-slate-200 bg-white py-3">{errorMessage&&<div role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{errorMessage}</div>}<div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" disabled={savingProduct} onClick={() => setShowProductEditor(false)} className="rounded-xl border border-slate-300 px-5 py-3 text-sm font-medium"><WmsActionIcon name="close"/>Batal</button><button type="submit" disabled={savingProduct||Boolean(photoError)} className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{savingProduct ? "Menyimpan..." : "Simpan Produk"}</button></div></div>
 
             </form>
 
@@ -2244,7 +2246,7 @@ export default function ProductsPage() {
               {role==="warehouse_manager"&&(variantForm.hpp.trim()||variantForm.selling_price.trim())&&<label className="block text-sm">Alasan pengajuan (nilai resmi tetap 0 sampai disetujui)<textarea required minLength={3} maxLength={500} className="mt-1 w-full rounded border p-2" value={priceProposalReason} onChange={e=>setPriceProposalReason(e.target.value)}/></label>}
               {editingVariant && canManageMaster && <SmartLocationSettings key={editingVariant.variant_id} initialSku={editingVariant.sku} initialVariantId={editingVariant.variant_id} />}
 
-              <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end"><button type="button" disabled={savingVariant} onClick={() => setShowVariantEditor(false)} className="rounded-xl border border-slate-300 px-5 py-3 text-sm font-medium">Batal</button><button type="submit" disabled={savingVariant} className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{savingVariant ? "Menyimpan..." : "Simpan Variant"}</button></div>
+              <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end"><button type="button" disabled={savingVariant} onClick={() => setShowVariantEditor(false)} className="rounded-xl border border-slate-300 px-5 py-3 text-sm font-medium"><WmsActionIcon name="close"/>Batal</button><button type="submit" disabled={savingVariant} className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{savingVariant ? "Menyimpan..." : "Simpan Variant"}</button></div>
 
             </form>
 
@@ -2264,7 +2266,7 @@ export default function ProductsPage() {
             {errorMessage&&<div role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{errorMessage}</div>}
             <label className="block text-sm">Ketik kode produk persis<input required autoComplete="off" disabled={deleting} value={deleteCode} onChange={e=>setDeleteCode(e.target.value)} className="mt-1 w-full rounded-xl border p-3" /></label>
             <label className="block text-sm">Alasan hapus<textarea required minLength={3} maxLength={300} disabled={deleting} value={deleteReason} onChange={e=>setDeleteReason(e.target.value)} className="mt-1 w-full rounded-xl border p-3" /></label>
-            <div className="flex flex-wrap justify-end gap-2"><button type="button" disabled={deleting} onClick={()=>setDeleteEditor(false)} className="rounded-xl border px-4 py-2">Batal</button><button type="submit" disabled={deleting||deleteCode!==productMaster.product_code||deleteReason.trim().length<3} className="rounded-xl bg-red-700 px-4 py-2 font-semibold text-white disabled:opacity-40">{deleting?"Memeriksa...":"Hapus permanen"}</button></div>
+            <div className="flex flex-wrap justify-end gap-2"><button type="button" disabled={deleting} onClick={()=>setDeleteEditor(false)} className="rounded-xl border px-4 py-2"><WmsActionIcon name="close"/>Batal</button><button type="submit" disabled={deleting||deleteCode!==productMaster.product_code||deleteReason.trim().length<3} className="rounded-xl bg-red-700 px-4 py-2 font-semibold text-white disabled:opacity-40">{deleting?"Memeriksa...":"Hapus permanen"}</button></div>
           </form>
         </div>
       )}

@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { lifecycleLabel } from "@/utils/productionLifecycleLabels";
 import { createClient } from "@/utils/supabase/client";
 import { wmsToast, wmsConfirm } from "@/utils/wmsNotifications";
+import {WmsSearchField,WmsActionIcon} from "@/components/wms/SearchControls";
+
 
 type Role = "owner" | "admin" | "warehouse_manager";
 type Lifecycle = "On Produksi" | "Hold" | "Seasonal" | "Discontinue";
@@ -271,7 +273,7 @@ export default function VendorManagementPage() {
                   {canEdit && <button onClick={() => {setShowAddVendor(true); setError("");}} className="shrink-0 rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold hover:bg-slate-50">+ Tambah Vendor</button>}
                 </div>
                 <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-5">
-                  <input className={inputStyle} placeholder="Cari produk, kode, vendor..." value={query} onChange={e => {setQuery(e.target.value); resetPage();}} />
+                  <WmsSearchField className={inputStyle} placeholder="Cari produk, kode, vendor..." value={query} onChange={e => {setQuery(e.target.value); resetPage();}}  onClear={()=>{setQuery(""); resetPage();}}/>
                   <select className={inputStyle} value={vendorFilter} onChange={e => {setVendorFilter(e.target.value); resetPage();}}>
                     <option value="ALL">Semua Vendor</option>
                     {vendors.map(v => <option key={v.id} value={v.vendor_name}>{v.vendor_name}</option>)}
@@ -322,13 +324,13 @@ export default function VendorManagementPage() {
               <h3 className="font-semibold">Tambah Vendor</h3>{error && <p className="mt-2 text-sm text-rose-700">{error}</p>}<div className="mt-3 flex flex-wrap gap-2">
                 <input className={inputStyle + " sm:max-w-sm"} placeholder="Nama vendor baru" value={newVendor} onChange={e => setNewVendor(e.target.value)} />
                 <button disabled={saving} onClick={() => void addVendor()} className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">Simpan Vendor</button>
-                <button onClick={() => setShowAddVendor(false)} className="rounded-xl border border-slate-300 px-4 py-2 text-sm">Batal</button>
+                <button onClick={() => setShowAddVendor(false)} className="rounded-xl border border-slate-300 px-4 py-2 text-sm"><WmsActionIcon name="close"/>Batal</button>
               </div>
             </section></div>}
             {selected && edit && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-3 sm:p-6"><section className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-slate-300 bg-white p-5 shadow-xl">
               <div className="flex flex-wrap items-start justify-between gap-3"><div>
                 <h2 className="text-lg font-bold">Edit / Review Parameter</h2><p className="mt-1 text-sm text-slate-500">{selected.source_product_name}</p>
-              </div><button className="rounded-lg border border-slate-300 px-3 py-2 text-sm" onClick={() => {setSelected(null);setEdit(null);setError("");}}>Tutup</button></div>
+              </div><button className="rounded-lg border border-slate-300 px-3 py-2 text-sm" onClick={() => {setSelected(null);setEdit(null);setError("");}}><WmsActionIcon name="close"/>Tutup</button></div>
               {error && <div className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
               <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 <label className="space-y-1 text-xs font-medium">Vendor
@@ -366,7 +368,7 @@ export default function VendorManagementPage() {
               {selected.master_mapping_status === "CANDIDATE_ONLY" && selected.master_match_count === 1 && selected.candidate_master_id && master[selected.candidate_master_id] &&
                 <label className="mt-4 flex items-start gap-2 text-sm"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} className="mt-1" />Saya sudah memeriksa kecocokan kode produk dengan Master WMS dan menyetujui verifikasi parameter ini.</label>}
               <div className="mt-4 flex flex-wrap gap-2">
-                <button disabled={saving} onClick={() => void save(false)} className="rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold disabled:opacity-40">Simpan Draft</button>
+                <button disabled={saving} onClick={() => void save(false)} className="rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold disabled:opacity-40"><WmsActionIcon name="save"/>Simpan Draft</button>
                 <button disabled={saving || !confirmed || selected.master_mapping_status !== "CANDIDATE_ONLY" || !selected.candidate_master_id || !master[selected.candidate_master_id] || edit.product_code.trim().toUpperCase() !== (selected.product_code ?? "").trim().toUpperCase()} onClick={() => void save(true)} className="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-40">Verifikasi Manual</button>
               </div>
             </section></div>}

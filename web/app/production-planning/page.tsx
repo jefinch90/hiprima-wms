@@ -6,6 +6,8 @@ import { lifecycleLabel } from "@/utils/productionLifecycleLabels";
 import { createClient } from "@/utils/supabase/client";
 import { wmsToast } from "@/utils/wmsNotifications";
 import { productionIsRestricted, productionPolicyLabel } from "./productionSafety";
+import {WmsSearchField} from "@/components/wms/SearchControls";
+
 
 type Num = number | string | null;
 
@@ -648,7 +650,7 @@ export default function ProductionPlanningPage() {
                     </div>
 
                     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
-                      <input
+                      <WmsSearchField
                         type="search"
                         value={search}
                         onChange={e => {
@@ -657,7 +659,10 @@ export default function ProductionPlanningPage() {
                         }}
                         placeholder="Cari SKU / produk / warna..."
                         className={field}
-                      />
+                       onClear={()=>{
+                          setSearch("");
+                          setCurrentPage(1);
+                        }}/>
 
                       <select
                         value={abcFilter}

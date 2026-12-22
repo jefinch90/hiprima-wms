@@ -14,6 +14,8 @@ import {
   inRange,abc,decline,band,groupTime,enrich,
   returnRank
 } from "./pro";
+import {WmsSearchField,WmsActionIcon} from "@/components/wms/SearchControls";
+
 
 
 const segmentOptions = ["", "Fashion", "Non-Fashion", "Perlu Review"];
@@ -774,9 +776,9 @@ function DataTable({
       </div>
 
       <div className="my-4 flex flex-wrap items-center gap-2">
-        <input className={field} placeholder="Cari data..."
+        <WmsSearchField className={field} placeholder="Cari data..."
           value={search}
-          onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
+          onChange={e=>{setSearch(e.target.value);setPage(1);}} onClear={()=>{setSearch("");setPage(1);}}/>
         <select aria-label="Sort" className={field} value={sort}
           onChange={e=>{setSort(e.target.value);setPage(1);}}>
           <option value="net">Net Sales</option>
@@ -896,7 +898,7 @@ function FilterDrawer({children,onClose}:{children:ReactNode;onClose:()=>void}){
   const ref=useRef<HTMLDialogElement>(null);
   useEffect(()=>{const d=ref.current;if(d&&!d.open)d.showModal();return()=>{if(d?.open)d.close();};},[]);
   return <dialog ref={ref} onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===e.currentTarget)onClose();}} aria-label="Filter lanjutan" className="fixed inset-y-0 left-auto right-0 m-0 h-full max-h-none w-full max-w-xl border-0 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/40">
-    <div className="flex h-full flex-col"><header className="flex items-center justify-between border-b p-4"><div><b>Global Analytics Filter</b><p className="text-xs text-slate-500">Pilihan langsung berlaku; tanggal custom perlu Apply.</p></div><button autoFocus className={button} onClick={onClose}>Tutup</button></header><div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div><footer className="border-t p-4"><button className={button+" w-full "+selected} onClick={onClose}>Selesai</button></footer></div>
+    <div className="flex h-full flex-col"><header className="flex items-center justify-between border-b p-4"><div><b>Global Analytics Filter</b><p className="text-xs text-slate-500">Pilihan langsung berlaku; tanggal custom perlu Apply.</p></div><button autoFocus className={button} onClick={onClose}><WmsActionIcon name="close"/>Tutup</button></header><div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div><footer className="border-t p-4"><button className={button+" w-full "+selected} onClick={onClose}>Selesai</button></footer></div>
   </dialog>;
 }
 function jumpTo(id:string){requestAnimationFrame(()=>requestAnimationFrame(()=>{const el=document.getElementById(id);if(!el)return;const nav=document.getElementById("si-sticky-nav");let parent=el.parentElement;while(parent){const style=getComputedStyle(parent);if(/auto|scroll/.test(style.overflowY)&&parent.scrollHeight>parent.clientHeight+1)break;parent=parent.parentElement;}const offset=id==="si-nav-anchor"?4:((nav?.getBoundingClientRect().height??0)+12);const top=el.getBoundingClientRect().top;const scrollParent=parent&&parent!==document.documentElement&&parent!==document.body?parent:null;if(scrollParent){scrollParent.scrollTo({top:Math.max(0,scrollParent.scrollTop+top-scrollParent.getBoundingClientRect().top-offset),behavior:"instant"});}else{window.scrollTo({top:Math.max(0,window.scrollY+top-offset),behavior:"instant"});}}));}
@@ -1409,8 +1411,8 @@ export default function ProUI({snapshot}:{
         <div className="flex flex-wrap items-center gap-2 py-1 text-xs text-slate-600">
           <b>{range.start} — {range.end}</b><span>• {report.cv.covered}/{report.cv.days} hari</span><span className="hidden lg:inline">vs {compare.start} — {compare.end}</span>
           <span className="hidden truncate md:inline">{account||"Semua akun"} · {category||"Semua kategori"} · {segment||"Semua produk"}</span>
-          <input className={field+" hidden md:block flex-1 max-w-[240px] py-1"} aria-label="Cari produk atau SKU" placeholder="Cari produk / SKU" value={search} onChange={e=>setSearch(e.target.value)}/>
-          <button className="text-wms-teal underline" onClick={()=>{quick("YTD");setChannel("");setAccount("");setCategory("");setSegmentChoice(null);setAbcClass("");setMatrixClass("");setSearch("");}}>Reset</button>
+          <WmsSearchField className={field+" hidden md:block flex-1 max-w-[240px] py-1"} aria-label="Cari produk atau SKU" placeholder="Cari produk / SKU" value={search} onChange={e=>setSearch(e.target.value)} onClear={()=>{setSearch("");}}/>
+          <button className="text-wms-teal underline" onClick={()=>{quick("YTD");setChannel("");setAccount("");setCategory("");setSegmentChoice(null);setAbcClass("");setMatrixClass("");setSearch("");}}><WmsActionIcon name="reset"/>Reset</button>
           {!report.valid&&<span className="text-amber-800">Pembanding belum lengkap</span>}
         </div>
         {rangeError&&<p role="alert" className="text-xs text-rose-700">{rangeError}</p>}
@@ -1473,8 +1475,8 @@ export default function ProUI({snapshot}:{
             <option value="">Semua Produk</option>
             {options.segments.map(v=><option key={v}>{v}</option>)}
           </select>
-          <input className={field} placeholder="Cari produk / SKU"
-            value={search} onChange={e=>setSearch(e.target.value)}/>
+          <WmsSearchField className={field} placeholder="Cari produk / SKU"
+            value={search} onChange={e=>setSearch(e.target.value)} onClear={()=>{setSearch("");}}/>
         </div>
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
@@ -2206,7 +2208,7 @@ export default function ProUI({snapshot}:{
                 onChange={e=>{setCampaign(p=>({...p,end:e.target.value}));setCampaignApplied(false);}}/>
             </div>
 
-            <div className="mt-3 flex gap-2"><button className={button} onClick={()=>setCampaignApplied(true)}>Analyze</button><button className={button} onClick={()=>{setCampaignApplied(false);setCampaignName("Campaign");setCampaign({start:range.start,end:range.start});}}>Reset</button></div>
+            <div className="mt-3 flex gap-2"><button className={button} onClick={()=>setCampaignApplied(true)}>Analyze</button><button className={button} onClick={()=>{setCampaignApplied(false);setCampaignName("Campaign");setCampaign({start:range.start,end:range.start});}}><WmsActionIcon name="reset"/>Reset</button></div>
             {campaignApplied&&(validRange(campaign)&&campaign.start>=range.start&&campaign.end<=range.end
               ?(()=>{
                 const inside=completeDays.filter(
@@ -2431,7 +2433,7 @@ export default function ProUI({snapshot}:{
             <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 bg-slate-50 pb-4">
               <h2 className="max-w-[80%] break-words text-xl font-bold">{displayName(detail.name)}</h2>
               <button autoFocus className={button}
-                onClick={()=>setDetail(null)}>Tutup</button>
+                onClick={()=>setDetail(null)}><WmsActionIcon name="close"/>Tutup</button>
             </div>
 
             <div className="space-y-4">

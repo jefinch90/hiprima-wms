@@ -4,6 +4,8 @@ import {useEffect,useMemo,useState,useRef} from "react";
 import {createClient} from "@/utils/supabase/client";
 import {createPortal} from "react-dom";
 import "./event-admin.css";
+import {WmsActionIcon} from "@/components/wms/SearchControls";
+
 type C={id:string;name:string;role:string};
 type Rack={rack:string;rack_code:string;stage:string;stage_code:string;qc:string};
 type Label={sku:string;qc:string;barcode:string;price:number};
@@ -101,7 +103,7 @@ export default function EventAdmin({id,store,name,schedule,starts,ends}:{id:stri
  async function exportReport(){if(!p)return;const Excel=await import("exceljs"),b=new Excel.Workbook();const summary=b.addWorksheet("Ringkasan");summary.addRows([["Event",name],["Omzet",p.report.omzet],["Target",p.report.target]]);for(const [method,net] of Object.entries(p.methods))summary.addRow([method,net]);const sh=b.addWorksheet("Shift");sh.addRow(["Kasir","Net","Modal","Ekspektasi kas","Kas terhitung","Selisih"]);for(const t of p.report.shifts)sh.addRow([t.actor,t.net,t.opening,t.expected,t.counted,t.counted==null?null:t.counted-t.expected]);const detail=b.addWorksheet("Struk");detail.addRow(["No Struk","Waktu WIB","Kasir","Metode","Total","Status","SKU","QC","Qty","Harga"]);for(const t of p.receipts)for(const l of t.items)detail.addRow([t.receipt_no,new Date(t.time).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"}),(p.candidates.find(x=>x.id===(t.actor??t.cashier))?.name??t.cashier),t.payments.map(x=>x.kind).join(", "),t.total,t.voided?"Void":"Selesai",l.sku,l.qc,l.qty,l.price]);const stock=b.addWorksheet("Sisa");stock.addRow(["SKU","QC","Rak","Qty"]);for(const l of [...p.stock,...p.stage_stock])stock.addRow([l.sku,l.qc,l.rack_code,l.qty]);exportPosFile(new Blob([await b.xlsx.writeBuffer() as ArrayBuffer]),"Laporan_Event.xlsx");}
  const chosen=p?.labels.find(l=>l.barcode===label),qty=Number(copies);
  async function exportLabels(){const Excel=await import("exceljs");const b=new Excel.Workbook();const sh=b.addWorksheet("Barcode Event");sh.addRow(["SKU","QC","HARGA_EVENT","BARCODE"]);sh.getColumn(4).numFmt="@";for(const l of p?.labels??[])sh.addRow([l.sku,l.qc,l.price,l.barcode]);exportPosFile(new Blob([await b.xlsx.writeBuffer() as ArrayBuffer]),"Barcode_Event.xlsx");}
- return <section className="ceAdmin"><div className="ceAdminHeader"><div><b>Operasional · {name}</b><p>{p?.phase==="active"?"EVENT AKTIF":p?.phase==="closing"?"PENUTUPAN EVENT":p?.phase==="closed"?"EVENT SELESAI":p?.phase==="prepared"?"Persiapan · Event masih OFF":"Belum disiapkan"}</p></div><button type="button" className={btn} disabled={busy} onClick={()=>void run(async()=>{await refresh();})}>Muat ulang</button></div>
+ return <section className="ceAdmin"><div className="ceAdminHeader"><div><b>Operasional · {name}</b><p>{p?.phase==="active"?"EVENT AKTIF":p?.phase==="closing"?"PENUTUPAN EVENT":p?.phase==="closed"?"EVENT SELESAI":p?.phase==="prepared"?"Persiapan · Event masih OFF":"Belum disiapkan"}</p></div><button type="button" className={btn} disabled={busy} onClick={()=>void run(async()=>{await refresh();})}><WmsActionIcon name="refresh"/>Muat ulang</button></div>
 
  {!p?<p>Memuat status event…</p>:<>
  <ReadinessPanel id={id} store={store} plan={p} onChanged={refresh}/>

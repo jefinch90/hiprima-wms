@@ -13,6 +13,8 @@ import WmsInsightHero from "@/components/wms/InsightHero";
 import Sidebar from "@/components/Sidebar";
 import { createClient } from "@/utils/supabase/client";
 import { useLocationSearch } from "@/utils/useLocationSearch";
+import {WmsSearchField,WmsActionIcon} from "@/components/wms/SearchControls";
+
 
 
 type InventoryRow = {
@@ -1418,7 +1420,7 @@ export default function InventoryPage() {
                 className="flex w-full min-w-0 flex-col gap-3 lg:flex-row"
               >
 
-                <input
+                <WmsSearchField
                   name="q"
                   value={
                     searchInput
@@ -1432,13 +1434,13 @@ export default function InventoryPage() {
                   }
                   placeholder="Cari SKU, kode produk, nama produk, atau warna..."
                   className="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-slate-500"
-                />
+                 onClear={()=>{handleReset();}} forceClear={!!search}/>
 
 
                 <button
                   type="submit"
                   className="shrink-0 rounded-xl bg-slate-900 px-6 py-3 text-sm font-medium text-white hover:bg-slate-800"
-                >
+                ><WmsActionIcon name="search"/>
                   Search
                 </button>
 
@@ -1451,7 +1453,7 @@ export default function InventoryPage() {
                       handleReset
                     }
                     className="shrink-0 rounded-xl border border-slate-300 px-5 py-3 text-sm hover:bg-slate-50"
-                  >
+                  ><WmsActionIcon name="reset"/>
                     Reset
                   </button>
 

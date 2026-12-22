@@ -4,6 +4,8 @@ import { useState } from "react";
 import Rev62Converter, { rackCodeOK } from "./Rev62Converter";
 import type { Workbook, Worksheet, Cell } from "exceljs";
 import { readSafeXlsx } from "@/utils/xlsxSafety";
+import {WmsSearchField} from "@/components/wms/SearchControls";
+
 
 type Product = {
   product_code: string;
@@ -1063,14 +1065,17 @@ export default function IntegratedOpeningImport({
               </p>
             </div>
 
-            <input className={field+" mt-4"}
+            <WmsSearchField className={field+" mt-4"}
               placeholder="Cari SKU yang harganya berubah"
               value={search}
               onChange={e => {
                 setSearch(e.target.value);
                 setPage(0);
               }}
-            />
+             onClear={()=>{
+                setSearch("");
+                setPage(0);
+              }}/>
 
             <div className="mt-3 overflow-x-auto">
               <table className="w-full min-w-[760px] text-left text-xs">

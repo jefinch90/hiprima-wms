@@ -43,6 +43,8 @@ import {
 } from "@/components/wms/DesignSystem";
 import { createClient } from "@/utils/supabase/client";
 import DashboardLegacy from "./DashboardLegacy";
+import {WmsSearchField} from "@/components/wms/SearchControls";
+
 
 type DB = ReturnType<typeof createClient>;
 
@@ -1413,7 +1415,7 @@ function HealthExplorer({
   return (
     <div data-v81-explorer="" className="mt-3 min-w-0 space-y-3">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <input
+        <WmsSearchField
           type="search"
           aria-label="Cari SKU atau nama produk"
           placeholder="Cari SKU atau nama produk..."
@@ -1423,7 +1425,10 @@ function HealthExplorer({
             setPage(1);
           }}
           className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus-visible:ring-2 focus-visible:ring-indigo-500"
-        />
+         onClear={()=>{
+            setSearch("");
+            setPage(1);
+          }}/>
 
         <select
           aria-label="Jumlah SKU per halaman"
@@ -1983,7 +1988,7 @@ function DashboardLauncher(){
   const matches=launcherActions.filter(x=>x.label.toLowerCase().includes(query.trim().toLowerCase())).slice(0,8);
   return <div ref={area} className="dashboard-launcher" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setOpen(false);}}>
     <form className="dashboard-searchbar" onSubmit={e=>{e.preventDefault();setOpen(true);}}>
-      <Search size={20} aria-hidden="true"/><input ref={input} type="search" aria-label="Cari menu WMS" aria-expanded={open} aria-controls="dashboard-search-results" placeholder="Cari menu: produk, SKU, transaksi, lokasi…" value={query} onFocus={()=>setOpen(true)} onChange={e=>{setQuery(e.target.value);setOpen(true);}}/><kbd>⌘ K</kbd></form>
+      <Search size={20} aria-hidden="true"/><WmsSearchField ref={input} type="search" aria-label="Cari menu WMS" aria-expanded={open} aria-controls="dashboard-search-results" placeholder="Cari menu: produk, SKU, transaksi, lokasi…" value={query} onFocus={()=>setOpen(true)} onChange={e=>{setQuery(e.target.value);setOpen(true);}} onClear={()=>{setQuery("");setOpen(true);}} hideSearchIcon/><kbd>⌘ K</kbd></form>
     {open&&<div id="dashboard-search-results" className="dashboard-searchpop"><p>Cari tujuan menu WMS</p>{matches.length?matches.map(({label,href,Icon})=><Link key={href} href={href} onClick={()=>setOpen(false)}><Icon size={18}/>{label}<ArrowRight size={16}/></Link>):<><p>Menu tidak ditemukan. Untuk mencari SKU, buka Cek Stok Cepat.</p><Link href="/quick-stock/"><Search size={18}/> Cek Stok Cepat <ArrowRight size={16}/></Link></>}</div>}
   </div>;
 }

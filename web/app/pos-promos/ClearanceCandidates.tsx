@@ -5,6 +5,8 @@ import {ListFilter,Download,X,RefreshCw} from "lucide-react";
 import {createClient} from "@/utils/supabase/client";
 import {money} from "./pricing";
 import {rankRows,coverLabel,hppValue,hppSummary,sortCandidates,type Candidate,type Result,type Ranked,type Group,type CandidateSort} from "./candidate-ranking";
+import {WmsSearchField} from "@/components/wms/SearchControls";
+
 const btn="rounded-lg border px-3 py-2 disabled:opacity-50";
 const k=(r:Candidate)=>r.id+"|"+r.qc;
 const val=(n:number|null)=>n==null?"—":String(n);
@@ -97,7 +99,7 @@ export default function ClearanceCandidates({visible,financial}:{visible:boolean
  </div>
  <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 text-sm text-slate-800"><strong>Cara menentukan rekomendasi</strong><p className="mt-1">{qc==="DEFECT"?<>Utama: fast moving (≥{data.fast_threshold} unit tercatat 30 hari) dan DEFECT ≥5 pcs. Skor potensi = MIN(saldo DEFECT, penjualan 30 hari); bukan prediksi. Semua DEFECT tetap wajib cek fisik.</>:<>Utama: stok ≥5 dan 0 penjualan tercatat 60 hari atau perkiraan stok cukup ≥3 bulan. Stok cukup = saldo NORMAL ÷ penjualan 30 hari (bukan umur stok). Produk baru atau histori kurang perlu review.</>}</p><small className="text-slate-600 block mt-1">iSeller sampai {data.coverage.end} · cakupan {data.coverage.days30}/30, {data.coverage.days60}/60, {data.coverage.days90}/90 hari{!data.coverage.fresh?" · histori terlalu lama":""} · angka kosong bukan nol. Tidak termasuk penjualan POS WMS setelah cutover. REJECT dilewati {data.excluded_reject} pcs; lainnya ditahan {data.excluded_other} pcs.</small>{financial&&<small className="block mt-1 text-slate-600">Nilai HPP = saldo kandidat × HPP master, bukan qty final atau omzet. Nilai yang belum tersedia tidak dianggap nol.</small>}</div>
  <div className="flex flex-wrap gap-2 items-center">
- <input aria-label="Cari kandidat" placeholder="Cari SKU atau produk" className="rounded-lg border p-2 w-full sm:flex-1 min-w-0" value={q} onChange={e=>{setQ(e.target.value);setPage(0)}}/>
+ <WmsSearchField aria-label="Cari kandidat" placeholder="Cari SKU atau produk" className="rounded-lg border p-2 w-full sm:flex-1 min-w-0" value={q} onChange={e=>{setQ(e.target.value);setPage(0)}} onClear={()=>{setQ("");setPage(0)}}/>
  <select aria-label="Urutkan kandidat" value={sort==="hpp"&&!financial?"recommendation":sort} onChange={e=>{setSort(e.target.value as CandidateSort);setPage(0)}} className="rounded-lg border p-2 min-w-0"><option value="recommendation">Urut: Rekomendasi</option><option value="qty">Qty terbanyak</option>{financial&&<option value="hpp">Total HPP terbesar</option>}</select>
  <button type="button" aria-pressed={group==="all"} className={btn+(group==="all"?" bg-emerald-50":"")} onClick={()=>{setGroup("all");setPage(0)}}>Semua prioritas</button>
  {group==="main"&&<button type="button" className="rounded-lg bg-emerald-800 text-white px-4 py-2 disabled:opacity-50" disabled={!recommended.length} onClick={()=>setSelected(old=>new Set([...old,...recommended.map(k)]))}>Pilih {recommended.length} rekomendasi utama</button>}

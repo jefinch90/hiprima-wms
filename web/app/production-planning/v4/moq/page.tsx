@@ -3,6 +3,8 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/client";
+import {WmsSearchField} from "@/components/wms/SearchControls";
+
 
 type Item = {
   variant_id?: string;
@@ -390,13 +392,13 @@ export default function MOQReviewPage() {
               </p>
             </div>
             <div className="flex min-w-0 flex-wrap gap-2">
-              <input
+              <WmsSearchField
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Cari produk atau vendor"
                 className="min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
+               onClear={()=>{setSearch("");}}/>
               <select
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}

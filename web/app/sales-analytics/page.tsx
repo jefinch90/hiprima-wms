@@ -14,6 +14,8 @@ import { readSafeXlsx } from "@/utils/xlsxSafety";
 
 import Sidebar from "@/components/Sidebar";
 import { createClient } from "@/utils/supabase/client";
+import {WmsSearchField} from "@/components/wms/SearchControls";
+
 
 type SaleRow = {
   import_id?: string;
@@ -994,7 +996,7 @@ function SalesErrorPanel({
       </div>
 
       <div className="flex min-w-0 flex-wrap items-center gap-3 border-y p-4">
-        <input
+        <WmsSearchField
           type="search"
           aria-label="Cari kesalahan"
           value={search}
@@ -1004,7 +1006,10 @@ function SalesErrorPanel({
           }}
           placeholder="Cari baris, SKU, produk, atau error..."
           className="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm"
-        />
+         onClear={()=>{
+            setSearch("");
+            setPage(1);
+          }}/>
 
         <select
           aria-label="Filter kesalahan"

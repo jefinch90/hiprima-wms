@@ -6,6 +6,8 @@ import {Settings2} from "lucide-react";
 import WmsInsightHero from "@/components/wms/InsightHero";
 import Sidebar from "@/components/Sidebar";
 import {createClient} from "@/utils/supabase/client";
+import {WmsSearchField,WmsActionIcon} from "@/components/wms/SearchControls";
+
 
 type Customer={id:string;name:string;phone_hint:string;created_at:string;visits:number;last_visit:string|null;net:number};
 type Listing={stats:{profiles:number;single_visit:number;repeat_visit:number;active_30:number;inactive_30:number;birthdays:number};total:number;rows:Customer[]};
@@ -89,10 +91,10 @@ export default function StoreCrm(){
     </div></>}
    <section className={card} aria-label="Cari pelanggan">
     <form className="flex flex-wrap items-end gap-2" onSubmit={e=>{e.preventDefault();void listCustomers({query:query.trim(),birthday},0);}}>
-      <label className="min-w-44 flex-1 text-sm font-semibold">Nama atau nomor HP persis<input className={field} maxLength={80} value={query} onChange={e=>setQuery(e.target.value)} placeholder="Ketik nama atau nomor HP" autoComplete="off"/></label>
+      <label className="min-w-44 flex-1 text-sm font-semibold">Nama atau nomor HP persis<WmsSearchField className={field} maxLength={80} value={query} onChange={e=>setQuery(e.target.value)} placeholder="Ketik nama atau nomor HP" autoComplete="off" onClear={()=>{setQuery("");void listCustomers({query:"",birthday},0);}} clearDisabled={busy} forceClear={!!filter.query}/></label>
       <label className="self-center text-sm"><input type="checkbox" checked={birthday} onChange={e=>setBirthday(e.target.checked)}/> Ulang tahun bulan ini</label>
-      <button className={primary} disabled={busy||query.trim().length===1}>Cari</button>
-      <button className={button} type="button" disabled={busy} onClick={()=>{setQuery("");setBirthday(false);void listCustomers({query:"",birthday:false},0);}}>Reset</button>
+      <button className={primary} disabled={busy||query.trim().length===1}><WmsActionIcon name="search"/>Cari</button>
+      <button className={button} type="button" disabled={busy} onClick={()=>{setQuery("");setBirthday(false);void listCustomers({query:"",birthday:false},0);}}><WmsActionIcon name="reset"/>Reset</button>
     </form>
     {list&&<><div className="mt-4 space-y-2">{list.rows.map(row=><article className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-emerald-900/10 p-3" key={row.id}>
      <div className="min-w-0"><h2 className="break-words font-semibold">{row.name}</h2><p className="text-xs text-emerald-900/80">{row.phone_hint} · {row.visits} belanja · {when(row.last_visit)}</p>

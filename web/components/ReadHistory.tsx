@@ -1,6 +1,8 @@
 "use client";
 import {useEffect,useState} from "react";
 import {createClient} from "@/utils/supabase/client";
+import {WmsSearchField} from "@/components/wms/SearchControls";
+
 
 type RecordRow={id:string;at_time:string;action:string;tender?:string;net?:number;
  lines?:{sku:string;qty:string;price:string;net?:string}[];
@@ -24,7 +26,7 @@ export default function ReadHistory({op}:{op:"pos"|"promo"}){
  const visible=rows.filter(r=>JSON.stringify(r).toLowerCase().includes(filter.trim().toLowerCase()));
  return <section className="my-4 rounded-xl bg-white p-4 shadow-sm">
  <h2 className="font-bold">{op==="pos"?"Riwayat transaksi dan shift":"Riwayat promo · status saat perubahan"}</h2>
- <input aria-label="Cari di halaman ini" className="my-2 border rounded p-2 max-w-full" placeholder="Cari di halaman ini" value={filter} onChange={e=>search(e.target.value)}/>
+ <WmsSearchField aria-label="Cari di halaman ini" className="my-2 border rounded p-2 max-w-full" placeholder="Cari di halaman ini" value={filter} onChange={e=>search(e.target.value)} onClear={()=>{search("");}}/>
  <p role="status">{status||(!visible.length?"Tidak ada hasil.":op==="pos"?"Neto hasil halaman ini "+money(visible.reduce((sum,r)=>sum+(r.action==="close"?0:Number(r.net??0)),0)):"")}</p>
  {visible.map(r=>op==="pos"?<details className="border-t py-2 break-words" key={r.id}>
  <summary>{stamp(r.at_time)} · {r.action} {r.tender} {r.net!=null&&money(r.net)}</summary>

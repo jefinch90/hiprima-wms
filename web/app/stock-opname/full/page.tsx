@@ -16,6 +16,8 @@ import {
 } from "react";
 import Sidebar from "@/components/Sidebar";
 import { createClient } from "@/utils/supabase/client";
+import {WmsActionIcon} from "@/components/wms/SearchControls";
+
 
 export default function FullStockOpnamePage() {
   return <WarehouseScope render={props =>
@@ -247,7 +249,7 @@ function ScopedPage({
                 <Link data-hp-v4-link="opname"
                   href="/stock-opname"
                   className="shrink-0 rounded-xl border border-slate-300 bg-white px-5 py-3 text-center text-sm font-medium"
-                >
+                ><WmsActionIcon name="back"/>
                   Kembali
                 </Link>
               </div>

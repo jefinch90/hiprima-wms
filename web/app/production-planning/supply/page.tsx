@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { createClient } from "@/utils/supabase/client";
+import {WmsSearchField,WmsActionIcon} from "@/components/wms/SearchControls";
+
 type SupplyRow = {variant_id:string; sku:string; product_name:string; stock_normal_units:number; incoming_po_final_units:number; stock_position_units:number};
 function SupplyView(){
  const [search,setSearch]=useState(""); const [query,setQuery]=useState(""); const [page,setPage]=useState(0);
@@ -11,7 +13,7 @@ function SupplyView(){
  } catch(e){if(live)setError(e instanceof Error?e.message:"Gagal memuat supply planning.");}finally{if(live)setBusy(false);}}
  void load();return()=>{live=false;};},[query,page]);
  return <main data-hp-theme-surface="supply" className="mx-auto max-w-6xl space-y-4 p-4 md:p-6"><header><h1 className="text-xl font-bold">Supply Planning</h1><p className="text-sm text-slate-500">Read-only · Stok normal dan incoming PO final, gabungan gudang. Bukan approval atau draft produksi.</p></header>
- <form className="flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();setPage(0);setQuery(search.trim());}}><input className="min-w-0 flex-1 rounded-lg border p-2" maxLength={150} placeholder="Cari SKU / produk" aria-label="Cari SKU atau produk" value={search} onChange={e=>setSearch(e.target.value)}/><button className="rounded-lg bg-teal-700 px-4 py-2 text-white" type="submit">Cari</button></form>
+ <form className="flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();setPage(0);setQuery(search.trim());}}><WmsSearchField className="min-w-0 flex-1 rounded-lg border p-2" maxLength={150} placeholder="Cari SKU / produk" aria-label="Cari SKU atau produk" value={search} onChange={e=>setSearch(e.target.value)} onClear={()=>{setSearch("");setQuery("");setPage(0);}} forceClear={!!query}/><button className="rounded-lg bg-teal-700 px-4 py-2 text-white" type="submit"><WmsActionIcon name="search"/>Cari</button></form>
  {busy&&<p role="status">Memuat data…</p>}{error&&<p role="alert" className="text-red-700">{error}</p>}
  {!busy&&!error&&<><div className="overflow-x-auto rounded-xl border bg-white"><table className="w-full text-left text-sm"><thead><tr>{["SKU","Produk","Normal","Incoming","Posisi stok"].map(x=><th className="p-3" key={x}>{x}</th>)}</tr></thead><tbody>{rows.map(r=><tr className="border-t" key={r.variant_id}><td className="p-3">{r.sku}</td><td className="p-3">{r.product_name}</td>{[r.stock_normal_units,r.incoming_po_final_units,r.stock_position_units].map((n,i)=><td key={i} className="p-3 tabular-nums">{Number(n).toLocaleString("id-ID")}</td>)}</tr>)}</tbody></table>{!rows.length&&<p className="p-4 text-sm">Tidak ada data.</p>}</div><div className="flex items-center gap-3"><button className="rounded border px-3 py-2 disabled:opacity-40" disabled={!page} onClick={()=>setPage(p=>p-1)}>Sebelumnya</button><span>Halaman {page+1}</span><button className="rounded border px-3 py-2 disabled:opacity-40" disabled={rows.length<50||page>=2000} onClick={()=>setPage(p=>p+1)}>Berikutnya</button></div></>}
  </main>;

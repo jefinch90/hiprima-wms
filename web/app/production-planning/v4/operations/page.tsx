@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
+import {WmsActionIcon} from "@/components/wms/SearchControls";
+
 
 type WorkflowStatus = {
   enabled: boolean;
@@ -1391,7 +1393,7 @@ export default function ProductionOperationsPage() {
                               if (rpcError) throw rpcError;
                             })
                           }
-                        >
+                        ><WmsActionIcon name="approval"/>
                           Setujui
                         </button>
                         <button

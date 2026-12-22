@@ -7,6 +7,8 @@ import {createClient} from "@/utils/supabase/client";
 import CameraScanner,{validCameraCode} from "../pos/CameraScanner";
 import "../pos/pos.css";
 import "./quick-stock.css";
+import {WmsSearchField,WmsActionIcon} from "@/components/wms/SearchControls";
+
 
 type Warehouse={warehouse_id:string;warehouse_key:string;warehouse_name:string;is_active:boolean;quick_only?:boolean};
 type Row={variant_id:string;sku:string;product_name:string;product_code:string;color:string|null;size:string|null;barcode:string|null;normal_qty:number|string;defect_qty:number|string;reject_qty:number|string;normal_locations:string|null;defect_locations:string|null;reject_locations:string|null;total_count:number|string};
@@ -54,7 +56,7 @@ function StockPhoto({photo,label}:{photo?:Photo;label:string}){
  return <div className="qsPhoto">
  {photo&&!failed?<button type="button" className="qsPhotoFrame qsZoom" aria-label={"Perbesar foto "+label} onClick={()=>dialog.current?.showModal()}><img src={photo.src} alt="" loading="lazy" onError={()=>setFailed(true)}/><ZoomIn size={18} className="qsZoomMark"/></button>:<div className="qsPhotoFrame" aria-label="Foto belum tersedia"><PackageSearch size={32}/></div>}
  {photo?.reference&&!failed&&<p className="qsPhotoNote">Foto referensi, bukan warna varian</p>}
- {photo&&!failed&&<dialog ref={dialog} className="posPhotoPreview" aria-label={"Foto "+label} onClick={e=>{if(e.target===e.currentTarget)dialog.current?.close();}}><div className="posPhotoContent"><div className="row"><b>{label}</b><button type="button" className="qsButton" onClick={()=>dialog.current?.close()}>Tutup</button></div><small>{photo.reference?"Foto referensi · bukan warna varian":"Foto varian"}</small><img src={photo.src} alt={label}/></div></dialog>}
+ {photo&&!failed&&<dialog ref={dialog} className="posPhotoPreview" aria-label={"Foto "+label} onClick={e=>{if(e.target===e.currentTarget)dialog.current?.close();}}><div className="posPhotoContent"><div className="row"><b>{label}</b><button type="button" className="qsButton" onClick={()=>dialog.current?.close()}><WmsActionIcon name="close"/>Tutup</button></div><small>{photo.reference?"Foto referensi · bukan warna varian":"Foto varian"}</small><img src={photo.src} alt={label}/></div></dialog>}
  </div>;
 }
 function StockCard({c,expected}:{c:Card;expected:Warehouse[]}){
@@ -185,7 +187,7 @@ export default function QuickStockView({onBack,eventContext=false}:{onBack?:()=>
  {eventContext&&<p role="status" className="qsSub">Mode Event · Informasi stok saja. Penjualan Event tetap wajib barcode EV dan rak khusus Event.</p>}
  <section className="qsSearch" aria-label="Pencarian stok">
  <form className="qsForm" onSubmit={e=>{e.preventDefault();void search(query);}}>
- <input autoFocus ref={input} aria-label="SKU, barcode, atau nama produk" placeholder="Scan barcode / ketik SKU atau nama" maxLength={80} disabled={!ready} enterKeyHint="search" value={query} onChange={e=>changeQuery(e.target.value)}/>
+ <WmsSearchField autoFocus ref={input} aria-label="SKU, barcode, atau nama produk" placeholder="Scan barcode / ketik SKU atau nama" maxLength={80} disabled={!ready} enterKeyHint="search" value={query} onChange={e=>changeQuery(e.target.value)} onClear={()=>{changeQuery("");}}/>
  <button type="submit" disabled={!ready||!query.trim()} className="qsButton qsPrimary"><Search size={17}/>Cari</button>
  <button type="button" disabled={!ready} className="qsButton" onClick={()=>{reset();setCamera(true);}}><Camera size={18}/>Scan kamera</button>
  <button type="button" aria-label="Reset pencarian" className="qsButton" onClick={()=>{reset();setQuery("");input.current?.focus();}}><RotateCcw size={18}/>Reset</button>
