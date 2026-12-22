@@ -645,7 +645,7 @@ export default function IntegratedOpeningImport({
       );
 
       guide.addRows([
-        ["Hi.PRIMA WMS V4.6.2"],
+        ["Hi.PRIMA WMS"],
         ["File ini menjadi sumber master aktif yang baru."],
         ["Produk dan SKU yang tidak tercantum akan dinonaktifkan."],
         ["Histori lama dan UUID SKU yang cocok tetap disimpan."],
@@ -728,7 +728,7 @@ export default function IntegratedOpeningImport({
         !result?.batch_id ||
         result.preview?.master?.mode !== "FULL_REPLACEMENT"
       ) {
-        throw Error("Backend Full Replacement belum valid.");
+        throw Error("Penggantian saldo belum siap.");
       }
 
       setBatch(result);
@@ -737,7 +737,7 @@ export default function IntegratedOpeningImport({
       setSearch("");
 
       setNotice(
-        "Preview berhasil. Master dan stok asli belum berubah. "+(p_defaults===null?"Template legacy tanpa default.":`${p_defaults.length} default location disiapkan untuk Final Apply.`)
+        "Preview berhasil. Master dan stok asli belum berubah. "+(p_defaults===null?"Template lama tanpa lokasi utama.":`${p_defaults.length} default location disiapkan untuk Final Apply.`)
       );
     });
   }

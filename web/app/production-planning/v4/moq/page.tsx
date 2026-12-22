@@ -315,7 +315,7 @@ export default function MOQReviewPage() {
               HI.PRIMA WMS / PERENCANAAN PRODUKSI
             </p>
             <h1 data-wms-page-title="" className="mt-1 text-2xl font-bold text-slate-900">
-              Tinjauan MOQ Produksi V4.1
+              Tinjauan MOQ Produksi
             </h1>
             <p className="mt-2 text-sm text-slate-600">
               Kebutuhan bersih dikelompokkan berdasarkan model dan warna.
@@ -344,7 +344,7 @@ export default function MOQReviewPage() {
             disabled={busy}
             className="rounded-lg bg-slate-900 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50"
           >
-            {busy ? "Memproses..." : "Jalankan Review MOQ V4.1"}
+            {busy ? "Memproses..." : "Periksa MOQ"}
           </button>
           <span role="status" className="text-sm text-slate-600">
             {message || "Data belum dimuat."}

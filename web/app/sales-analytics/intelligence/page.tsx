@@ -257,7 +257,7 @@ async function loadSnapshot(
     r=>r.date>=yearStart&&r.date<=latest
   ));
 
-  progress("Rekonsiliasi data dengan RPC Dashboard V8...");
+  progress("Memeriksa kesesuaian data penjualan...");
 
   const {data:rpc,error:rpcError}=await db.rpc(
     "get_iseller_sales_dashboard_v8",
@@ -370,7 +370,7 @@ export default function SalesIntelligencePage() {
                   className="inline-flex min-h-10 items-center rounded-xl bg-wms-teal px-4 py-2 text-sm font-semibold text-white hover:bg-wms-ocean"
                   onClick={() => setReload(value => value + 1)}
                 >
-                  Muat Ulang Snapshot
+                  Muat ulang data
                 </button>
               </>
             }

@@ -183,7 +183,7 @@ export default function QuickStockView({onBack,eventContext=false}:{onBack?:()=>
  const scopes=warehouses.filter(w=>!scope||scope===w.warehouse_id);
  const back=onBack?<button type="button" className="qsButton qsPrimary qsBack" onClick={onBack}><ArrowLeft size={18}/>Kembali ke POS</button>:<a href="/pos/" className="qsButton qsPrimary qsBack"><ArrowLeft size={18}/>Kembali ke POS</a>;
  return <div className="flex min-h-screen bg-slate-50">{!onBack&&<Sidebar/>}<main className="qsMain">
- <header className="qsHeader"><div><p className="qsEyebrow">Persediaan · Baca saja</p><h1>Cek Stok Cepat</h1><p className="qsSub">Cek lokasi dan jumlah stok tanpa mengubah keranjang.</p></div>{back}</header>
+ <header className="qsHeader"><div><p className="qsEyebrow">Persediaan</p><h1>Cek Stok Cepat</h1><p className="qsSub">Cek lokasi dan jumlah stok tanpa mengubah keranjang.</p></div>{back}</header>
  {eventContext&&<p role="status" className="qsSub">Mode Event · Informasi stok saja. Penjualan Event tetap wajib barcode EV dan rak khusus Event.</p>}
  <section className="qsSearch" aria-label="Pencarian stok">
  <form className="qsForm" onSubmit={e=>{e.preventDefault();void search(query);}}>

@@ -48,7 +48,7 @@ function ReviewInvestigationHistoryV676({ line, finalized, children }: {
     <details data-hp-review-history="v676-history-compact" className="group rounded-lg border border-slate-200 bg-white text-xs">
       <summary className="cursor-pointer select-none px-3 py-1.5 font-medium text-slate-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600">
         <span>Histori Recount: {qty(line.counted_qty)} → {qty(line.recount_qty)}</span>
-        <span className={matched ? "ml-2 text-emerald-700" : "ml-2 text-slate-600"}>{matched ? "Match ✓" : finalized ? "Finalized · Read-only" : "Alasan tersimpan ✓"}</span>
+        <span className={matched ? "ml-2 text-emerald-700" : "ml-2 text-slate-600"}>{matched ? "Match ✓" : finalized ? "Selesai · Tidak dapat diubah" : "Alasan tersimpan ✓"}</span>
         <span className="ml-2 text-teal-700 group-open:hidden">Lihat detail</span>
         <span className="ml-2 hidden text-teal-700 group-open:inline">Tutup detail</span>
       </summary>
@@ -2133,7 +2133,7 @@ export default function StockOpnameReviewPage() {
 
                       ? "Tidak ada koreksi inventory yang diperlukan."
 
-                      : "Recount sudah selesai. Selisih ini akan diposting saat Finalize."}
+                      : "Hitung ulang selesai. Selisih dicatat saat finalisasi."}
 
                 </p>
 
@@ -3398,7 +3398,7 @@ export default function StockOpnameReviewPage() {
 
                             ? "Lengkapi kategori dan catatan investigasi. Finalize masih dikunci."
 
-                          : "Finalize akan mengunci session dan memposting Adjustment hanya jika ada selisih."}
+                          : "Finalisasi mengunci sesi dan mencatat penyesuaian jika ada selisih."}
 
                     </p>
 

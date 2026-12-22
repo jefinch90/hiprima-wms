@@ -305,7 +305,7 @@ export default function VendorManagementPage() {
                         <td className="px-4 py-3"><span className={`rounded-lg px-2 py-1 ${x.lifecycle_status === "On Produksi" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-700"}`}>{lifecycleLabel(x.lifecycle_status)}</span></td>
                         <td className="px-4 py-3"><div>{matchLabels[x.master_mapping_status]}</div>{x.candidate_master_id && master[x.candidate_master_id] && <div className="mt-1 max-w-[190px] text-slate-500">{master[x.candidate_master_id].product_code} · {master[x.candidate_master_id].name}</div>}</td>
                         <td className="px-4 py-3"><span className="font-semibold">{x.review_status}</span></td>
-                        <td className="px-4 py-3">{canEdit ? <button className="rounded-lg border border-slate-300 px-3 py-2 font-semibold hover:bg-slate-100" onClick={() => openEditor(x)}>Edit / Review</button> : <span className="text-slate-400">Read only</span>}</td>
+                        <td className="px-4 py-3">{canEdit ? <button className="rounded-lg border border-slate-300 px-3 py-2 font-semibold hover:bg-slate-100" onClick={() => openEditor(x)}>Edit / Review</button> : <span className="text-slate-400">Lihat data</span>}</td>
                       </tr>)}
                     </tbody>
                   </table>
@@ -372,7 +372,7 @@ export default function VendorManagementPage() {
                 <button disabled={saving || !confirmed || selected.master_mapping_status !== "CANDIDATE_ONLY" || !selected.candidate_master_id || !master[selected.candidate_master_id] || edit.product_code.trim().toUpperCase() !== (selected.product_code ?? "").trim().toUpperCase()} onClick={() => void save(true)} className="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-40">Verifikasi Manual</button>
               </div>
             </section></div>}
-            <p className="pb-4 text-xs text-slate-500">Vendor source: snapshot impor terbaru. Perubahan parameter hanya memengaruhi Master Vendor, bukan stok, histori sales, forecast aktif, atau PO.</p>
+            <p className="pb-4 text-xs text-slate-500">Data dari impor terbaru. Perubahan hanya berlaku untuk Master Vendor, bukan stok, penjualan, rekomendasi aktif, atau PO.</p>
           </div>
         </main>
   );

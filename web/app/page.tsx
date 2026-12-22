@@ -3475,12 +3475,7 @@ function ExecutiveDashboard({
 
                 </details>
                 </div>
-                <footer className="pb-4 text-xs text-slate-500">
-                  Dashboard V6.7.2 R3 - Executive Command Center (basis V8.2.2).
-                  Filter gudang berlaku untuk stok, valuasi,
-                  QC dan master data. Planning, incoming serta
-                  operasi diberi cakupan global secara eksplisit.
-                </footer>
+                <details className="pb-4 text-xs text-slate-500"><summary className="cursor-pointer font-medium text-teal-700">Info cakupan dashboard</summary><p className="mt-2">Filter gudang berlaku untuk stok, nilai persediaan, QC, dan data master. Perencanaan, pesanan masuk, dan aktivitas yang mencakup seluruh gudang diberi keterangan tersendiri.</p></details>
               </>
             )}
           </div>

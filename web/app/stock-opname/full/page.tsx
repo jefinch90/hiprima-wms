@@ -167,7 +167,7 @@ function ScopedPage({
           "Buat Full Stock Opname?",
           "",
           "Semua rack aktif akan dimasukkan ke dalam session.",
-          "Sistem akan mengambil snapshot stok saat ini.",
+          "Sistem mencatat saldo sebelum penghitungan dimulai.",
           "",
           "Inventory belum akan berubah sampai session difinalize.",
         ].join("\n")
@@ -278,7 +278,7 @@ function ScopedPage({
                 <p className="mt-2 text-xs text-slate-500" role="status">{scopeStatus==="ready"?"Pratinjau rak dari gudang terpilih. Cakupan resmi ditentukan saat sesi dibuat.":scopeStatus==="unavailable"?"Ringkasan rak belum tersedia. Cakupan resmi ditentukan saat sesi dibuat.":"Memuat ringkasan rak..."}</p>
                 <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
                   <p className="font-semibold">Sebelum memulai</p>
-                  <p className="mt-1 leading-5">Kendalikan pergerakan barang selama penghitungan. Jika stok berubah setelah snapshot, finalisasi akan ditolak.</p>
+                  <p className="mt-1 leading-5">Batasi pergerakan barang saat penghitungan. Jika saldo berubah, finalisasi ditolak; hitung ulang.</p>
                 </div>
               </section>
               <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">

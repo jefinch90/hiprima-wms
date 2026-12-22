@@ -1032,9 +1032,7 @@ export default function HistoricalSalesAudit({
           </h3>
 
           <p className="mt-2 text-sm text-violet-900">
-            Bandingkan seluruh baris Excel pada periode pilihan
-            dengan histori database yang dapat dibaca.
-            Audit bersifat read-only; backfill membutuhkan persetujuan terpisah di production.
+            Bandingkan Excel dengan riwayat penjualan pada periode pilihan. Audit tidak mengubah data; pelengkapan riwayat memerlukan persetujuan.
           </p>
 
           <button type="button"
@@ -1075,10 +1073,7 @@ export default function HistoricalSalesAudit({
 
             <p className="text-xs text-slate-600">
               Database terbaca: {integer(audit.databaseRows)} baris
-              dari {audit.batches} batch completed.
-              Hasil bergantung pada akses RLS akun dan kondisi
-              database saat dibaca. Kunci berbeda belum tentu
-              merupakan transaksi baru.
+              dari {audit.batches} impor selesai. Hasil mengikuti akses akun dan data saat diperiksa. Kode berbeda belum tentu transaksi baru.
             </p>
 
             <div className="flex flex-wrap gap-2">

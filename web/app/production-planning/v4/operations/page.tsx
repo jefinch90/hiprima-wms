@@ -765,9 +765,9 @@ export default function ProductionOperationsPage() {
     <main data-wms-module="production" className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold text-indigo-700">HI.PRIMA WMS · V4.3C</p>
+          <p className="text-sm font-semibold text-indigo-700">HI.PRIMA WMS</p>
           <h1 data-wms-page-title="" className="mt-1 text-2xl font-bold text-slate-900">
-            Persetujuan Produksi · V6.8 R10
+            Persetujuan Produksi
           </h1>
           <p className="mt-2 max-w-3xl text-sm text-slate-600">
             Periksa kesiapan Draft, ajukan persetujuan operasional, lalu buat PO.
@@ -818,7 +818,7 @@ export default function ProductionOperationsPage() {
             </summary>
             <div className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
               <p>Pemeriksaan akun aktif untuk HPP: {status?.hpp_active_account_guard ? "Siap" : "Belum siap"}</p>
-              <p>RPC stok terjaga: {status?.secured_stock_rpc_count ?? 0}/6</p>
+              <p>Pengamanan stok: {status?.secured_stock_rpc_count ?? 0}/6</p>
               <p>Pemeriksaan kesiapan sistem: {status?.ready ? "Lulus" : "Belum lulus"}</p>
             </div>
             {isOwner && !status?.enabled && (
@@ -1139,7 +1139,7 @@ export default function ProductionOperationsPage() {
         </div>
         {!selectedBatch && !previewBusy && !error && <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600"><p>{batches.length===0?"Belum ada draf tersimpan. Siapkan dan simpan draft melalui halaman Draft Produksi.":"Pilih salah satu draf tersimpan untuk memeriksa vendor, qty dan kesiapan."}</p><a href="/production-planning/v4/review/" className="mt-2 inline-block font-semibold text-teal-800 underline">Buka Draft Produksi →</a></div>}
 
-        {selectedBatch && !previewBusy && !error && lineGroups.length > 0 && <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3"><div className="grid grid-cols-2 gap-2 lg:grid-cols-4">{[{label:"Baris SKU usulan",value:lineGroups.length},{label:"Total qty usulan",value:r9Summary.qty.toLocaleString("id-ID")+" pcs"},{label:"Siap (indikatif)",value:r9Summary.ready},{label:"Perlu pemeriksaan",value:lineGroups.length-r9Summary.ready}].map(m=><div key={m.label} className="rounded-lg border border-slate-200 bg-white p-3"><p className="text-xs text-slate-500">{m.label}</p><p className="mt-1 text-xl font-semibold tabular-nums text-slate-900">{m.value}</p></div>)}</div><p className="text-xs text-slate-600">Ringkasan dari draf tersimpan dan pemeriksaan existing; bukan persetujuan server. Vendor otomatis adalah pratinjau saat workflow nonaktif. Satu baris usulan dihitung sekali, bukan per kandidat vendor.</p><div className="grid gap-3 xl:grid-cols-2"><section className="min-w-0 rounded-lg border border-slate-200 bg-white p-3"><h3 className="text-sm font-semibold">Ringkasan vendor</h3><div className="mt-2 max-h-52 overflow-auto"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-slate-100"><tr><th className="px-2 py-2">Vendor</th><th className="px-2 py-2 text-right">SKU</th><th className="px-2 py-2 text-right">Qty</th><th className="px-2 py-2 text-right">Periksa</th></tr></thead><tbody>{r9Summary.vendors.map(v=><tr key={v.id} className="border-t border-slate-100"><td className="px-2 py-2">{v.name}</td><td className="px-2 py-2 text-right tabular-nums">{v.count}</td><td className="px-2 py-2 text-right tabular-nums">{v.qty.toLocaleString("id-ID")}</td><td className="px-2 py-2 text-right tabular-nums">{v.issues}</td></tr>)}</tbody></table></div></section><section className="min-w-0 rounded-lg border border-slate-200 bg-white p-3"><h3 className="text-sm font-semibold">Yang perlu diperiksa</h3><div className="mt-2 max-h-52 overflow-auto text-xs">{r9Summary.issues.length===0?<p className="text-slate-600">Tidak ada hambatan per baris pada pemeriksaan awal.</p>:r9Summary.issues.map(([reason,count])=><div key={reason} className="flex justify-between gap-3 border-b border-slate-100 py-2"><span>{reason}</span><strong className="tabular-nums">{count}</strong></div>)}</div><p className="mt-2 text-xs text-slate-500">Kesegaran sales dan pemeriksaan server tetap wajib sesuai alur existing.</p></section></div><label className="inline-flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" checked={r9ExceptionOnly} onChange={e=>setR9ExceptionOnly(e.target.checked)} /> Hanya baris yang perlu pemeriksaan</label>{r9ExceptionOnly&&r9Summary.ready===lineGroups.length&&<p className="text-xs text-slate-500">Tidak ada baris yang perlu pemeriksaan. Nonaktifkan filter untuk melihat semua.</p>}</div>}
+        {selectedBatch && !previewBusy && !error && lineGroups.length > 0 && <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3"><div className="grid grid-cols-2 gap-2 lg:grid-cols-4">{[{label:"Baris SKU usulan",value:lineGroups.length},{label:"Total qty usulan",value:r9Summary.qty.toLocaleString("id-ID")+" pcs"},{label:"Siap (indikatif)",value:r9Summary.ready},{label:"Perlu pemeriksaan",value:lineGroups.length-r9Summary.ready}].map(m=><div key={m.label} className="rounded-lg border border-slate-200 bg-white p-3"><p className="text-xs text-slate-500">{m.label}</p><p className="mt-1 text-xl font-semibold tabular-nums text-slate-900">{m.value}</p></div>)}</div><p className="text-xs text-slate-600">Ringkasan draf, belum merupakan persetujuan. Saat alur persetujuan nonaktif, vendor otomatis hanya pratinjau. Setiap usulan dihitung sekali.</p><div className="grid gap-3 xl:grid-cols-2"><section className="min-w-0 rounded-lg border border-slate-200 bg-white p-3"><h3 className="text-sm font-semibold">Ringkasan vendor</h3><div className="mt-2 max-h-52 overflow-auto"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-slate-100"><tr><th className="px-2 py-2">Vendor</th><th className="px-2 py-2 text-right">SKU</th><th className="px-2 py-2 text-right">Qty</th><th className="px-2 py-2 text-right">Periksa</th></tr></thead><tbody>{r9Summary.vendors.map(v=><tr key={v.id} className="border-t border-slate-100"><td className="px-2 py-2">{v.name}</td><td className="px-2 py-2 text-right tabular-nums">{v.count}</td><td className="px-2 py-2 text-right tabular-nums">{v.qty.toLocaleString("id-ID")}</td><td className="px-2 py-2 text-right tabular-nums">{v.issues}</td></tr>)}</tbody></table></div></section><section className="min-w-0 rounded-lg border border-slate-200 bg-white p-3"><h3 className="text-sm font-semibold">Yang perlu diperiksa</h3><div className="mt-2 max-h-52 overflow-auto text-xs">{r9Summary.issues.length===0?<p className="text-slate-600">Tidak ada hambatan per baris pada pemeriksaan awal.</p>:r9Summary.issues.map(([reason,count])=><div key={reason} className="flex justify-between gap-3 border-b border-slate-100 py-2"><span>{reason}</span><strong className="tabular-nums">{count}</strong></div>)}</div><p className="mt-2 text-xs text-slate-500">Perbarui data penjualan dan lakukan pemeriksaan sebelum persetujuan.</p></section></div><label className="inline-flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" checked={r9ExceptionOnly} onChange={e=>setR9ExceptionOnly(e.target.checked)} /> Hanya baris yang perlu pemeriksaan</label>{r9ExceptionOnly&&r9Summary.ready===lineGroups.length&&<p className="text-xs text-slate-500">Tidak ada baris yang perlu pemeriksaan. Nonaktifkan filter untuk melihat semua.</p>}</div>}
         {lineGroups.length > 0 && (
           <div className="max-w-full overflow-x-auto rounded-lg border">
             <table className="w-full min-w-[980px] text-left text-sm">
@@ -1361,7 +1361,7 @@ export default function ProductionOperationsPage() {
                       className={secondary}
                       onClick={() => void loadApprovalLines(approval.id)}
                     >
-                      Lihat snapshot
+                      Lihat data persetujuan
                     </button>
                     {approval.status === "SUBMITTED" && isApprover && (
                       <>
@@ -1485,8 +1485,8 @@ export default function ProductionOperationsPage() {
                       <thead className="bg-slate-100">
                         <tr>
                           <th className="p-2">SKU</th><th className="p-2">Usulan</th>
-                          <th className="p-2">HPP Master snapshot</th>
-                          <th className="p-2">Harga vendor snapshot</th>
+                          <th className="p-2">HPP Master saat persetujuan</th>
+                          <th className="p-2">Harga vendor saat persetujuan</th>
                           <th className="p-2">Lead time</th><th className="p-2">Lifecycle</th>
                         </tr>
                       </thead>

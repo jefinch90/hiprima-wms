@@ -366,7 +366,7 @@ function ScopedPage({
               }`
             : "",
           "",
-          "Sistem akan mengambil snapshot stok saat ini.",
+          "Sistem mencatat saldo sebelum penghitungan dimulai.",
           "Inventory belum akan berubah.",
         ]
           .filter(Boolean)

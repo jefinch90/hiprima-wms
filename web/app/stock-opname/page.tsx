@@ -206,7 +206,7 @@ export default function StockOpnamePage() {
           <div className="mx-auto w-full min-w-0 max-w-[1500px]">
             <WmsPageHeader
               eyebrow="KONTROL PERSEDIAAN"
-              title="Smart Stock Opname · V6.6.1"
+              title="Smart Stock Opname"
               description="Pantau hitung berkala dan stok fisik menyeluruh."
             />
             <div role="status" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{phase66==="LIVE"?"LIVE — Stock Opname tersedia sesuai hak akses":phase66==="PREPARATION"?"Persiapan — Transaksi stok terkunci — Sistem sedang dalam tahap persiapan operasional.":"Stock Opname terkunci — Fase: "+phase66}</div>

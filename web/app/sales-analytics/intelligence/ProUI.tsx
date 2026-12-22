@@ -937,7 +937,7 @@ export default function ProUI({snapshot}:{
 
   const [rows,setRows]=useState<ProRow[]>([]);
 
-  const [mappingStatus,setMappingStatus]=useState("Memuat master read-only...");
+  const [mappingStatus,setMappingStatus]=useState("Memuat master produk...");
   const [tab,setTab]=useState("overview");
   const [sub,setSub]=useState(0);
 
@@ -1061,7 +1061,7 @@ export default function ProUI({snapshot}:{
       setRows(classified);
       setSegmentsReady(true);
       setMappingStatus(
-        "Master read-only loaded: "+num(aliases.length)+
+        "Master produk dimuat: "+num(aliases.length)+
         " verified aliases / "+num(variants.length)+" variants."
       );
 
@@ -1069,7 +1069,7 @@ export default function ProUI({snapshot}:{
       if(!active)return;
       window.clearInterval(timer);
       setMappingStatus(
-        "Validasi klasifikasi/master gagal. Gunakan Refresh Snapshot. "+
+        "Validasi master dan segmen gagal. Muat ulang data. "+
         (e instanceof Error?e.message:String(e))
       );
     });
@@ -1358,7 +1358,7 @@ export default function ProUI({snapshot}:{
 
   const decomposition=decline(a,b,report.valid);
 
-  if(!segmentsReady){const failed=mappingStatus.startsWith("Validasi");return <div className="rounded-2xl border border-wms-teal/20 bg-white p-5 shadow-sm" role={failed?"alert":"status"}><h2 className="text-base font-bold">{failed?"Validasi segmen belum berhasil":"Menyiapkan Sales Intelligence"}</h2><p className="mt-2 text-sm text-slate-600">{failed?mappingStatus:"Histori sudah dibaca. Memvalidasi klasifikasi resmi V8 dan master produk."}</p>{!failed&&<><div className="mt-4 h-2 overflow-hidden rounded-full bg-wms-mint"><div className="h-full w-1/3 animate-pulse rounded-full bg-wms-teal"/></div><div className="mt-4 grid gap-2 sm:grid-cols-2"><div className="rounded-xl bg-slate-50 p-3 text-sm"><b>Master produk: {progress.masters}/3</b><p className="text-xs text-slate-500">Alias, varian dan produk</p></div><div className="rounded-xl bg-slate-50 p-3 text-sm"><b>Segmen V8: {progress.official?"selesai":"sedang diperiksa"}</b><p className="text-xs text-slate-500">Rekonsiliasi periode dan pembagian segmen</p></div></div><p className="mt-3 text-xs text-slate-500">Waktu tahap ini: {elapsed} detik. Tidak perlu klik Refresh Snapshot berulang.</p></>}<p className="mt-2 text-xs text-slate-500">Analisis ditampilkan hanya setelah validasi resmi lulus. Tidak ada perubahan database.</p></div>;}
+  if(!segmentsReady){const failed=mappingStatus.startsWith("Validasi");return <div className="rounded-2xl border border-wms-teal/20 bg-white p-5 shadow-sm" role={failed?"alert":"status"}><h2 className="text-base font-bold">{failed?"Validasi segmen belum berhasil":"Menyiapkan Sales Intelligence"}</h2><p className="mt-2 text-sm text-slate-600">{failed?mappingStatus:"Memeriksa histori dan master produk."}</p>{!failed&&<><div className="mt-4 h-2 overflow-hidden rounded-full bg-wms-mint"><div className="h-full w-1/3 animate-pulse rounded-full bg-wms-teal"/></div><div className="mt-4 grid gap-2 sm:grid-cols-2"><div className="rounded-xl bg-slate-50 p-3 text-sm"><b>Master produk: {progress.masters}/3</b><p className="text-xs text-slate-500">Alias, varian dan produk</p></div><div className="rounded-xl bg-slate-50 p-3 text-sm"><b>Segmen produk: {progress.official?"selesai":"sedang diperiksa"}</b><p className="text-xs text-slate-500">Memeriksa periode dan segmen produk</p></div></div><p className="mt-3 text-xs text-slate-500">Waktu tahap ini: {elapsed} detik. Tunggu hingga selesai, tidak perlu muat ulang.</p></>}<p className="mt-2 text-xs text-slate-500">Analisis tampil setelah lulus pemeriksaan.</p></div>;}
 
   const segmentPanel=<Panel name="Komposisi segmen produk" note="Basis periode dan filter dimensi aktif, sebelum filter segmen. Tiga segmen saling terpisah; klik untuk menganalisis.">
     <div className="grid gap-2 sm:grid-cols-3">{segmentStats.map(v=><button key={v.name} aria-pressed={segment===v.name} onClick={()=>setSegment(v.name)} className={"rounded-2xl text-left "+(segment===v.name?"ring-2 ring-wms-teal":"")}><Kpi name={v.name} value={money(v.net)} detail={num(v.rows)+" baris · "+num(v.units)+" unit · "+num(v.skus)+" SKU sumber"} tone={v.name==="Fashion"?"teal":v.name==="Perlu Review"?"amber":"blue"}/></button>)}</div>
@@ -1369,10 +1369,10 @@ export default function ProUI({snapshot}:{
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
         <div>
-          <b>Snapshot &amp; segmen resmi direkonsiliasi dengan V8</b>
+          <b>Data penjualan terverifikasi</b>
           <p className="mt-1">
-            {num(snapshot.readRows)} baris | {snapshot.batches} batch completed |
-            {" "}Cutoff {latest}
+            {num(snapshot.readRows)} baris | {snapshot.batches} impor selesai ·
+            {" "}Data hingga {latest}
           </p>
         </div>
         <span>{snapshot.verifiedAt}</span>
@@ -2484,13 +2484,7 @@ export default function ProUI({snapshot}:{
         </div>
       )}
 
-      <footer className="rounded-2xl border bg-white p-4 text-xs leading-6 text-slate-500">
-        Sales Intelligence V5.1.6 | Read-only.
-        Net sales bukan laba bersih. Tidak ada perubahan stok, harga, mapping,
-        transaksi atau target pada database. Coverage adalah cakupan batch.
-        Retur merupakan rasio periode laporan, bukan cohort order asal.
-        Hasil mapping master menggunakan kondisi master saat snapshot dibaca.
-      </footer>
+      <details className="rounded-xl border bg-white p-3 text-xs leading-6 text-slate-600"><summary className="cursor-pointer font-semibold text-teal-700">Info cara membaca laporan</summary><p>Penjualan bersih bukan laba bersih. Cakupan data mengikuti impor yang selesai; rasio retur dihitung pada periode laporan, bukan periode pesanan asal. Pencocokan produk memakai master saat data dibaca. Analisis tidak mengubah transaksi maupun stok.</p></details>
     </div>
   );
 }

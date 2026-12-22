@@ -1016,7 +1016,7 @@ export default function ProductionOrderPreviewPage() {
               Pratinjau Pesanan Produksi — SIMULASI
             </h1>
             <p className="mt-1 text-sm text-slate-600">
-              Pemeriksaan read-only berdasarkan Draft Review tersimpan.
+              Pratinjau berdasarkan draf produksi tersimpan.
             </p>
           </div>
           <Link
@@ -1459,22 +1459,16 @@ export default function ProductionOrderPreviewPage() {
               <button
                 type="button"
                 disabled
-                title="Pembuatan PO hanya dapat diaktifkan melalui RPC server-side atomik setelah desain idempotensi dan validasi operasional disetujui."
+                title="Pembuatan PO belum tersedia sampai pengamanan dokumen dan kesiapan operasional disetujui."
                 className="cursor-not-allowed rounded-lg bg-slate-400 px-4 py-2 text-sm font-bold text-white"
               >
                 Generate PO — Belum Aktif
               </button>
               <p className="mt-2 text-sm text-slate-700">
-                Dinonaktifkan: V4.3A hanya preview. Belum tersedia RPC aman
-                untuk mengonversi Draft Review menjadi PO secara atomik dan
-                idempoten. Tidak ada RPC pembuatan PO yang dipanggil halaman ini.
+                Halaman ini hanya untuk pratinjau. Pembuatan PO belum diaktifkan untuk mencegah dokumen ganda atau tidak lengkap.
               </p>
               <p className="mt-2 text-xs text-slate-600">
-                Pencegahan PO ganda harus ditegakkan di database dengan
-                penguncian batch dan unique source_batch_id/idempotency key,
-                pemeriksaan status serta otorisasi server, dan satu transaksi
-                pembuatan header beserta seluruh baris. Pemeriksaan browser
-                saja tidak memadai.
+                PO baru dapat dibuat setelah keamanan, status draf, hak akses, dan kelengkapan dokumen terverifikasi.
               </p>
             </section>
           </>

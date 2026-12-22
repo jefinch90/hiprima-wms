@@ -1272,7 +1272,7 @@ export default function ProductionReviewV42() {
               HI.PRIMA WMS / PERENCANAAN PRODUKSI CERDAS
             </p>
             <h1 data-wms-page-title="" className="mt-1 text-2xl font-bold text-slate-900">
-              Draft Produksi · V6.8 R10
+              Draf Produksi
             </h1>
             <p className="mt-2 text-sm text-slate-600">
               Tahap Draft: pilih SKU, revisi jumlah, dan simpan keputusan.
@@ -1429,7 +1429,7 @@ export default function ProductionReviewV42() {
                     Lihat Preview PO Draft
                   </Link>
                   <span className="text-xs text-slate-600">
-                    Preview read-only dari baris Draf tersimpan.
+                    Pratinjau draf tersimpan.
                   </span>
                 </div>
               </div>
@@ -1544,8 +1544,8 @@ export default function ProductionReviewV42() {
             >
               <p className="font-bold">
                 {preflight.data_checks_passed && preflight.blocker_count === 0
-                  ? "LOLOS — pemeriksaan awal server."
-                  : "BELUM SIAP — pemeriksaan server menemukan kendala."}
+                  ? "Lolos pemeriksaan awal."
+                  : "Belum siap — ada data yang perlu diperiksa."}
               </p>
               <p className="mt-1">
                 {proposedItems.length} SKU usulan · {fmt(proposedQty)} pcs ·{" "}
@@ -1573,8 +1573,7 @@ export default function ProductionReviewV42() {
               ) : (
                 preflight.blocker_count !== 0 && (
                   <p className="mt-2">
-                    Rincian kendala tidak diberikan server. Minta Owner/Admin memeriksa
-                    hasil RPC; jangan mengajukan Draft.
+                    Rincian kendala belum tersedia. Hubungi Owner/Admin; jangan ajukan draf dahulu.
                   </p>
                 )
               )}
@@ -1858,7 +1857,7 @@ export default function ProductionReviewV42() {
           <section className="rounded-xl border border-slate-200 bg-white p-4">
             <h2 className="font-bold">Pemeriksaan MOQ Draft</h2>
             <p className="mt-1 text-xs text-slate-500">
-              Pemeriksaan awal di browser, bukan validasi approval server.
+              Pemeriksaan awal, belum merupakan persetujuan.
             </p>
 
             <div className="mt-3 max-h-60 overflow-auto">
@@ -2015,7 +2014,7 @@ export default function ProductionReviewV42() {
             }`}
           >
             <h2 className="font-bold text-slate-900">
-              Hasil Pemeriksaan Server
+              Hasil Pemeriksaan Sistem
             </h2>
 
             <p className="mt-2 text-sm">

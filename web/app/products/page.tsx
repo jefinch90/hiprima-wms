@@ -1869,7 +1869,7 @@ export default function ProductsPage() {
                           <div>
                             <h3 data-hp-v6-section="" className="font-semibold">Riwayat Harga & HPP</h3>
                             <p className="text-sm text-slate-500">
-                              Hanya perubahan harga/HPP yang ditampilkan. Baseline tetap tersimpan di sistem.
+                              Menampilkan perubahan harga dan HPP. Nilai sebelumnya tetap tercatat.
                             </p>
                           </div>
 
@@ -1880,12 +1880,12 @@ export default function ProductsPage() {
                             {baselineRecords.length > 0 && (
                               <details className="relative">
                                 <summary className="cursor-pointer list-none rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50">
-                                  Lihat baseline ({formatNumber(baselineRecords.length)})
+                                  Lihat nilai sebelumnya ({formatNumber(baselineRecords.length)})
                                 </summary>
                                 <div className="absolute right-0 z-20 mt-2 w-[min(90vw,720px)] rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
                                   <div className="mb-3 flex items-center justify-between gap-3">
                                     <div>
-                                      <div className="text-sm font-semibold">Baseline Harga & HPP</div>
+                                      <div className="text-sm font-semibold">Harga & HPP sebelumnya</div>
                                       <div className="text-xs text-slate-500">Data awal saat history WMS diaktifkan.</div>
                                     </div>
                                   </div>

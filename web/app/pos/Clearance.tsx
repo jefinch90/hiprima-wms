@@ -69,8 +69,8 @@ export default function Clearance({id,store,identity,cashierName,style,toggle,fu
  function showReceipt(r:Receipt){setRemoved(null);setPanel("Struk transaksi");setBill(r);setCart([]);setRows([]);setQuery("");setChecked(false);setAttempt(undefined);setStep(2);clearRemember();}
  function accept(r:{attempt?:Attempt;receipt?:Receipt;unknown?:boolean}){
   if(r.receipt){showReceipt(r.receipt);return;}
-  if(r.attempt){if(r.attempt.state==="cancelled"){setAttempt(undefined);if(localStorage.getItem(storage+":paid")===r.attempt.request){setUncertain(r.attempt.request);setMsg("Request dibatalkan tetapi konfirmasi pembayaran lokal ada. Hubungi PIC dan rekonsiliasi dana. Jangan tagih ulang.");return;}clearRemember();setMsg("Permintaan belum dibayar dibatalkan supervisor.");return;}setAttempt(r.attempt);remember(r.attempt.request);setLocalPaid(r.attempt.state==="paid_pending"||localStorage.getItem(storage+":paid")===r.attempt.request);setUncertain("");setStep(2);return;}
-  if(r.unknown)setMsg("Belum ada request di server. Periksa status sebelum memulai transaksi baru.");
+  if(r.attempt){if(r.attempt.state==="cancelled"){setAttempt(undefined);if(localStorage.getItem(storage+":paid")===r.attempt.request){setUncertain(r.attempt.request);setMsg("Transaksi dibatalkan, tetapi pembayaran telah dikonfirmasi di perangkat. Hubungi PIC untuk memeriksa dana. Jangan tagih ulang.");return;}clearRemember();setMsg("Permintaan belum dibayar dibatalkan supervisor.");return;}setAttempt(r.attempt);remember(r.attempt.request);setLocalPaid(r.attempt.state==="paid_pending"||localStorage.getItem(storage+":paid")===r.attempt.request);setUncertain("");setStep(2);return;}
+  if(r.unknown)setMsg("Transaksi belum tercatat. Periksa status sebelum memulai transaksi baru.");
  }
  async function refresh(){const d=await call("desk") as Desk;setDesk(d);if(d.attempt)accept({attempt:d.attempt});return d;}
  async function run(job:()=>Promise<unknown>){if(gate.current)return;gate.current=true;setBusy(true);setMsg("");try{await job()}catch(e){setMsg(e instanceof Error?e.message:"Periksa status bersama PIC.")}finally{setBusy(false);gate.current=false;}}

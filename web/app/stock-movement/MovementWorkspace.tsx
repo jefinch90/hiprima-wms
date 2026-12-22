@@ -1161,7 +1161,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
               )}
 
               {loading ? (
-                <WmsLoadingState label="Memuat dan merekonsiliasi seluruh histori movement…" />
+                <WmsLoadingState label="Memuat riwayat pergerakan stok…" />
               ) : pageRows.length === 0 ? (
                 <WmsEmptyState
                   icon={
@@ -1182,7 +1182,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                   }
                   description={
                     tab === "operational" && phase === "PREPARATION"
-                      ? "WMS masih dalam fase PREPARATION. Operasional akan tampil setelah aktivasi Go Live resmi."
+                      ? "WMS masih dalam persiapan. Aktivitas akan tampil setelah operasional diaktifkan."
                       : "Histori database tetap utuh. Periksa filter gudang atau kriteria pencarian, atau muat ulang data."
                   }
                 />
