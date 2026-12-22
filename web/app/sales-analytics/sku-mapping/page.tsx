@@ -340,7 +340,7 @@ export default function SkuMappingPage() {
 
         if (verifyError || verified?.review_status!=="verified") {
           throw new Error(
-            "Draft tersimpan, tetapi verifikasi gagal: " +
+            "Draf tersimpan, tetapi verifikasi gagal: " +
             (verifyError?.message??"data berubah, muat ulang sebelum verifikasi")
           );
         }

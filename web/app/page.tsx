@@ -581,7 +581,7 @@ async function loadPlanning(db: DB): Promise<Plan> {
       data.as_of_date !== report.as_of_date ||
       data.data_fresh !== report.data_fresh
     ) {
-      throw new Error("Snapshot planning berubah");
+      throw new Error("Data rencana produksi berubah");
     }
 
     for (const row of data.items) {
@@ -1749,14 +1749,14 @@ function MovementTrend({
             <VisualStat
               kind="inbound"
               color="#2a736f"
-              label="Total inbound periode"
+              label="Total Barang Masuk"
               value={fmt(totalIn)+" pcs"}
             />
 
             <VisualStat
               kind="outbound"
               color="#718c99"
-              label="Total outbound periode"
+              label="Total Barang Keluar"
               value={fmt(totalOut)+" pcs"}
             />
           </div>
@@ -1776,7 +1776,7 @@ function MovementTrend({
               <svg viewBox="0 0 600 184"
                 className="w-full"
                 role="img"
-                aria-label="Grafik batang inbound dan outbound harian">
+                aria-label="Grafik Barang Masuk dan Keluar harian">
 
                 {[0,.5,1].map(f=>(
                   <g key={f}>
@@ -1878,7 +1878,7 @@ function MovementTrend({
             </label>
 
             <select
-              aria-label="Tanggal detail movement"
+              aria-label="Tanggal detail pergerakan"
               value={chosen?.day||""}
               onChange={e=>setSelectedState({
                 refreshKey,
@@ -1918,8 +1918,8 @@ function MovementTrend({
                 <thead>
                   <tr className="border-b border-slate-200">
                     <th scope="col" className="p-2">Tanggal</th>
-                    <th scope="col" className="p-2 text-right">Inbound</th>
-                    <th scope="col" className="p-2 text-right">Outbound</th>
+                    <th scope="col" className="p-2 text-right">Barang Masuk</th>
+                    <th scope="col" className="p-2 text-right">Barang Keluar</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2385,7 +2385,7 @@ function ExecutiveDashboard({
     operational && operational.phase !== "LIVE"
   ) {
     alerts.push({
-      text: "WMS belum Go Live. Selesaikan persiapan cutover.",
+      text: "WMS belum aktif. Selesaikan persiapan operasional.",
       action: "Buka Warehouse Control",
       href: "/warehouse-control/",
       tone: "text-amber-800"
@@ -2547,8 +2547,8 @@ function ExecutiveDashboard({
             {tab==="v81-overview"&&data&&v&&(!quality||quality.missingHpp>0||quality.missingPrice>0)&&<p className="dashboard-valuation-note">Valuasi sementara · {quality?fmt(priceIssues.length)+" SKU perlu perbaikan harga.":"Kelengkapan harga belum terverifikasi."} <a href="#v7-master-data">Lihat detail</a></p>}
             <div data-dashboard-panel="operations" style={{display:tab === "v81-overview" || tab === "v8-operations" ? undefined : "none"}}>
                 {tab==="v81-overview"?<section className="dashboard-operations"><div className="dashboard-section-title"><h2>Operasional gudang</h2><span>Global · aktivitas hari ini (WIB)</span></div><div className="dashboard-op-grid">
-                  <DashboardOpCard label="Inbound hari ini" value={movement?.inbound??null} Icon={PackagePlus} href="/stock-movement/inbound/" tone="mint"/>
-                  <DashboardOpCard label="Outbound hari ini" value={movement?.outbound??null} Icon={PackageMinus} href="/stock-movement/outbound/" tone="blue"/>
+                  <DashboardOpCard label="Barang Masuk hari ini" value={movement?.inbound??null} Icon={PackagePlus} href="/stock-movement/inbound/" tone="mint"/>
+                  <DashboardOpCard label="Barang Keluar hari ini" value={movement?.outbound??null} Icon={PackageMinus} href="/stock-movement/outbound/" tone="blue"/>
                   <DashboardOpCard label="Transfer berjalan" value={operational?.in_transit??null} Icon={Truck} href="/warehouse-control/" tone="orange"/>
                   <DashboardOpCard label="Stock opname terbuka" value={operational?.open_opnames??null} Icon={ClipboardCheck} href="/stock-opname/" tone="purple"/>
                 </div>{operations?.error&&<p className="dashboard-valuation-note">Movement: {operations.error}</p>}{control?.error&&<p className="dashboard-valuation-note">Warehouse control: {control.error}</p>}</section>:
@@ -2557,7 +2557,7 @@ function ExecutiveDashboard({
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     <VisualStat
-                      label="Inbound hari ini"
+                      label="Barang Masuk hari ini"
                       value={movement
                         ? fmt(movement.inbound)+" pcs" : "-"}
                       kind="inbound"
@@ -2566,7 +2566,7 @@ function ExecutiveDashboard({
                     />
 
                     <VisualStat
-                      label="Outbound hari ini"
+                      label="Barang Keluar hari ini"
                       value={movement
                         ? fmt(movement.outbound)+" pcs" : "-"}
                       kind="outbound"
@@ -2729,14 +2729,14 @@ function ExecutiveDashboard({
                         ? {
                             kind:"quality",
                             color:"#b45309",
-                            title:"Quality Control",
+                            title:"Kondisi Barang (QC)",
                             value:fmt(v.defect_qty+v.reject_qty)+" pcs"
                           }
                         : a.action==="Update Sales Import"
                         ? {
                             kind:"sales",
                             color:"#6554bd",
-                            title:"Sales Freshness",
+                            title:"Data Penjualan Terakhir",
                             value:salesAge!==null
                               ? fmt(salesAge)+" hari"
                               : "Tidak fresh"
@@ -2745,7 +2745,7 @@ function ExecutiveDashboard({
                         ? {
                             kind:"calendar",
                             color:"#7e22ce",
-                            title:"Vendor Delivery",
+                            title:"Pengiriman Vendor",
                             value:fmt(po?.noEta ?? 0)+" PO"
                           }
                         : a.action==="Follow up vendor"
@@ -2759,27 +2759,27 @@ function ExecutiveDashboard({
                         ? {
                             kind:"alert",
                             color:"#be123c",
-                            title:"Stock Risk",
+                            title:"Risiko Stok",
                             value:fmt(priority.length)+" SKU"
                           }
                         : a.action==="Review pengajuan"
                         ? {
                             kind:"approval",
                             color:"#6554bd",
-                            title:"Production Approval",
+                            title:"Persetujuan Produksi",
                             value:fmt(po?.pendingApproval ?? 0)
                           }
                         : a.action==="Buka Warehouse Control"
                         ? {
                             kind:"warehouse",
                             color:"#a16207",
-                            title:"Warehouse Readiness",
+                            title:"Kesiapan Gudang",
                             value:operational?.phase || "Belum LIVE"
                           }
                         : {
                             kind:"alert",
                             color:"#b45309",
-                            title:"Data Attention",
+                            title:"Data Perlu Dicek",
                             value:"Perlu review"
                           };
 
@@ -2791,9 +2791,9 @@ function ExecutiveDashboard({
                         : a.action==="Update Sales Import"
                           ? "Perbarui sebelum keputusan produksi"
                         : a.action==="Lengkapi ETA vendor"
-                          ? "PO outstanding tanpa ETA valid"
+                          ? "PO belum selesai tanpa estimasi tiba"
                         : a.action==="Buka Warehouse Control"
-                          ? "Selesaikan persiapan cutover"
+                          ? "Selesaikan persiapan operasional"
                         : a.text;
 
                       return (
@@ -3197,7 +3197,7 @@ function ExecutiveDashboard({
                       Ketentuan perhitungan
                     </summary>
                     <p className="mt-2 text-xs text-slate-500">
-                      PO draft tidak dihitung. ETA line diprioritaskan
+                      PO draf tidak dihitung. ETA line diprioritaskan
                       atas ETA header. Incoming bukan saldo aktual.
                       PO tanpa ETA belum dapat dinilai keterlambatannya.
                     </p>
@@ -3399,7 +3399,7 @@ function ExecutiveDashboard({
 
                   <div className="mt-4">
                     <VisualLink href="/products/">
-                      Perbaiki Master Product & SKU
+                      Perbaiki Master Produk dan SKU
                     </VisualLink>
                   </div>
                 </Panel>
@@ -3407,28 +3407,28 @@ function ExecutiveDashboard({
 
                 <div data-dashboard-panel="readiness" style={{display:tab === "v7-master-data" ? undefined : "none"}}>
                 <details className="rounded-xl border border-slate-200 bg-white p-3"><summary className="cursor-pointer font-semibold text-sm">Kesiapan data analisis lanjutan</summary>
-                <Panel title="Data Readiness"
+                <Panel title="Kesiapan Data"
                   subtitle="Kesiapan fitur analisis lanjutan.">
 
                   <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
                     {([
                       {
-                        title:"Inventory Balance Trend",
+                        title:"Tren Saldo Persediaan",
                         kind:"sales",
-                        desc:"Memerlukan saldo harian atau rekonstruksi ledger yang lengkap dan terverifikasi sejak opening."
+                        desc:"Memerlukan saldo harian atau rekonstruksi riwayat mutasi yang lengkap dan terverifikasi sejak stok awal."
                       },
                       {
-                        title:"Inventory Aging",
+                        title:"Umur Stok",
                         kind:"calendar",
                         desc:"Memerlukan tanggal penerimaan dan saldo setiap lot."
                       },
                       {
-                        title:"Inventory Turnover",
+                        title:"Perputaran Persediaan",
                         kind:"sales",
-                        desc:"Memerlukan COGS dan rata-rata nilai persediaan historis."
+                        desc:"Memerlukan HPP penjualan dan rata-rata nilai persediaan historis."
                       },
                       {
-                        title:"Demand per Gudang",
+                        title:"Permintaan per Gudang",
                         kind:"warehouse",
                         desc:"Memerlukan atribusi penjualan per gudang yang valid."
                       }

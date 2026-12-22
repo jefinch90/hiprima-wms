@@ -224,7 +224,7 @@ function addDays(date: string, days: number) {
 }
 
 function moqScope(value: string | null) {
-  if (!value) return "Scope belum dicatat pada Draft";
+  if (!value) return "Cakupan belum dicatat pada draf";
   return value.replaceAll("_", " ");
 }
 
@@ -334,13 +334,13 @@ export default function ProductionOrderPreviewPage() {
           if (requestedBatchError) {
             throw new Error(
               isAccessError(requestedBatchError)
-                ? "Draft yang diminta tidak dapat dibaca karena pembatasan akses."
+                ? "Draf yang diminta tidak dapat dibaca karena pembatasan akses."
                 : requestedBatchError.message
             );
           }
           if (!requestedBatch) {
             throw new Error(
-              "Draft yang diminta tidak tersedia atau statusnya bukan DRAFT."
+              "Draf yang diminta tidak tersedia atau statusnya bukan DRAFT."
             );
           }
           availableBatches = [requestedBatch as Batch, ...loaded];
@@ -400,13 +400,13 @@ export default function ProductionOrderPreviewPage() {
         if (batchError) {
           throw new Error(
             isAccessError(batchError)
-              ? "Draft tidak dapat dibaca berdasarkan kebijakan akses."
+              ? "Draf tidak dapat dibaca berdasarkan kebijakan akses."
               : batchError.message
           );
         }
         if (!batch || batch.status !== "DRAFT") {
           throw new Error(
-            "Draft tidak tersedia atau statusnya bukan DRAFT. Preview dihentikan."
+            "Draf tidak tersedia atau statusnya bukan DRAFT. Preview dihentikan."
           );
         }
         if (active) setSelectedBatch(batch as Batch);
@@ -421,7 +421,7 @@ export default function ProductionOrderPreviewPage() {
         if (linesError) {
           throw new Error(
             isAccessError(linesError)
-              ? "Baris Draft tidak dapat dibaca; preview tidak ditampilkan."
+              ? "Baris Draf tidak dapat dibaca; preview tidak ditampilkan."
               : linesError.message
           );
         }
@@ -823,7 +823,7 @@ export default function ProductionOrderPreviewPage() {
                 line.product_code.trim().toUpperCase()
             ) {
               warnings.push(
-                `Kode produk Draft tidak dapat dicocokkan dengan Master untuk SKU ${line.sku_snapshot ?? line.variant_id}.`
+                `Kode produk Draf tidak dapat dicocokkan dengan Master untuk SKU ${line.sku_snapshot ?? line.variant_id}.`
               );
             }
           }
@@ -1048,7 +1048,7 @@ export default function ProductionOrderPreviewPage() {
 
         <section className="flex min-w-0 flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4">
           <label className="min-w-0 flex-1 text-sm">
-            <span className="mb-1 block font-semibold">Draft tersimpan</span>
+            <span className="mb-1 block font-semibold">Draf tersimpan</span>
             <select
               value={selectedBatchId}
               onChange={(event) => {
@@ -1309,7 +1309,7 @@ export default function ProductionOrderPreviewPage() {
                             "Sumber HPP",
                             "Validasi HPP",
                             "Subtotal Estimasi HPP Referensi",
-                            "MOQ Draft & Scope",
+                            "Draf MOQ dan Cakupan",
                             "Lead Time",
                             "Estimasi ETA",
                           ].map((heading) => (

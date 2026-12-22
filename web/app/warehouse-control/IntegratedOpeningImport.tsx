@@ -844,7 +844,7 @@ export default function IntegratedOpeningImport({
       <Rev62Converter />
       <section className={panel}>
         <p className="text-xs font-semibold text-violet-700">LANGKAH 3 · VALIDASI FILE</p>
-        <h2 className="mt-1 font-bold">Upload & Smart Validation</h2>
+        <h2 className="mt-1 font-bold">Unggah dan Validasi Data</h2>
 
         <div className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
           Produk dan SKU yang tidak tercantum dalam file

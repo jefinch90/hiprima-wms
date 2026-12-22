@@ -1154,7 +1154,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                   className="border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:px-5"
                 >
                   {formatNumber(classified.unclassified.length)} histori belum
-                  terklasifikasi karena metadata cutover atau timestamp Go Live
+                  terklasifikasi karena data persiapan awal atau waktu aktivasi WMS
                   resmi tidak cukup. Histori ini tetap tersedia terpisah pada
                   tab Perlu Verifikasi dan tidak dihitung sebagai Arsip Lama.
                 </div>

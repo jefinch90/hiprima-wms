@@ -288,7 +288,7 @@ export default function VendorManagementPage() {
                   </select>
                   <select className={inputStyle} value={reviewFilter} onChange={e => {setReviewFilter(e.target.value); resetPage();}}>
                     <option value="ALL">Semua Review</option>
-                    <option value="DRAFT">Draft</option><option value="VERIFIED">Verified</option><option value="REJECTED">Rejected</option>
+                    <option value="DRAFT">Draf</option><option value="VERIFIED">Verified</option><option value="REJECTED">Rejected</option>
                   </select>
                 </div>
                 <div className="w-full max-w-full overflow-x-auto">

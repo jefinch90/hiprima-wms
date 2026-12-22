@@ -253,7 +253,7 @@ function PromoEditor({actor}:{actor:string}){
  const preview=moneyPreviewValid&&eligible>=Number(terms.min_qty)&&gross>=Number(terms.threshold)&&cut>=Number(minimum)?cut:0;
  return <div className="flex min-h-screen bg-stone-50"><Sidebar/><main className="hp-promo p-4 mx-auto max-w-7xl min-w-0 flex-1">
  <h1 className="font-bold text-2xl"><Tags className="inline mr-2" size={23}/>Manajemen Promo · STORE</h1>
- <p>{board?.regular_sales?(board.regular_promo_live?"POS Reguler aktif. Hanya promo disetujui yang bisa dipakai.":"Penjualan reguler aktif. Promo masih OFF; draf tetap bisa disiapkan."):"Hanya pilot. Satu promo dengan hemat terbesar."} Harga master tidak berubah.</p>
+ <p>{board?.regular_sales?(board.regular_promo_live?"POS Reguler aktif. Hanya promo disetujui yang bisa dipakai.":"Penjualan reguler aktif. Promo masih OFF; draf tetap bisa disiapkan."):"Mode uji coba. Satu promo dengan penghematan terbesar."} Harga master tidak berubah.</p>
  <p role="status" className="my-3 font-semibold">{notice||(!board?"Memeriksa akses STORE…":"")}</p>
  {board&&<>
  <nav className="flex flex-wrap gap-2 border-b my-4">{[{id:"regular",label:"Promo Reguler",Icon:Percent},{id:"event",label:"Harga Event",Icon:CalendarDays},{id:"approval",label:"Persetujuan",Icon:ClipboardCheck},{id:"focus",label:"Produk Fokus POS",Icon:Sparkles}].map(({id,label,Icon})=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)} className={`flex items-center gap-2 px-4 py-3 ${tab===id?"border-b-2 border-emerald-800 text-emerald-900 font-semibold":"text-slate-600"}`}><Icon size={17}/>{label}</button>)}</nav>

@@ -65,7 +65,7 @@ function isBackendMissingError(error:unknown){
  return code==="PGRST202"||/Could not find the function|schema cache|PGRST202/i.test(text);
 }
 function friendlyBackendError(error:unknown){
- if(isBackendMissingError(error))return "Backend Smart Outbound belum diaktifkan. Posting dan rekap massal masih terkunci.";
+ if(isBackendMissingError(error))return "Sistem Barang Keluar belum aktif. Posting dan rekap massal masih terkunci.";
  return typeof error==="object"&&error!==null&&"message" in error?String((error as {message?:unknown}).message??"Permintaan gagal"):String(error);
 }
 function num(s:string,integer=false){if(!/^\d+(?:\.\d{1,2})?$/.test(s.trim()))return NaN;const n=Number(s);return Number.isFinite(n)&&(!integer||Number.isSafeInteger(n))?n:NaN;}
@@ -160,8 +160,8 @@ export default function SmartOutbound(){
    }
    if(rawDraft){
     const draft=JSON.parse(rawDraft) as Draft;
-    if(draft.project!=="hiprima-wms"||draft.account_id!==auth.user.id)throw Error("Draft tidak sesuai akun atau project");
-    if(!Array.isArray(draft.lines)||draft.lines.length>500)throw Error("Draft tidak valid");
+    if(draft.project!=="hiprima-wms"||draft.account_id!==auth.user.id)throw Error("Draf tidak sesuai akun atau project");
+    if(!Array.isArray(draft.lines)||draft.lines.length>500)throw Error("Draf tidak valid");
     setType(draft.type||"sale");setChannel(draft.channel||"");setWarehouse(draft.warehouse||"UTAMA");
     setOrder(draft.order||"");setLines(draft.lines||[]);if(draft.lines.length)setTransactionDate(typeof draft.transaction_date==="string"?draft.transaction_date:"");
     setDraftStatus("Draft dipulihkan — belum diposting");
@@ -181,8 +181,8 @@ export default function SmartOutbound(){
   try{
    if(!next.length){localStorage.removeItem(draftKey);setDraftStatus("");return true;}
    const draft:Draft={project:"hiprima-wms",account_id:draftKey.split(":")[1],type,channel,warehouse,order,transaction_date:transactionDate,lines:next};
-   localStorage.setItem(draftKey,JSON.stringify(draft));setDraftStatus("Draft tersimpan - belum diposting");return true;
-  }catch{setStorageIssue("Draft tidak dapat disimpan. Jangan tutup halaman; periksa penyimpanan browser.");return false;}
+   localStorage.setItem(draftKey,JSON.stringify(draft));setDraftStatus("Draf tersimpan - belum diposting");return true;
+  }catch{setStorageIssue("Draf tidak dapat disimpan. Jangan tutup halaman; periksa penyimpanan browser.");return false;}
  }
  useEffect(()=>{persistDraft(lines);},[draftKey,lines,type,channel,warehouse,order,transactionDate,pending,hydrated,storageIssue]);
 
@@ -250,7 +250,7 @@ export default function SmartOutbound(){
    if(saved&&!pending){setPending(saved);throw Error("Ada request belum terselesaikan. Ulangi request yang sama.");}
    if(saved&&pending&&JSON.stringify(saved)!==JSON.stringify(pending))throw Error("Request berubah di tab lain. Muat ulang.");
    if(!pending&&!window.confirm(`Posting ${lines.length} baris / ${fmt(total)} pcs?`))return;
-   if(!pending&&transactionDate!==wibDate())throw Error("Tanggal transaksi berubah. Periksa tanggal draft.");
+   if(!pending&&transactionDate!==wibDate())throw Error("Tanggal transaksi berubah. Periksa tanggal draf.");
    const p=pending||{id:crypto.randomUUID(),payload:payload()};
    localStorage.setItem(storageKey,JSON.stringify(p));setPending(p);
    const {data,error}=await db.rpc(qcPayload(p.payload)?"wms_outbound_batch_post_qc_v2":"wms_outbound_batch_post_v1",{p_request_id:p.id,p_rows:p.payload});
@@ -261,20 +261,20 @@ export default function SmartOutbound(){
    if(!r||r.status!=="POSTED"||r.request_id!==p.id||r.lines!==p.payload.length||Number(r.qty)!==p.payload.reduce((n,l)=>n+l.qty,0)||!Array.isArray(r.receipt)||r.receipt.length!==p.payload.length)throw Error("Receipt belum terverifikasi. Ulangi request yang sama.");
    localStorage.removeItem(storageKey);if(draftKey)localStorage.removeItem(draftKey);
    setReceipt(r);setPending(null);setReview(null);setLines([]);setCatalog([]);setDraftStatus("");setOrder("");setOrderDetails(null);setSearchQc("NORMAL");setPickingOpen(false);
-   setMessage("POSTED — batch berhasil dan saldo direkonsiliasi.");
+   setMessage("TERCATAT — dokumen berhasil dan saldo sudah dicocokkan.");
    await loadDaily();
   });
  }
  function clearCart(){
   if(pending||busy)return;
-  if(!window.confirm("Kosongkan keranjang dan hapus draft yang belum diposting?"))return;
+  if(!window.confirm("Kosongkan keranjang dan hapus draf yang belum diposting?"))return;
   if(!change([]))return;setOrder("");setOrderDetails(null);clearSearch();setPickingOpen(false);
  }
  function nextTransaction(){if(pending||busy)return;setReceipt(null);setMessage("");setOrder("");setOrderDetails(null);clearSearch();setSearchQc("NORMAL");setPickingOpen(false);searchInput.current?.focus();}
  function printPicking(){
   const win=window.open("","_blank","width=960,height=700");if(!win){setMessage("Popup diblokir.");return;}
-  const d=win.document;d.title="Hi.PRIMA — Picking List";
-  d.body.innerHTML=`<h1>Hi.PRIMA — Picking List</h1><p>${printText(fmt(total))} pcs · DRAFT — bukan bukti posting</p><table border="1" cellpadding="8" cellspacing="0"><thead><tr><th>Gudang</th><th>Rak</th><th>SKU</th><th>Produk</th><th>Qty</th><th>Order</th></tr></thead><tbody>${picking.map(l=>`<tr><td>${printText(wh(l.warehouse_key))}</td><td>${printText(l.rack+" · "+qcLabel(l.qc))}</td><td>${printText(l.sku)}</td><td>${printText(l.product_name)}</td><td>${printText(l.pick)}</td><td>${printText(l.orderSummary)}</td></tr>`).join("")}</tbody></table>`;
+  const d=win.document;d.title="Hi.PRIMA — Daftar Pengambilan Barang";
+  d.body.innerHTML=`<h1>Hi.PRIMA — Daftar Pengambilan Barang</h1><p>${printText(fmt(total))} pcs · DRAF — bukan bukti posting</p><table border="1" cellpadding="8" cellspacing="0"><thead><tr><th>Gudang</th><th>Rak</th><th>SKU</th><th>Produk</th><th>Qty</th><th>Order</th></tr></thead><tbody>${picking.map(l=>`<tr><td>${printText(wh(l.warehouse_key))}</td><td>${printText(l.rack+" · "+qcLabel(l.qc))}</td><td>${printText(l.sku)}</td><td>${printText(l.product_name)}</td><td>${printText(l.pick)}</td><td>${printText(l.orderSummary)}</td></tr>`).join("")}</tbody></table>`;
   win.opener=null;win.focus();win.print();
  }
  function printReceipt(){
@@ -293,7 +293,7 @@ export default function SmartOutbound(){
  {storageIssue&&<div role="alert" className="rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">Posting dinonaktifkan: {storageIssue}</div>}
  {backendReady===false&&!storageIssue&&<div role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"><b>Backend belum aktif.</b> Pencarian, review dan posting belum tersedia.</div>}
  {!allowed?<div className={section}>Akses batch belum terverifikasi.</div>:<>
- {control.phase!=="LIVE"&&backendReady===true&&!storageIssue&&<div role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-900">{control.phase==="PREPARATION"?<><b>PREPARATION — Transaksi stok terkunci</b> — Sistem sedang dalam tahap persiapan operasional. Posting transaksi akan tersedia setelah WMS resmi Go Live, sesuai hak akses.</>:<>Transaksi stok terkunci — Fase server: {control.phase||"belum terverifikasi"}.</>}</div>}
+ {control.phase!=="LIVE"&&backendReady===true&&!storageIssue&&<div role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-900">{control.phase==="PREPARATION"?<><b>Persiapan — Transaksi stok terkunci</b> — Sistem sedang dalam tahap persiapan operasional. Posting transaksi akan tersedia setelah WMS resmi Go Live, sesuai hak akses.</>:<>Transaksi stok terkunci — Fase server: {control.phase||"belum terverifikasi"}.</>}</div>}
  {!online&&<div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm">Koneksi terputus. Draft tetap di browser ini jika penyimpanan tersedia. Sambungkan internet sebelum melanjutkan.</div>}
  <fieldset disabled={busy||!!pending} className="outbound-form grid min-w-0 gap-3 print:hidden disabled:opacity-80">
  <section className={section+" outbound-document"}><h2 className="text-lg font-bold">01 · Informasi transaksi</h2><div className="outbound-fields mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
@@ -301,7 +301,7 @@ export default function SmartOutbound(){
   {type==="sale"?<label>Channel penjualan<select className={field} disabled={lines.length>0} value={channel} onChange={e=>{setChannel(e.target.value);clearSearch();}}><option value="">Pilih channel dahulu</option>{CHANNELS.filter(c=>!storeOnly||c==="Offline Store"||c===channel).map(c=><option key={c}>{c}</option>)}</select></label>:<label>Gudang asal<select className={field} disabled={lines.length>0} value={warehouse} onChange={e=>{setWarehouse(e.target.value);clearSearch();}}>{(!storeOnly||warehouse==="UTAMA")&&<option disabled={storeOnly} value="UTAMA">Gudang Utama</option>}<option value="STORE">Gudang Offline Store</option></select></label>}
   {type==="sale"&&<div>Gudang asal (otomatis)<div className="mt-1 rounded-xl bg-teal-50 px-3 py-2.5 text-sm font-semibold text-teal-900">{type!=="sale"||channel?wh(scope):"Pilih channel dahulu"}</div></div>}
   <label>Tanggal transaksi (WIB)<input className={field+" wms-date-readonly"} aria-label="Tanggal transaksi WIB" value={displayDate(pending?.payload[0]?.transaction_date??transactionDate)} readOnly/></label>
- </div>{type!=="sale"&&<p className="mt-2 text-xs text-slate-600">Non-Sale · mengurangi stok tanpa pencatatan penjualan.</p>}{dateNeedsReview&&lines.length>0&&!pending&&<div role="alert" className="wms-date-warning"><span>Tanggal draft berbeda dari hari ini. Jangan ubah jika barang sebenarnya keluar pada tanggal lama; hubungi Admin.</span><button type="button" className={secondary} onClick={()=>{if(window.confirm("Barang benar-benar keluar hari ini (WIB)? Tanggal draft akan diperbarui dan pemeriksaan diulang.")){setTransactionDate(wibDate());setReview(null);}}}>Gunakan tanggal hari ini</button></div>}{lines.length>0&&<p className="mt-2 text-xs text-slate-500">Channel dan gudang terkunci selama keranjang berisi barang. Selesaikan atau kosongkan keranjang untuk mengganti.</p>}
+ </div>{type!=="sale"&&<p className="mt-2 text-xs text-slate-600">Non-Sale · mengurangi stok tanpa pencatatan penjualan.</p>}{dateNeedsReview&&lines.length>0&&!pending&&<div role="alert" className="wms-date-warning"><span>Tanggal draf berbeda dari hari ini. Jangan ubah jika barang sebenarnya keluar pada tanggal lama; hubungi Admin.</span><button type="button" className={secondary} onClick={()=>{if(window.confirm("Barang benar-benar keluar hari ini (WIB)? Tanggal draf akan diperbarui dan pemeriksaan diulang.")){setTransactionDate(wibDate());setReview(null);}}}>Gunakan tanggal hari ini</button></div>}{lines.length>0&&<p className="mt-2 text-xs text-slate-500">Channel dan gudang terkunci selama keranjang berisi barang. Selesaikan atau kosongkan keranjang untuk mengganti.</p>}
  <div className="mt-3"><button type="button" className={secondary+" text-xs"} aria-expanded={showDetails} onClick={()=>setOrderDetails(!showDetails)}>{showDetails?"Sembunyikan detail tambahan":"Detail tambahan (opsional)"}</button>{!showDetails&&hasDetails&&<span className="ml-2 text-xs text-slate-600">Detail tersimpan{order.trim()?"; order SKU berikutnya: "+order:""}</span>}</div>
  {showDetails&&<label className="mt-3 block max-w-lg text-sm">Nomor order untuk SKU berikutnya (opsional)<input className={field} value={order} maxLength={120} onChange={e=>setOrder(e.target.value)} placeholder="Kosongkan untuk referensi otomatis"/></label>}</section>
  <section className={section+" outbound-search"}>
@@ -414,9 +414,9 @@ export default function SmartOutbound(){
  <p className="mt-2 text-xs text-slate-600">Sisa stok hanya estimasi. Periksa stok sebelum posting.</p></div>
  </fieldset>
  <section aria-label="Validasi dan posting" className="op-actions">
- {review?<p role="status" className="rounded-xl border border-teal-200 bg-teal-50 p-3 text-teal-900"><b>Stok valid</b> — {review.lines} baris, {review.qty} pcs. Stok belum dikurangi; database memeriksa ulang saat posting.</p>:lines.length>0&&!pending&&<p className="text-sm text-slate-600">{dateNeedsReview?"Periksa tanggal draft sebelum periksa stok.":invalid?"Perbaiki jumlah atau detail barang sebelum periksa stok.":"Periksa stok sebelum posting. Perubahan keranjang memerlukan pemeriksaan ulang."}</p>}
+ {review?<p role="status" className="rounded-xl border border-teal-200 bg-teal-50 p-3 text-teal-900"><b>Stok valid</b> — {review.lines} baris, {review.qty} pcs. Stok belum dikurangi; database memeriksa ulang saat posting.</p>:lines.length>0&&!pending&&<p className="text-sm text-slate-600">{dateNeedsReview?"Periksa tanggal draf sebelum periksa stok.":invalid?"Perbaiki jumlah atau detail barang sebelum periksa stok.":"Periksa stok sebelum posting. Perubahan keranjang memerlukan pemeriksaan ulang."}</p>}
  {pending&&<p role="alert" className="my-3 break-all rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Status posting belum pasti. Jangan buat transaksi baru. Ulangi request yang sama: {pending.id}</p>}
- {message&&!(backendReady===false&&message==="Backend Smart Outbound belum diaktifkan. Posting dan rekap massal masih terkunci.")&&<div role="status" className="my-3 break-words rounded-xl border border-slate-300 bg-white p-3 text-sm">{message}</div>}
+ {message&&!(backendReady===false&&message==="Sistem Barang Keluar belum aktif. Posting dan rekap massal masih terkunci.")&&<div role="status" className="my-3 break-words rounded-xl border border-slate-300 bg-white p-3 text-sm">{message}</div>}
  <div className="op-buttons">
  <button type="button" className="op-review" disabled={busy||dateNeedsReview||invalid||!!pending||backendReady!==true||!online||!!storageIssue} onClick={()=>void preview()}>Periksa stok</button>
  <button className="op-post" disabled={busy||!allowed||!storageKey||!!storageIssue||!online||backendReady!==true||control.phase!=="LIVE"||(!review&&!pending)||(!pending&&(invalid||dateNeedsReview))} onClick={()=>void post()}>{!pending&&control.phase!=="LIVE"&&<span aria-hidden="true" className="mr-1">🔒</span>}{pending?"Coba ulang request yang sama":"Posting "+fmt(total)+" pcs"}</button>
@@ -424,7 +424,7 @@ export default function SmartOutbound(){
  </div>
  {control.phase!=="LIVE"&&<p className="mt-2 text-xs text-slate-600">{control.phase==="PREPARATION"?"Posting terkunci hingga Go Live.":`Posting terkunci — fase ${control.phase||"belum terverifikasi"}.`}</p>}
  {receipt&&<div className="mt-3 flex flex-wrap gap-2"><button className={secondary} onClick={printReceipt}><Printer size={15} className="mr-2 inline"/>Cetak bukti</button><button className={secondary} onClick={nextTransaction}>Mulai transaksi baru</button></div>}
- {receipt&&<div className="mt-4 rounded-xl bg-teal-50 p-3"><strong>POSTED · {receipt.batch_reference||receipt.request_id}</strong><p>{receipt.lines} baris / {fmt(receipt.qty)} pcs</p></div>}</section></section>
+ {receipt&&<div className="mt-4 rounded-xl bg-teal-50 p-3"><strong>TERCATAT · {receipt.batch_reference||receipt.request_id}</strong><p>{receipt.lines} baris / {fmt(receipt.qty)} pcs</p></div>}</section></section>
  {lines.length>0&&<section className={section}><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold">Daftar Pengambilan Barang</h2><p className="text-sm text-slate-500">Opsional · draft, bukan bukti posting.</p></div><button className={secondary} onClick={()=>setPickingOpen(v=>!v)}>{pickingOpen?"Sembunyikan":"Tampilkan"}</button></div>{pickingOpen&&<><div className="my-3"><button className={secondary} disabled={invalid||!!pending||busy} onClick={printPicking}><Printer size={15} className="mr-2 inline"/>Cetak Draft</button><span className="ml-3 text-xs">{picking.filter(l=>pickedKeys.includes(pickingScope+"|"+l.variant_id+"/"+l.location_id)).length}/{picking.length} baris diambil (checklist sementara)</span></div><div className="overflow-x-auto"><table className="w-full min-w-[500px] text-left text-sm"><thead><tr className="bg-slate-100"><th className="p-2">Gudang</th><th>Rak</th><th>SKU</th><th>Produk</th><th>Qty</th><th>Diambil</th>{hasDetails&&<th>Order</th>}</tr></thead><tbody>{picking.map(l=><tr className="border-b" key={l.variant_id+"/"+l.location_id}><td className="p-2">{wh(l.warehouse_key)}</td><td>{l.rack} · {qcLabel(l.qc)}</td><td>{l.sku}</td><td>{l.product_name}</td><td>{l.pick}</td><td><input type="checkbox" className="h-5 w-5 accent-teal-700" aria-label={"Diambil "+l.sku+" "+l.rack} checked={pickedKeys.includes(pickingScope+"|"+l.variant_id+"/"+l.location_id)} onChange={e=>{const k=pickingScope+"|"+l.variant_id+"/"+l.location_id;setPickedKeys(old=>e.target.checked?[...old,k]:old.filter(x=>x!==k));}}/></td>{hasDetails&&<td>{l.orderSummary}</td>}</tr>)}</tbody></table></div></>}</section>}
  <section className={section+" print:hidden"}><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-lg font-bold">Rekap Barang Keluar Hari Ini</h2><p className="mt-1 text-sm text-slate-500">{daily?daily.batch_count+" batch · "+dailySkuCount+" SKU · "+fmt(daily.batch_qty)+" pcs":"Rekap belum tersedia"}</p></div><button className={secondary} aria-expanded={dailyOpen} onClick={()=>setDailyOpen(v=>!v)}>{dailyOpen?"Tutup rekap":"Buka rekap"}</button></div>{dailyOpen&&<><button className={secondary+" mt-3"} disabled={dailyLoading||!online} onClick={()=>void loadDaily()}>Muat ulang rekap</button><div className="mt-3 flex flex-wrap gap-2">{[...channelSummary].map(([k,v])=><span key={k} className="rounded-full bg-slate-100 px-3 py-2 text-xs">{k}: {fmt(v)}</span>)}{[...warehouseSummary].map(([k,v])=><span key={k} className="rounded-full bg-teal-50 px-3 py-2 text-xs">{wh(k)}: {fmt(v)}</span>)}</div>{dailyLoading&&<p className="mt-2 text-sm">Memuat rekap hari ini...</p>}{daily&&daily.batch_count===0&&<p className="mt-3 text-sm text-slate-500">Belum ada transaksi yang diposting hari ini.</p>}<div className="mt-3 max-h-72 overflow-y-auto">{daily?.batches.map(b=><details className="border-b py-2" key={b.request_id}><summary className="cursor-pointer font-semibold">{b.batch_reference||b.request_id} · {fmt(b.qty)} pcs · {wh(b.warehouse_key)} · {b.channel}</summary><p className="mt-2 text-xs text-slate-500">{new Date(b.posted_at).toLocaleString("id-ID")} · {b.lines} movement</p><div className="mt-2 overflow-x-auto"><table className="w-full min-w-[650px] text-left text-sm"><thead><tr><th>Movement</th><th>Referensi</th><th>SKU</th><th>Qty</th></tr></thead><tbody>{b.receipt.map(r=><tr className="border-b" key={r.movement_no}><td>{r.movement_no}</td><td>{r.order_ref}</td><td>{r.sku} · {qcLabel(r.qc)}</td><td>{r.qty}</td></tr>)}</tbody></table></div></details>)}</div></>}</section>
  </>}</div></main></div></div>;

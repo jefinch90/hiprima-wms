@@ -460,7 +460,7 @@ export default function SkuMappingExcelImport({
               approved?.review_status !== "verified") {
               throw new Error(
                 approvalError?.message ||
-                "Draft tersimpan, tetapi persetujuan gagal."
+                "Draf tersimpan, tetapi persetujuan gagal."
               );
             }
           }

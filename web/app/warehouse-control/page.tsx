@@ -703,7 +703,7 @@ export default function WarehouseControlPage() {
                     </div>
 
                     <section className={panel}>
-                      <h2 className="font-bold">Go Live Readiness</h2>
+                      <h2 className="font-bold">Kesiapan Operasional WMS</h2>
                       {admin && readinessError && <p role="alert" className="mt-2 text-sm text-red-700">{readinessError}</p>}
                       {admin && <p className="mt-2 text-sm text-slate-600">Normal First · Final hitung Defect dan Reject boleh menyusul; isolasi QC tetap wajib.</p>}
                       {[

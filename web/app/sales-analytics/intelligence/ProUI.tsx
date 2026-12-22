@@ -458,7 +458,7 @@ function Waterfall({a}:{a:Agg}) {
     {name:"Gross",low:0,high:a.gross,c:"#0f766e",v:a.gross},
     {name:"Diskon",low:a.gross-a.discount,high:a.gross,c:"#ca8a04",v:a.discount},
     {name:"Promosi",low:a.gross-a.discount-a.promo,high:a.gross-a.discount,c:"#78969a",v:a.promo},
-    {name:"Refund",low:calculated,high:calculated+a.refund,c:"#e11d48",v:a.refund},
+    {name:"Dana Dikembalikan",low:calculated,high:calculated+a.refund,c:"#e11d48",v:a.refund},
     {name:"Net",low:0,high:a.net,c:"#0f766e",v:a.net}
   ];
 
@@ -469,7 +469,7 @@ function Waterfall({a}:{a:Agg}) {
   return (
     <div>
       <svg viewBox="0 0 600 270" className="mx-auto max-h-[280px] w-full" role="img"
-        aria-label="Gross to net sales waterfall">
+        aria-label="Grafik penjualan kotor hingga bersih">
         <line x1="10" y1={y(0)} x2="590" y2={y(0)}
           stroke="#cbd5e1"/>
         {items.map((r,i)=>{
@@ -557,7 +557,7 @@ function TrendChart({rows,metric="net",onPick}:{
     <div>
       <div className="w-full overflow-x-auto">
         <svg viewBox="0 0 780 270" className="max-h-[300px] w-full min-w-[520px]"
-          role="img" aria-label="Interactive sales trend">
+          role="img" aria-label="Grafik tren penjualan interaktif">
           {[0,1,2,3,4].map(i=>{
             const v=lo+(hi-lo)*i/4;
             return (
@@ -779,13 +779,13 @@ function DataTable({
         <WmsSearchField className={field} placeholder="Cari data..."
           value={search}
           onChange={e=>{setSearch(e.target.value);setPage(1);}} onClear={()=>{setSearch("");setPage(1);}}/>
-        <select aria-label="Sort" className={field} value={sort}
+        <select aria-label="Urutkan" className={field} value={sort}
           onChange={e=>{setSort(e.target.value);setPage(1);}}>
-          <option value="net">Net Sales</option>
+          <option value="net">Penjualan Bersih</option>
           <option value="units">Unit Terjual</option>
           <option value="returned">Unit Retur</option>
           <option value="refund">Nilai Refund</option>
-          <option value="rate">Return Rate</option>
+          <option value="rate">Persentase Retur</option>
           <option value="promo">Discount + Promo %</option>
           {comparable&&<>
             <option value="growth">Growth</option>
@@ -801,7 +801,7 @@ function DataTable({
             {classes.map(c=><option key={c}>{c}</option>)}
           </select>}
 
-        <select aria-label="Rows per page" className={field} value={size}
+        <select aria-label="Baris per halaman" className={field} value={size}
           onChange={e=>{setSize(Number(e.target.value));setPage(1);}}>
           {[10,25,50,100].map(n=><option key={n} value={n}>{n} baris</option>)}
         </select>
@@ -1381,7 +1381,7 @@ export default function ProUI({snapshot}:{
       <div id="si-nav-anchor"/>
       <div id="si-sticky-nav" className="sticky top-0 z-30 min-w-0 rounded-xl border border-slate-200 bg-white p-2 shadow-md">
 
-        <nav aria-label="Sales Intelligence modules"
+        <nav aria-label="Menu analisis penjualan"
           className="hidden gap-1 overflow-x-auto pb-1 md:flex">
           {modules.map(m=>(
             <button key={m.id}
@@ -1445,10 +1445,10 @@ export default function ProUI({snapshot}:{
 
         {compareMode==="custom"&&
           <div className="mt-3 flex flex-wrap gap-2">
-            <input aria-label="Compare start" type="date" className={field}
+            <input aria-label="Awal pembanding" type="date" className={field}
               value={customCompare.start}
               onChange={e=>setCustomCompare(p=>({...p,start:e.target.value}))}/>
-            <input aria-label="Compare end" type="date" className={field}
+            <input aria-label="Akhir pembanding" type="date" className={field}
               value={customCompare.end}
               onChange={e=>setCustomCompare(p=>({...p,end:e.target.value}))}/>
           </div>}
@@ -1531,35 +1531,35 @@ export default function ProUI({snapshot}:{
         <section className="space-y-4">
           {segmentPanel}
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <Kpi name="Net Sales" value={money(a.net)} tone="teal"
+            <Kpi name="Penjualan Bersih" value={money(a.net)} tone="teal"
               detail={"Growth: "+pct(growth(a.net,b.net,report.valid))}/>
-            <Kpi name="Gross Sales" value={money(a.gross)} tone="blue"/>
+            <Kpi name="Penjualan Kotor" value={money(a.gross)} tone="blue"/>
             <Kpi name="Unit Terjual" value={num(a.units)}/>
-            <Kpi name="Sales Velocity"
+            <Kpi name="Laju Penjualan"
               value={report.cv.covered===report.cv.days
                 ?df.format(a.units/report.cv.days)+" pcs/hari":"N/A"}/>
-            <Kpi name="Net / Gross" value={pct(ratio(a.net,a.gross))} tone="teal"/>
-            <Kpi name="Net Sales / Unit" value={unitValue(a)} tone="blue"/>
-            <Kpi name="Return Rate" value={pct(ratio(a.returned,a.units))} tone="rose"/>
+            <Kpi name="Bersih / Kotor" value={pct(ratio(a.net,a.gross))} tone="teal"/>
+            <Kpi name="Penjualan Bersih / Unit" value={unitValue(a)} tone="blue"/>
+            <Kpi name="Persentase Retur" value={pct(ratio(a.returned,a.units))} tone="rose"/>
             <Kpi name="Unit Retur" value={num(a.returned)} tone="rose"/>
             <Kpi name="Diskon" value={money(a.discount)} tone="amber"/>
             <Kpi name="Promosi" value={money(a.promo)}/>
-            <Kpi name="Refund" value={money(a.refund)} tone="rose"/>
+            <Kpi name="Dana Dikembalikan" value={money(a.refund)} tone="rose"/>
             <Kpi name="Unit Setelah Retur" value={num(a.units-a.returned)}/>
           </div>
 
           <div className="grid min-w-0 gap-4 xl:grid-cols-2">
-            <Panel name="Revenue Waterfall">
+            <Panel name="Rincian Penjualan Kotor ke Bersih">
               <Waterfall a={a}/>
             </Panel>
-            <Panel name="Channel Contribution"
+            <Panel name="Kontribusi Kanal"
               note="Klik channel untuk melihat detail. Basis donut: net sales positif.">
               <Donut rows={groups.channels}
                 onPick={n=>pick(n,keyChannel)}/>
             </Panel>
           </div>
 
-          <Panel name="Monthly Sales Intelligence">
+          <Panel name="Penjualan Bulanan">
             <TrendChart rows={buildTrend(
               report.current,range,snapshot.covered,"monthly"
             )} onPick={r=>setDetail({
@@ -1568,7 +1568,7 @@ export default function ProUI({snapshot}:{
             })}/>
           </Panel>
 
-          <Panel name="Smart Executive Insight">
+          <Panel name="Ringkasan Temuan">
             <div className="grid gap-3 md:grid-cols-3">
               <Kpi name="Channel terbesar"
                 value={groups.channels[0]?.name??"-"}
@@ -1599,9 +1599,9 @@ export default function ProUI({snapshot}:{
               </select>
               <select className={field} value={trendMetric}
                 onChange={e=>setTrendMetric(e.target.value as typeof trendMetric)}>
-                <option value="net">Net Sales</option>
+                <option value="net">Penjualan Bersih</option>
                 <option value="units">Unit</option>
-                <option value="refund">Refund</option>
+                <option value="refund">Dana Dikembalikan</option>
                 <option value="returned">Retur</option>
               </select>
             </div>
@@ -1637,7 +1637,7 @@ export default function ProUI({snapshot}:{
                         <td className="p-3">{r.covered?money(r.refund):"N/A"}</td>
                         <td className="p-3">{pct(mom)}</td>
                         <td className="p-3">{
-                          r.covered<r.days?"Coverage tidak lengkap":
+                          r.covered<r.days?"Cakupan data belum lengkap":
                           trendMode==="monthly"&&!full(r)?"Bulan parsial":"Tercakup"
                         }</td>
                       </tr>
@@ -1939,7 +1939,7 @@ export default function ProUI({snapshot}:{
                 <option key={n} value={n}>Interval {money(n)}</option>
               )}
             </select>
-            <select aria-label="Metrik harga" className={field+" ml-2"} value={hourMetric} onChange={e=>setHourMetric(e.target.value as typeof hourMetric)}><option value="net">Net Sales</option><option value="units">Unit</option><option value="returned">Retur</option><option value="refund">Refund</option></select>
+            <select aria-label="Metrik harga" className={field+" ml-2"} value={hourMetric} onChange={e=>setHourMetric(e.target.value as typeof hourMetric)}><option value="net">Penjualan Bersih</option><option value="units">Unit</option><option value="returned">Retur</option><option value="refund">Dana Dikembalikan</option></select>
             <div className="mt-4">
               <OrderedBars rows={ranked(r=>band(r.price,priceStep)).filter(r=>r.rows>0).sort((a,b)=>(Number(a.name.match(/^Rp(\d+) -/)?.[1]??(a.name.startsWith("Rp1 juta")?1000:1000000)))-(Number(b.name.match(/^Rp(\d+) -/)?.[1]??(b.name.startsWith("Rp1 juta")?1000:1000000))))} metric={hourMetric} onPick={n=>pick(n,r=>band(r.price,priceStep))}/>
             </div>
@@ -1952,7 +1952,7 @@ export default function ProUI({snapshot}:{
 
       {tab==="pricing"&&activeSub===2&&(
         <section className="space-y-4">
-          <Panel name="Promotion Risk Threshold">
+          <Panel name="Batas Risiko Promo">
             <label className="text-sm">
               Ambang discount + promotion: {minPromo}%
               <input type="range" min="0" max="100" step="5"
@@ -2003,12 +2003,12 @@ export default function ProUI({snapshot}:{
         <section className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <Kpi name="Unit Retur" value={num(a.returned)} tone="rose"/>
-            <Kpi name="Return Rate" value={pct(ratio(a.returned,a.units))} tone="rose"/>
+            <Kpi name="Persentase Retur" value={pct(ratio(a.returned,a.units))} tone="rose"/>
             <Kpi name="Nilai Refund" value={money(a.refund)} tone="rose"/>
             <Kpi name="Refund / Gross" value={pct(ratio(a.refund,a.gross))} tone="amber"/>
           </div>
 
-          <Panel name="Return Rate per Channel" note="Rasio periode laporan, bukan cohort order.">{[...groups.channels].filter(r=>r.units>0).sort((x,y)=>(ratio(y.returned,y.units)??0)-(ratio(x.returned,x.units)??0)).map(r=><button key={r.name} className="mb-2 block w-full rounded-lg p-2 text-left hover:bg-wms-cloud" onClick={()=>pick(r.name,keyChannel)}><div className="flex justify-between text-sm"><b>{r.name}</b><b>{pct(ratio(r.returned,r.units))}</b></div><div className="mt-1 h-2 rounded bg-slate-100"><div className="h-2 rounded bg-rose-500" style={{width:Math.min(100,Math.max(0,ratio(r.returned,r.units)??0))+"%"}}/></div><p className="text-xs text-slate-500">Refund {money(r.refund)}</p></button>)}</Panel>
+          <Panel name="Return Rate per Channel" note="Rasio periode laporan, bukan cohort order.">{[...groups.channels].filter(r=>r.units>0).sort((x,y)=>(ratio(y.returned,y.units)??0)-(ratio(x.returned,x.units)??0)).map(r=><button key={r.name} className="mb-2 block w-full rounded-lg p-2 text-left hover:bg-wms-cloud" onClick={()=>pick(r.name,keyChannel)}><div className="flex justify-between text-sm"><b>{r.name}</b><b>{pct(ratio(r.returned,r.units))}</b></div><div className="mt-1 h-2 rounded bg-slate-100"><div className="h-2 rounded bg-rose-500" style={{width:Math.min(100,Math.max(0,ratio(r.returned,r.units)??0))+"%"}}/></div><p className="text-xs text-slate-500">Dana Dikembalikan {money(r.refund)}</p></button>)}</Panel>
           <Panel name="Return Contribution">
             <Donut rows={groups.channels} value="returned"
               onPick={n=>pick(n,keyChannel)}/>
@@ -2179,7 +2179,7 @@ export default function ProUI({snapshot}:{
 
       {tab==="time"&&activeSub===2&&<section className="space-y-4">
         <Panel name="Best Selling Hours" note="Ranking menurut metrik pilihan, bukan efektivitas sesi live.">
-          <select className={field} value={hourMetric} onChange={e=>setHourMetric(e.target.value as typeof hourMetric)}><option value="net">Net Sales</option><option value="units">Unit</option><option value="returned">Retur</option><option value="refund">Refund</option></select>
+          <select className={field} value={hourMetric} onChange={e=>setHourMetric(e.target.value as typeof hourMetric)}><option value="net">Penjualan Bersih</option><option value="units">Unit</option><option value="returned">Retur</option><option value="refund">Dana Dikembalikan</option></select>
           <BarList rows={ranked(r=>r.hour).filter(r=>r.name!==unknown&&r.rows>0)} value={hourMetric} limit={5} onPick={n=>pick(n,r=>r.hour)}/>
           <OrderedBars rows={ranked(r=>r.hour).filter(r=>r.name!==unknown&&r.rows>0).sort((a,b)=>a.name.localeCompare(b.name))} metric={hourMetric} onPick={n=>pick(n,r=>r.hour)}/>
         </Panel>
@@ -2439,10 +2439,10 @@ export default function ProUI({snapshot}:{
             <div className="space-y-4">
               <p className="rounded-lg bg-wms-cloud p-3 text-xs text-slate-700">Periode detail: {(detail.period??range).start} — {(detail.period??range).end} · {channelFilter||"Semua channel"} · {account||"Semua akun"} · {category||"Semua kategori"} · {segment||"Semua produk"}</p>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Kpi name="Net Sales" value={money(sum(detail.rows).net)} tone="teal"/>
+                <Kpi name="Penjualan Bersih" value={money(sum(detail.rows).net)} tone="teal"/>
                 <Kpi name="Unit Terjual" value={num(sum(detail.rows).units)}/>
-                <Kpi name="Refund" value={money(sum(detail.rows).refund)} tone="rose"/>
-                <Kpi name="Return Rate" value={pct(ratio(
+                <Kpi name="Dana Dikembalikan" value={money(sum(detail.rows).refund)} tone="rose"/>
+                <Kpi name="Persentase Retur" value={pct(ratio(
                   sum(detail.rows).returned,sum(detail.rows).units
                 ))} tone="rose"/>
               </div>

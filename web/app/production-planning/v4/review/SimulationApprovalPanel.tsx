@@ -101,7 +101,7 @@ function isAccessError(error: { code?: string; message?: string }) {
 
 function detailAccessMessage() {
   return (
-    "Detail Draft tidak dapat dibaca karena akses database ditolak. " +
+    "Detail Draf tidak dapat dibaca karena akses database ditolak. " +
     "Keputusan dikunci. Jika Owner/Admin perlu membaca Draft pengguna lain, " +
     "diperlukan RPC server-side terautentikasi dengan pemeriksaan role dan " +
     "otorisasi yang aman; jangan gunakan service_role di browser."
@@ -123,7 +123,7 @@ function formatNumber(value: number) {
 }
 
 function moqScope(type: string | null) {
-  if (!type) return "Scope belum dicatat";
+  if (!type) return "Cakupan belum dicatat";
   if (type === "PER_COLOR") return "Per warna";
   if (type === "BY_REQUEST") return "Sesuai konfirmasi vendor";
   if (type === "PER_MODEL") return "Per model";
@@ -373,9 +373,9 @@ export default function SimulationApprovalPanel({
             status: "error",
             lines: [],
             error:
-              "Tidak ada baris Draft yang dapat dibaca untuk pengajuan ini. " +
+              "Tidak ada baris Draf yang dapat dibaca untuk pengajuan ini. " +
               "Keputusan dikunci. Jika Owner/Admin seharusnya dapat melihat " +
-              "Draft ini, periksa RLS dan sediakan RPC server-side yang aman " +
+              "Draf ini, periksa RLS dan sediakan RPC server-side yang aman " +
               "untuk membaca detail lintas pemilik.",
           };
         } else if (
@@ -386,7 +386,7 @@ export default function SimulationApprovalPanel({
             status: "error",
             lines: [],
             error:
-              "Detail Draft tidak cocok atau memiliki SKU duplikat. " +
+              "Detail Draf tidak cocok atau memiliki SKU duplikat. " +
               "Keputusan dikunci.",
           };
         } else {
@@ -529,7 +529,7 @@ export default function SimulationApprovalPanel({
 
     if (
       !window.confirm(
-        "Ajukan Draft ini untuk APPROVAL SIMULASI? " +
+        "Ajukan Draf ini untuk APPROVAL SIMULASI? " +
         "Ini bukan persetujuan produksi operasional dan tidak membuat PO."
       )
     ) {
@@ -670,7 +670,7 @@ export default function SimulationApprovalPanel({
             Approval Produksi — SIMULASI
           </h2>
           <p className="mt-1 text-sm text-slate-600">
-            Tinjau isi Draft tersimpan sebelum keputusan simulasi.
+            Tinjau isi Draf tersimpan sebelum keputusan simulasi.
           </p>
         </div>
         <button
@@ -713,7 +713,7 @@ export default function SimulationApprovalPanel({
           )}
           {active && (
             <p className="mt-2 text-slate-600">
-              Draft ini sudah mempunyai pengajuan simulasi.
+              Draf ini sudah mempunyai pengajuan simulasi.
             </p>
           )}
           <button
@@ -966,7 +966,7 @@ export default function SimulationApprovalPanel({
 
                       <div className="mt-4">
                         <h4 className="font-semibold text-slate-900">
-                          Detail SKU dari Draft tersimpan
+                          Detail SKU dari Draf tersimpan
                         </h4>
                         <div className="mt-2 max-w-full overflow-x-auto rounded-lg border border-slate-200">
                           <table className="w-full min-w-[850px] text-left text-sm">

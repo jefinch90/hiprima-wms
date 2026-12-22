@@ -191,7 +191,7 @@ export default function SalesDashboardPage() {
       if (!active) return;
 
       if (error) {
-        setErrorMessage(error.code==="PGRST202"?"Backend V8 belum diaktifkan. Periode lama tetap tersedia.":error.message);
+        setErrorMessage(error.code==="PGRST202"?"Analisis penjualan versi terbaru belum aktif. Periode lama tetap tersedia.":error.message);
       } else {
         const result = data as DashboardResult | null;
 

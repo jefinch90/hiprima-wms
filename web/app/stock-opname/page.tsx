@@ -209,7 +209,7 @@ export default function StockOpnamePage() {
               title="Smart Stock Opname · V6.6.1"
               description="Pantau hitung berkala dan stok fisik menyeluruh."
             />
-            <div role="status" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{phase66==="LIVE"?"LIVE — Stock Opname tersedia sesuai hak akses":phase66==="PREPARATION"?"PREPARATION — Transaksi stok terkunci — Sistem sedang dalam tahap persiapan operasional.":"Stock Opname terkunci — Fase: "+phase66}</div>
+            <div role="status" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{phase66==="LIVE"?"LIVE — Stock Opname tersedia sesuai hak akses":phase66==="PREPARATION"?"Persiapan — Transaksi stok terkunci — Sistem sedang dalam tahap persiapan operasional.":"Stock Opname terkunci — Fase: "+phase66}</div>
 
             <section className="mb-3 grid grid-cols-2 gap-2 lg:grid-cols-4">{[["Sesi aktif",sessions.filter(x=>["draft","counting","review"].includes(x.status)).length],["Menghitung",sessions.filter(x=>x.status==="counting").length],["Menunggu review",sessions.filter(x=>x.status==="review").length],["Selesai",sessions.filter(x=>x.status==="finalized").length]].map(([label,n])=><div key={label} className="rounded-xl border bg-white p-3"><p className="text-xs text-slate-600">{label}</p><b className="text-2xl">{loading?"—":n}</b></div>)}</section><p className="mb-2 text-xs text-slate-500">Ringkasan dari sesi yang dimuat sesuai akses.</p><section className="mb-5 grid gap-3 sm:grid-cols-2">
               <article className="flex min-w-0 flex-col items-start gap-3 rounded-2xl border border-teal-100 bg-white p-4 shadow-sm transition-shadow hover:shadow-md">

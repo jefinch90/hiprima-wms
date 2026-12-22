@@ -166,7 +166,7 @@ function formatError(cause: unknown, context?: string) {
     message,
     code ? `Kode: ${code}` : "",
     details ? `Rincian: ${details}` : "",
-    hint ? `Petunjuk backend: ${hint}` : "",
+    hint ? `Petunjuk sistem: ${hint}` : "",
     nextStep ? `Tindakan: ${nextStep}` : "",
   ]
     .filter(Boolean)
@@ -286,7 +286,7 @@ export default function ProductionOperationsPage() {
           .select("conversion_id,po_id"),
       ]);
     const initialQueryErrors = [
-      { label: "Status workflow (RPC wms_v43c_workflow_status)", error: statusResult.error },
+      { label: "Status alur operasional", error: statusResult.error },
       { label: "Daftar vendor aktif (wms_vendor_master)", error: vendorResult.error },
       { label: "Draft produksi (wms_production_review_batches)", error: batchResult.error },
       {
@@ -450,7 +450,7 @@ export default function ProductionOperationsPage() {
     setQuoteEvidence("");
     setQuoteExpiry("");
     if (approvals.some((approval) => approval.batch_id === batchId)) {
-      setError("Draft ini sudah memiliki keputusan operasional. Buat Draft Review baru untuk rework.");
+      setError("Draf ini sudah memiliki keputusan operasional. Buat Draft Review baru untuk rework.");
       return;
     }
     const autoResult = await supabase.rpc("wms_v43e_auto_select_vendors", {
@@ -817,9 +817,9 @@ export default function ProductionOperationsPage() {
               Pengaturan lanjutan
             </summary>
             <div className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
-              <p>Guard akun aktif HPP: {status?.hpp_active_account_guard ? "Siap" : "Belum siap"}</p>
+              <p>Pemeriksaan akun aktif untuk HPP: {status?.hpp_active_account_guard ? "Siap" : "Belum siap"}</p>
               <p>RPC stok terjaga: {status?.secured_stock_rpc_count ?? 0}/6</p>
-              <p>Pemeriksaan backend: {status?.ready ? "Lulus" : "Belum lulus"}</p>
+              <p>Pemeriksaan kesiapan sistem: {status?.ready ? "Lulus" : "Belum lulus"}</p>
             </div>
             {isOwner && !status?.enabled && (
               <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3">
@@ -839,7 +839,7 @@ export default function ProductionOperationsPage() {
                   disabled={busy || !status?.ready || !enableSignoff}
                   onClick={() => {
                     if (!window.confirm("Aktifkan Approval Operasional dan Generate PO?")) return;
-                    void run("Workflow operasional diaktifkan.", async () => {
+                    void run("Alur operasional diaktifkan.", async () => {
                       const { error: rpcError } = await supabase.rpc(
                         "wms_v43c_set_operational_enabled",
                         { p_enabled: true }
@@ -916,11 +916,11 @@ export default function ProductionOperationsPage() {
                 {selectedPriceLine ? (selectedPriceLine.vendor_unit_price != null
                   ? `Harga aktif: ${money(priceBefore)} IDR · ${selectedPriceLine.quote_id ? "Harga vendor terverifikasi" : "HPP Master otomatis"}`
                   : "Harga efektif belum tersedia; periksa mapping, HPP atau harga kedaluwarsa.") : "Pilih SKU dan vendor pada Draft."}
-                {selectedHasPendingQuote && " · Ada perubahan harga PENDING untuk pasangan ini."}
+                {selectedHasPendingQuote && " · Ada perubahan harga menunggu persetujuan untuk pasangan ini."}
               </p>
               <select className={input} value={quoteScope} onChange={(event) => setQuoteScope(event.target.value)} aria-label="Jenis perubahan harga">
                 <option value="STANDARD">Harga standar vendor (permanen)</option>
-                <option value="THIS_PO">Khusus PO dari Draft ini</option>
+                <option value="THIS_PO">Khusus PO dari Draf ini</option>
               </select>
               <input className={input} value={quoteReason} maxLength={400} onChange={(event) => setQuoteReason(event.target.value)} placeholder="Alasan perubahan harga" aria-label="Alasan perubahan harga" />
               <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
@@ -971,7 +971,7 @@ export default function ProductionOperationsPage() {
                   const validUntil = quoteExpiry
                     ? new Date(`${quoteExpiry}T23:59:59`).toISOString()
                     : null;
-                  void run("Perubahan harga disimpan sebagai PENDING.", async () => {
+                  void run("Perubahan harga disimpan dan menunggu persetujuan.", async () => {
                     const { error: rpcError } = await supabase.rpc(
                       "wms_v43d_request_price_change",
                       {
@@ -1137,9 +1137,9 @@ export default function ProductionOperationsPage() {
             </button>
           )}
         </div>
-        {!selectedBatch && !previewBusy && !error && <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600"><p>{batches.length===0?"Belum ada draft tersimpan. Siapkan dan simpan draft melalui halaman Draft Produksi.":"Pilih salah satu draft tersimpan untuk memeriksa vendor, qty dan kesiapan."}</p><a href="/production-planning/v4/review/" className="mt-2 inline-block font-semibold text-teal-800 underline">Buka Draft Produksi →</a></div>}
+        {!selectedBatch && !previewBusy && !error && <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600"><p>{batches.length===0?"Belum ada draf tersimpan. Siapkan dan simpan draft melalui halaman Draft Produksi.":"Pilih salah satu draf tersimpan untuk memeriksa vendor, qty dan kesiapan."}</p><a href="/production-planning/v4/review/" className="mt-2 inline-block font-semibold text-teal-800 underline">Buka Draft Produksi →</a></div>}
 
-        {selectedBatch && !previewBusy && !error && lineGroups.length > 0 && <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3"><div className="grid grid-cols-2 gap-2 lg:grid-cols-4">{[{label:"Baris SKU usulan",value:lineGroups.length},{label:"Total qty usulan",value:r9Summary.qty.toLocaleString("id-ID")+" pcs"},{label:"Siap (indikatif)",value:r9Summary.ready},{label:"Perlu pemeriksaan",value:lineGroups.length-r9Summary.ready}].map(m=><div key={m.label} className="rounded-lg border border-slate-200 bg-white p-3"><p className="text-xs text-slate-500">{m.label}</p><p className="mt-1 text-xl font-semibold tabular-nums text-slate-900">{m.value}</p></div>)}</div><p className="text-xs text-slate-600">Ringkasan dari draft tersimpan dan pemeriksaan existing; bukan persetujuan server. Vendor otomatis adalah pratinjau saat workflow nonaktif. Satu baris usulan dihitung sekali, bukan per kandidat vendor.</p><div className="grid gap-3 xl:grid-cols-2"><section className="min-w-0 rounded-lg border border-slate-200 bg-white p-3"><h3 className="text-sm font-semibold">Ringkasan vendor</h3><div className="mt-2 max-h-52 overflow-auto"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-slate-100"><tr><th className="px-2 py-2">Vendor</th><th className="px-2 py-2 text-right">SKU</th><th className="px-2 py-2 text-right">Qty</th><th className="px-2 py-2 text-right">Periksa</th></tr></thead><tbody>{r9Summary.vendors.map(v=><tr key={v.id} className="border-t border-slate-100"><td className="px-2 py-2">{v.name}</td><td className="px-2 py-2 text-right tabular-nums">{v.count}</td><td className="px-2 py-2 text-right tabular-nums">{v.qty.toLocaleString("id-ID")}</td><td className="px-2 py-2 text-right tabular-nums">{v.issues}</td></tr>)}</tbody></table></div></section><section className="min-w-0 rounded-lg border border-slate-200 bg-white p-3"><h3 className="text-sm font-semibold">Yang perlu diperiksa</h3><div className="mt-2 max-h-52 overflow-auto text-xs">{r9Summary.issues.length===0?<p className="text-slate-600">Tidak ada hambatan per baris pada pemeriksaan awal.</p>:r9Summary.issues.map(([reason,count])=><div key={reason} className="flex justify-between gap-3 border-b border-slate-100 py-2"><span>{reason}</span><strong className="tabular-nums">{count}</strong></div>)}</div><p className="mt-2 text-xs text-slate-500">Kesegaran sales dan pemeriksaan server tetap wajib sesuai alur existing.</p></section></div><label className="inline-flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" checked={r9ExceptionOnly} onChange={e=>setR9ExceptionOnly(e.target.checked)} /> Hanya baris yang perlu pemeriksaan</label>{r9ExceptionOnly&&r9Summary.ready===lineGroups.length&&<p className="text-xs text-slate-500">Tidak ada baris yang perlu pemeriksaan. Nonaktifkan filter untuk melihat semua.</p>}</div>}
+        {selectedBatch && !previewBusy && !error && lineGroups.length > 0 && <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3"><div className="grid grid-cols-2 gap-2 lg:grid-cols-4">{[{label:"Baris SKU usulan",value:lineGroups.length},{label:"Total qty usulan",value:r9Summary.qty.toLocaleString("id-ID")+" pcs"},{label:"Siap (indikatif)",value:r9Summary.ready},{label:"Perlu pemeriksaan",value:lineGroups.length-r9Summary.ready}].map(m=><div key={m.label} className="rounded-lg border border-slate-200 bg-white p-3"><p className="text-xs text-slate-500">{m.label}</p><p className="mt-1 text-xl font-semibold tabular-nums text-slate-900">{m.value}</p></div>)}</div><p className="text-xs text-slate-600">Ringkasan dari draf tersimpan dan pemeriksaan existing; bukan persetujuan server. Vendor otomatis adalah pratinjau saat workflow nonaktif. Satu baris usulan dihitung sekali, bukan per kandidat vendor.</p><div className="grid gap-3 xl:grid-cols-2"><section className="min-w-0 rounded-lg border border-slate-200 bg-white p-3"><h3 className="text-sm font-semibold">Ringkasan vendor</h3><div className="mt-2 max-h-52 overflow-auto"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-slate-100"><tr><th className="px-2 py-2">Vendor</th><th className="px-2 py-2 text-right">SKU</th><th className="px-2 py-2 text-right">Qty</th><th className="px-2 py-2 text-right">Periksa</th></tr></thead><tbody>{r9Summary.vendors.map(v=><tr key={v.id} className="border-t border-slate-100"><td className="px-2 py-2">{v.name}</td><td className="px-2 py-2 text-right tabular-nums">{v.count}</td><td className="px-2 py-2 text-right tabular-nums">{v.qty.toLocaleString("id-ID")}</td><td className="px-2 py-2 text-right tabular-nums">{v.issues}</td></tr>)}</tbody></table></div></section><section className="min-w-0 rounded-lg border border-slate-200 bg-white p-3"><h3 className="text-sm font-semibold">Yang perlu diperiksa</h3><div className="mt-2 max-h-52 overflow-auto text-xs">{r9Summary.issues.length===0?<p className="text-slate-600">Tidak ada hambatan per baris pada pemeriksaan awal.</p>:r9Summary.issues.map(([reason,count])=><div key={reason} className="flex justify-between gap-3 border-b border-slate-100 py-2"><span>{reason}</span><strong className="tabular-nums">{count}</strong></div>)}</div><p className="mt-2 text-xs text-slate-500">Kesegaran sales dan pemeriksaan server tetap wajib sesuai alur existing.</p></section></div><label className="inline-flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" checked={r9ExceptionOnly} onChange={e=>setR9ExceptionOnly(e.target.checked)} /> Hanya baris yang perlu pemeriksaan</label>{r9ExceptionOnly&&r9Summary.ready===lineGroups.length&&<p className="text-xs text-slate-500">Tidak ada baris yang perlu pemeriksaan. Nonaktifkan filter untuk melihat semua.</p>}</div>}
         {lineGroups.length > 0 && (
           <div className="max-w-full overflow-x-auto rounded-lg border">
             <table className="w-full min-w-[980px] text-left text-sm">
@@ -1311,7 +1311,7 @@ export default function ProductionOperationsPage() {
         )}
         {previewBusy && <p role="status" className="text-sm text-slate-600">Memeriksa vendor dan kesiapan Draft...</p>}
         {selectedBatch && !previewBusy && preview.length === 0 && (
-          <p className="text-sm text-slate-500">Draft belum memiliki baris yang dapat ditampilkan.</p>
+          <p className="text-sm text-slate-500">Draf belum memiliki baris yang dapat ditampilkan.</p>
         )}
         {!status?.enabled && (
           <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
@@ -1424,7 +1424,7 @@ export default function ProductionOperationsPage() {
                         className={button}
                         disabled={busy || !status?.enabled}
                         onClick={() => {
-                          if (!window.confirm("Buat PO DRAFT berdasarkan snapshot approval ini?")) return;
+                          if (!window.confirm("Buat PO DRAFT berdasarkan data saat persetujuan ini?")) return;
                           void run("PO DRAFT berhasil dibuat; stok dan PO historis tidak berubah.", async () => {
                             const { error: rpcError } = await supabase.rpc(
                               "wms_v43c_generate_purchase_orders",

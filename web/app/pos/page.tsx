@@ -757,7 +757,7 @@ export default function Store(){
  return <div className="flex min-h-screen" data-pos-full={full}><Sidebar/><main className="hp-pos hp-pos-workspace" data-step={step} data-tools={!!panel} data-reviewed={accepted||!!armed}>
  <CashierHeader mode="Reguler" context="Offline Store" name={access.cashier_name||"Nama akun belum diisi"} shift={!!access.shift} full={full} toggle={toggleScreen} panel={panel} showMore={panel!=="Struk transaksi"} moreDisabled={busy||!!armed} onMore={()=>showPanel(panel?"":"Lainnya")} onStock={!frozen&&!panel&&step<2?()=>{setCameraOpen(false);setQuickStock(true);window.scrollTo(0,0);}:undefined}/>
  {screenHint&&<p role="status">{screenHint}</p>}
- {!access.sales&&<p className="banner pilot"><b>Pilot · Penjualan terkunci</b> · Stok tidak dipesan.</p>}
+ {!access.sales&&<p className="banner pilot"><b>Uji coba · Penjualan terkunci</b> · Stok tidak dipesan.</p>}
  <Operations newTransaction={newTransaction} lastTicket={lastTicket} printable={accepted&&!!sample?.pilot} sample={sample} continuePayment={continuePayment} backToCart={backToCart} issue={promoIssue} tab={panel} setTab={showPanel} key={identity} desk={access} storage={storage} busy={busy} pending={!!pending||!!armed} refresh={refresh} run={run} rpc={rpc} block={setBlocked}/>
  {!pending&&<CashierSteps step={step} go={navigate} disabled={()=>!!armed}/>}
  {!panel&&access.sales&&!access.shift&&<div className="banner shiftStart"><div><b>Shift belum dibuka</b><p>Buka shift dengan modal awal aktual sebelum menerima pembayaran.</p></div><button type="button" disabled={frozen} onClick={()=>showPanel("Shift")}><ActionLabel icon="open">Buka shift</ActionLabel></button></div>}

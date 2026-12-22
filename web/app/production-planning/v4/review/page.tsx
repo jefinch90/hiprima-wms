@@ -299,7 +299,7 @@ export default function ProductionReviewV42() {
 
     if (batchError) throw new Error(batchError.message);
     if (!batch || batch.status !== "DRAFT") {
-      throw new Error("Draft tidak tersedia untuk diedit.");
+      throw new Error("Draf tidak tersedia untuk diedit.");
     }
 
     const { data: requests, error: requestError } = await db
@@ -389,7 +389,7 @@ export default function ProductionReviewV42() {
     setWorkspaceImportError("");
     let workspacePayload:WorkspacePayload|null=null;
     if(fromWorkspace){
-      if(batchId||dirty||Object.keys(edits).length||Object.keys(savedEdits).length||notes!==savedNotes||hasSimulationRequest){setWorkspaceImportError("Selesaikan atau simpan draft yang sedang dibuka sebelum memuat pilihan baru.");return;}
+      if(batchId||dirty||Object.keys(edits).length||Object.keys(savedEdits).length||notes!==savedNotes||hasSimulationRequest){setWorkspaceImportError("Selesaikan atau simpan draf yang sedang dibuka sebelum memuat pilihan baru.");return;}
       try{workspacePayload=workspaceRead(window.sessionStorage.getItem("hiprima.planning.v68.shortlist.v1"),Date.now());}catch(e){setWorkspaceImportError(e instanceof Error?e.message:"Pilihan tidak valid.");return;}
     }
     workspaceLoadLock.current=true;
@@ -781,7 +781,7 @@ export default function ProductionReviewV42() {
         throw new Error("Hasil validasi tidak lengkap atau tidak aman.");
       }
       if (result.batch_id && result.batch_id !== batchId) {
-        throw new Error("Hasil pemeriksaan berasal dari Draft yang berbeda.");
+        throw new Error("Hasil pemeriksaan berasal dari Draf yang berbeda.");
       }
 
       setPreflight(result);
@@ -795,7 +795,7 @@ export default function ProductionReviewV42() {
       const reason = e instanceof Error ? e.message : "Pemeriksaan server gagal.";
       setError(reason);
       setCheckResultError(reason);
-      setMessage("Draft belum berhasil divalidasi.");
+      setMessage("Draf belum berhasil divalidasi.");
     } finally {
       setChecking(false);
     }
@@ -981,7 +981,7 @@ export default function ProductionReviewV42() {
 
           if (updateError) throw new Error(updateError.message);
           if (!updatedBatch) {
-            throw new Error("Draft tidak tersedia untuk diperbarui.");
+            throw new Error("Draf tidak tersedia untuk diperbarui.");
           }
 
           nextSavedNotes = notes;
@@ -990,7 +990,7 @@ export default function ProductionReviewV42() {
             e instanceof Error ? e.message : "kesalahan tidak diketahui";
         }
       } else if (work.length === 0 && notes !== nextSavedNotes) {
-        notesFailure = "ID Draft tidak tersedia untuk menyimpan catatan.";
+        notesFailure = "ID Draf tidak tersedia untuk menyimpan catatan.";
       }
 
       setSavedEdits(nextSaved);
@@ -1082,7 +1082,7 @@ export default function ProductionReviewV42() {
         .single();
 
       if (batchError || !batch || batch.status !== "DRAFT") {
-        throw new Error("Draft tidak tersedia untuk diedit.");
+        throw new Error("Draf tidak tersedia untuk diedit.");
       }
 
       const lines: SavedLine[] = [];
@@ -1107,7 +1107,7 @@ export default function ProductionReviewV42() {
 
       if (!allLinesLoaded || lines.length === 0) {
         throw new Error(
-          "Baris Draft tidak dapat dimuat lengkap. Ringkasan Preview tidak tersedia."
+          "Baris Draf tidak dapat dimuat lengkap. Ringkasan Preview tidak tersedia."
         );
       }
 
@@ -1178,7 +1178,7 @@ export default function ProductionReviewV42() {
 
       if (unmatched > 0) {
         setError(
-          `${unmatched} SKU Draft tidak cocok dengan preview V4 ` +
+          `${unmatched} SKU Draf tidak cocok dengan preview V4 ` +
           "saat ini. Jangan ajukan approval."
         );
       }
@@ -1208,7 +1208,7 @@ export default function ProductionReviewV42() {
   const readinessLifecycleIssues: string[] = [];
   if (readiness) {
     if (proposedItems.length === 0) {
-      readinessLifecycleIssues.push("Draft belum memiliki SKU dengan jumlah usulan lebih dari nol.");
+      readinessLifecycleIssues.push("Draf belum memiliki SKU dengan jumlah usulan lebih dari nol.");
     } else {
       for (const productCode of proposedProductCodes) {
         const models = readinessModelsForDraft.filter(
@@ -1287,8 +1287,8 @@ export default function ProductionReviewV42() {
         </div>
 
         <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-          <strong>TAHAP DRAFT — APPROVAL BELUM AKTIF.</strong>
-          {" "}Simpan Draft tidak menambah stok, membuat PO,
+          <strong>TAHAP DRAF — APPROVAL BELUM AKTIF.</strong>
+          {" "}Simpan Draf tidak menambah stok, membuat PO,
           atau menyetujui produksi. Data penjualan perlu diperbarui,
           MOQ perlu divalidasi, dan incoming di luar simulasi
           harus direkonsiliasi sebelum pengajuan.
@@ -1306,7 +1306,7 @@ export default function ProductionReviewV42() {
           <button type="button" disabled={busy||!!batchId||dirty||Object.keys(edits).length>0||Object.keys(savedEdits).length>0||hasSimulationRequest} onClick={()=>void loadPreview(true)} className="rounded-xl bg-teal-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-40">Muat ulang pilihan (jika diperlukan)</button>
           <Link href="/production-planning/v4/" className="text-sm font-semibold text-teal-800 underline">Kembali ke rekomendasi</Link>
           {workspaceImportError&&<p role="alert" className="basis-full rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{workspaceImportError}</p>}
-          <p className="basis-full text-xs text-slate-500">Pilihan hanya berlaku 30 menit pada tab dan akun yang sama. Sistem membaca ulang data; tidak ada draft tersimpan otomatis.</p>
+          <p className="basis-full text-xs text-slate-500">Pilihan hanya berlaku 30 menit pada tab dan akun yang sama. Sistem membaca ulang data; tidak ada draf tersimpan otomatis.</p>
           <span className="text-sm text-slate-600" role="status">
             {message || "Muat simulasi untuk memulai."}
           </span>
@@ -1353,7 +1353,7 @@ export default function ProductionReviewV42() {
                 setPreflight(null);
                 setReadiness(null);
                 setCheckResultError("");
-                setMessage("Draft baru siap diedit.");
+                setMessage("Draf baru siap diedit.");
               }}
               className="rounded-lg border border-slate-300 px-4 py-2 text-sm disabled:opacity-40"
             >
@@ -1382,7 +1382,7 @@ export default function ProductionReviewV42() {
                 role="alert"
                 className="basis-full break-words rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800"
               >
-                Preview Draft tidak tersedia: {draftPreviewError}
+                Preview Draf tidak tersedia: {draftPreviewError}
               </p>
             )}
 
@@ -1429,7 +1429,7 @@ export default function ProductionReviewV42() {
                     Lihat Preview PO Draft
                   </Link>
                   <span className="text-xs text-slate-600">
-                    Preview read-only dari baris Draft tersimpan.
+                    Preview read-only dari baris Draf tersimpan.
                   </span>
                 </div>
               </div>
@@ -1518,7 +1518,7 @@ export default function ProductionReviewV42() {
               {checking ? "Sedang Memeriksa..." : "Periksa Kelayakan Produksi"}
             </button>
 
-            {batchId && !dirty && !busy && !checking && !checkingReadiness ? <Link href="/production-planning/v4/operations/" className="rounded-lg border border-teal-700 px-3 py-2 text-sm font-semibold text-teal-800">Ke Persetujuan →</Link> : <span className="px-2 text-xs text-slate-500">Simpan draft sebelum menuju Persetujuan.</span>}
+            {batchId && !dirty && !busy && !checking && !checkingReadiness ? <Link href="/production-planning/v4/operations/" className="rounded-lg border border-teal-700 px-3 py-2 text-sm font-semibold text-teal-800">Ke Persetujuan →</Link> : <span className="px-2 text-xs text-slate-500">Simpan draf sebelum menuju Persetujuan.</span>}
           </div>
           {checkResultError && (
             <section
@@ -1528,7 +1528,7 @@ export default function ProductionReviewV42() {
               <p className="font-bold">BELUM SIAP — pemeriksaan gagal dijalankan.</p>
               <p className="mt-1">{displayBlocker(checkResultError)}</p>
               <p className="mt-1 text-xs">
-                Pastikan Draft tersimpan, lalu ulangi. Jika berulang, minta Owner/Admin
+                Pastikan Draf tersimpan, lalu ulangi. Jika berulang, minta Owner/Admin
                 memeriksa pesan server ini.
               </p>
             </section>
@@ -2058,7 +2058,7 @@ export default function ProductionReviewV42() {
             )}
 
             <p className="mt-3 text-xs text-slate-600">
-              Hasil berdasarkan Draft tersimpan. Approval dan Generate PO
+              Hasil berdasarkan Draf tersimpan. Approval dan Generate PO
               tetap tidak aktif. Belum ada transaksi stok maupun PO.
             </p>
           </section>

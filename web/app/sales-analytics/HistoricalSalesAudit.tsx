@@ -290,7 +290,7 @@ function buildBackfillPlan(source: Row[], audit: Audit | null): BackfillPlan {
     return result;
   }
   if (audit.counts.AMBIGUOUS > 0) {
-    result.problem="Kunci ganda harus direview sebelum backfill.";
+    result.problem="Data ganda harus diperiksa sebelum melengkapi riwayat.";
     return result;
   }
   const candidates = audit.findings.filter(x=>x.status==="NEW_PERIOD");
@@ -608,7 +608,7 @@ export default function HistoricalSalesAudit({
 
       if (relevant.some(batch => batch.status !== "completed")) {
         throw new Error(
-          "Ada batch belum completed pada periode audit. " +
+          "Ada kelompok impor yang belum selesai pada periode audit. " +
           "Periksa riwayat import terlebih dahulu."
         );
       }
@@ -730,7 +730,7 @@ export default function HistoricalSalesAudit({
       for (let i=0;i<plan.groups.length;i++) {
         if (!alive.current) return;
         const group=plan.groups[i];
-        setProgress(`Backfill batch ${i+1}/${plan.groups.length}: ${integer(done)} baris tersimpan`);
+        setProgress(`Mengimpor kelompok riwayat ${i+1}/${plan.groups.length}: ${integer(done)} baris tersimpan`);
         const {data,error}=await supabase.rpc("backfill_iseller_period_v4",{
           p_source_sha256:source.hash,
           p_file_name:source.name,
@@ -747,9 +747,9 @@ export default function HistoricalSalesAudit({
       }
     } catch(e) {
       if (alive.current) {
-        setError(`Backfill berhenti. ${integer(done)} baris telah dikonfirmasi. `+
+        setError(`Impor riwayat berhenti. ${integer(done)} baris telah dikonfirmasi. `+
           `Jalankan audit ulang sebelum retry. ${e instanceof Error?e.message:"RPC gagal."}`);
-        setProgress("Backfill dihentikan; jangan mengulang batch tanpa audit.");
+        setProgress("Impor riwayat dihentikan; jangan ulangi kelompok data tanpa pemeriksaan.");
       }
     } finally {
       writeLock.current=false;
@@ -836,7 +836,7 @@ export default function HistoricalSalesAudit({
           {busy?"Memproses...":"Mulai Audit Histori"}
         </button>
         {[["Ringkasan","hp-v4-summary"],["Tren Bulanan","hp-v4-monthly"],
-          ["Channel","hp-v4-channel"],["Top SKU","hp-v4-sku"],["Audit & Backfill","hp-v4-audit"]].map(([label,id])=>(
+          ["Channel","hp-v4-channel"],["SKU Terlaris","hp-v4-sku"],["Audit dan Lengkapi Riwayat","hp-v4-audit"]].map(([label,id])=>(
           <a key={id} href={"#"+id} className="rounded-lg border px-3 py-2 text-sm">{label}</a>
         ))}
       </nav>
@@ -996,7 +996,7 @@ export default function HistoricalSalesAudit({
                 <th className="p-3">SKU</th>
                 <th className="p-3">Produk</th>
                 <th className="p-3">Net Unit</th>
-                <th className="p-3">Net Sales</th>
+                <th className="p-3">Penjualan Bersih</th>
               </tr>
             </thead>
             <tbody className="divide-y">
@@ -1170,13 +1170,13 @@ export default function HistoricalSalesAudit({
             </div>
 
             <section className="rounded-xl border border-violet-200 bg-violet-50 p-4">
-              <h3 className="font-bold">Historical Backfill Control Center</h3>
+              <h3 className="font-bold">Lengkapi Riwayat Penjualan</h3>
               <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
                 {[
                   ["Kandidat",integer(plan.count)],
-                  ["Net Sales",money(plan.net)],
-                  ["Batch atomik",integer(plan.groups.length)],
-                  ["Data terbaru (Regular)",integer(plan.newer)]
+                  ["Penjualan Bersih",money(plan.net)],
+                  ["Kelompok impor",integer(plan.groups.length)],
+                  ["Data terbaru (Reguler)",integer(plan.newer)]
                 ].map(([label,value])=>(
                   <div key={label} className="min-w-0 rounded-xl border bg-white p-3">
                     <p className="text-xs text-slate-600">{label}</p>
@@ -1187,7 +1187,7 @@ export default function HistoricalSalesAudit({
               {plan.problem && <p role="alert" className="mt-3 text-sm text-red-700">{plan.problem}</p>}
               {!!plan.groups.length && (
                 <details className="mt-4 rounded-xl border bg-white p-3">
-                  <summary className="cursor-pointer font-semibold text-sm">Preview semua batch</summary>
+                  <summary className="cursor-pointer font-semibold text-sm">Lihat semua kelompok data</summary>
                   <div className="mt-2 max-h-64 overflow-auto">
                     <table className="w-full text-left text-xs">
                       <thead><tr><th className="p-2">Periode</th><th className="p-2">Baris</th><th className="p-2">Net</th></tr></thead>
@@ -1206,7 +1206,7 @@ export default function HistoricalSalesAudit({
                 Missing, changed, rounding match, dan DB-only tidak ditulis. Setiap batch atomik;
                 bila gagal, audit ulang untuk melanjutkan. Pastikan file mencakup semua channel dan tanggal sehari penuh.
               </p>
-              {!production && <p className="mt-3 text-sm font-semibold text-amber-800">Localhost: simulasi saja. Penulisan backfill diblokir.</p>}
+              {!production && <p className="mt-3 text-sm font-semibold text-amber-800">Localhost: simulasi saja. Penyimpanan riwayat diblokir.</p>}
               {production && (
                 <label className="mt-3 flex items-start gap-2 text-sm">
                   <input type="checkbox" checked={approved} disabled={busy||!plan.count||!!plan.problem}
@@ -1216,7 +1216,7 @@ export default function HistoricalSalesAudit({
               )}
               <button type="button" disabled={!production||!approved||busy||!plan.count||!!plan.problem}
                 onClick={()=>void runBackfill()} className="mt-3 rounded-xl bg-violet-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-40">
-                Simpan Historical Backfill
+                Simpan Riwayat Penjualan
               </button>
             </section>
           </div>
