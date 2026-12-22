@@ -11,6 +11,7 @@ import Sidebar from "@/components/Sidebar";
 import { WarehouseScope, type WarehousePageProps } from "@/components/WarehouseScope";
 import { createClient } from "@/utils/supabase/client";
 import { ArrowLeftRight, Boxes, ClipboardCheck, Package, AlertTriangle, Printer, Search, Trash2 } from "lucide-react";
+import {displayKey,validateDisplayBatch,type DisplayBatch} from "@/utils/display-handoff";
 import {WmsSearchField,WmsActionIcon} from "@/components/wms/SearchControls";
 
 
@@ -22,7 +23,7 @@ type Warehouse = {warehouse_id:string;warehouse_key:string;warehouse_name:string
 type ReadRpc = "wms_control_state"|"wms_list_warehouses"|"wms_scoped_racks"|"get_transfer_destination_locations"|"search_transfer_skus"|"wms_transfer_list"|"wms_rack_transfer_destinations_v63"|"wms_transfer_capability_v63"|"wms_transfer_list_v63"|"wms_search_transfer_skus_v63";
 const READ_ONLY_RPCS:ReadRpc[]=["wms_control_state","wms_list_warehouses","wms_scoped_racks","get_transfer_destination_locations","search_transfer_skus","wms_transfer_list","wms_rack_transfer_destinations_v63","wms_transfer_capability_v63","wms_transfer_list_v63","wms_search_transfer_skus_v63"];
 type Control = {role:string;phase:string;warehouses:{id?:string;name?:string;key:string;is_active:boolean;can_operate:boolean}[]};
-type Line = {id:string;item:Sku; sources:Rack[];source:string;destinations:Rack[];destination:string;qty:string;confirmed:boolean};
+type Line = {id:string;item:Sku; sources:Rack[];source:string;destinations:Rack[];destination:string;qty:string;confirmed:boolean;displayRefill?:boolean;displayGroup?:string};
 type ShipmentLine = {line_id:string;variant_id:string;sku:string;qc:string;qty:number;remaining_qty?:number;received_qty?:number;from_rack:string;to_rack:string|null};
 type Shipment = {id:string;transfer_no:string;status:string;source_warehouse_id:string;destination_warehouse_id:string;source_name:string;destination_name:string;dispatched_at:string;received_at:string|null;can_receive:boolean;lines:ShipmentLine[];open_issues?:number;inspections?:{request_id:string;outcome:string;payload:unknown;acknowledged_at:string|null;acknowledgement:string|null}[]};
 type Inspection = {actual:string;issue:string;note:string};
@@ -40,11 +41,11 @@ function lineErrors(rows:Line[],mode:"rack"|"dispatch"):Record<string,string> {
   for(const l of rows){if(l.source){const key=l.item.variant_id+"|"+l.source;groups.set(key,[...(groups.get(key)??[]),l]);}}
   const errors:Record<string,string>={};
   for(const l of rows){const s=src(l),d=dst(l),n=qtyValue(l.qty);const g=groups.get(l.item.variant_id+"|"+l.source)??[];
-    if(!s)errors[l.id]="Pilih rak asal";
+    if(!s||(l.displayRefill&&!displaySource(s)))errors[l.id]=l.displayRefill?"Pilih rak asal Lt. 2":"Pilih rak asal";
     else if(!n)errors[l.id]="Isi qty bulat positif";
     else if(!Number.isSafeInteger(Number(s.qty_on_hand))||Number(s.qty_on_hand)<1||n>Number(s.qty_on_hand)||g.reduce((a,r)=>a+qtyValue(r.qty),0)>Number(s.qty_on_hand))errors[l.id]="Qty melebihi stok rak";
     else if(g.length>1)errors[l.id]="SKU dan rak asal berulang";
-    else if(mode==="rack"&&(!d||d.location_id===s.location_id||d.area_code!==s.area_code))errors[l.id]="Pilih rak tujuan dalam area yang sama";
+    else if(mode==="rack"&&(!d||d.location_id===s.location_id||d.area_code!==s.area_code||(l.displayRefill&&!displayDestination(d))))errors[l.id]=l.displayRefill?"Pilih rak display Lt. 1":"Pilih rak tujuan dalam area yang sama";
     else if(!l.confirmed)errors[l.id]="Konfirmasi lokasi fisik";
   }return errors;
 }
@@ -58,6 +59,8 @@ const startedPartial=(s:Shipment)=>s.status==="IN_TRANSIT"&&s.lines.some(l=>(l.r
 function monitorDocs(rows:Shipment[],mode:Mode,warehouse:string){return rows.filter(x=>mode==="dispatch"?x.source_warehouse_id===warehouse:x.destination_warehouse_id===warehouse);}
 function docMatches(s:Shipment,status:string,q:string){return (status==="all"||s.status===status)&&`${s.transfer_no} ${s.source_name} ${s.destination_name}`.toLowerCase().includes(q.trim().toLowerCase());}
 function intersectDestinations(legacy:Rack[],scoped:Rack[],s:Rack):Rack[]{const allow=new Set(scoped.filter(r=>r.area_code===s.area_code).map(r=>r.location_id));return legacy.filter(r=>r.location_id!==s.location_id&&r.area_code===s.area_code&&allow.has(r.location_id)).sort((a,b)=>Number(b.current_qty)-Number(a.current_qty)||a.location_code.localeCompare(b.location_code));}
+function displaySource(r:Rack){return /^(?:S2-R[0-9]{2}-[A-Z]|[0-9]{1,2}[A-Z])$/i.test(r.location_code.trim())||/^S2-R[0-9]{2}-[A-Z]$/i.test((r.location_name??"").split(" / ",1)[0].trim());}
+function displayDestination(r:Rack){return /^D1-(?:T(?:0[1-9]|1[0-8])|DINDING|RAK-HITAM|P0[1-5])$/i.test(r.location_code.trim())||/^LEMARI HIJAB [A-E]$/i.test(r.location_code.trim())||/^LEMARI HIJAB [A-E]$/i.test(r.location_name?.trim()??"");}
 function rackUsable(r:Rack){return !!r&&typeof r.location_id==="string"&&typeof r.location_code==="string"&&typeof r.area_code==="string";}
 function draftUsable(x:unknown):x is Draft { if(!x||typeof x!=="object")return false;const d=x as Draft;return d.v===1&&/^\d{4}-\d{2}-\d{2}$/.test(d.date)&&["rack","dispatch","receive"].includes(d.mode)&&[d.target,d.reference,d.notes].every(s=>typeof s==="string")&&Array.isArray(d.lines)&&d.lines.length<=200&&d.lines.every(l=>l&&typeof l.id==="string"&&l.item&&typeof l.item.variant_id==="string"&&typeof l.item.sku==="string"&&typeof l.item.product_name==="string"&&typeof l.qty==="string"&&typeof l.source==="string"&&typeof l.destination==="string"&&Array.isArray(l.sources)&&l.sources.every(rackUsable)&&Array.isArray(l.destinations)&&l.destinations.every(rackUsable))&&new Set(d.lines.map(l=>l.id)).size===d.lines.length&&(!d.receipt||(typeof d.receipt.id==="string"&&!!d.receipt.destinations&&typeof d.receipt.destinations==="object"&&Object.values(d.receipt.destinations).every(x=>typeof x==="string")&&(!d.receipt.checks||(typeof d.receipt.checks==="object"&&!Array.isArray(d.receipt.checks)&&Object.values(d.receipt.checks).every(inspectionValid)))));}
 // PURE HELPERS END
@@ -123,6 +126,28 @@ function ScopedPage({warehouseId,warehouseName,renderWarehousePicker}:WarehouseP
  const total=mode==="receive"?receiveRows.reduce((a,r)=>a+Number(r.qty||0),0):lines.reduce((a,l)=>a+qtyValue(l.qty),0);
  const unique=mode==="receive"?new Set(receiveRows.map(r=>r.variant_id)).size:new Set(lines.map(l=>l.item.variant_id)).size;
  const visible=lines.filter(l=>(filter==="all"||(filter==="ready"?!errors[l.id]:!!errors[l.id]))&&`${l.item.sku} ${l.item.product_name}`.toLowerCase().includes(gridQuery.toLowerCase().trim()));
+ const [displayHandoff,setDisplayHandoff]=useState("");
+ const displayHandoffChecked=useRef(false);
+ useEffect(()=>{
+  if(!usable||!account||displayHandoffChecked.current)return;
+  const params=new URLSearchParams(location.search),sku=params.get("displaySku"),requested=params.get("displayWarehouse"),kind=params.get("displayMode");
+  if(!requested||!["STORE","UTAMA"].includes(requested)||!["rack","dispatch","receive"].includes(kind??""))return;
+  const current=warehouses.find(w=>w.warehouse_id===warehouseId)?.warehouse_key;if(current!==requested)return;
+  displayHandoffChecked.current=true;
+  if(lines.length||reference||notes||receiveRows.length||selectedShipment||receiptSaved.current?.id||pending){setDisplayHandoff("Ada draft atau penerimaan yang masih berjalan. Draft tidak ditimpa. Selesaikan atau simpan dahulu, lalu buka Kontrol Display kembali.");return;}
+  const batchId=params.get("displayBatch");
+  if(batchId){
+   let handoff:unknown;try{handoff=JSON.parse(sessionStorage.getItem(displayKey(account))??"null")}catch{handoff=null}
+   if(!validateDisplayBatch(handoff,account,batchId)||handoff.warehouse!==requested||handoff.mode!==kind||(handoff.mode==="dispatch"&&storeOnly)){setDisplayHandoff("Daftar refill kedaluwarsa atau tidak valid. Buka kembali Kontrol Display.");return;}
+   void importDisplayBatch(handoff);
+   return;
+  }
+  if(kind==="receive"&&requested==="STORE"){setMode("receive");setDocumentState("idle");setDisplayHandoff("Dari Kontrol Display: pilih dokumen kiriman dan periksa jumlah fisik.");return;}
+  if(!sku||sku.length>80||/[\x00-\x1f]/.test(sku)||!((kind==="rack"&&requested==="STORE")||(kind==="dispatch"&&requested==="UTAMA"&&!storeOnly)))return;
+  setMode(kind as Mode);setQuery(sku);setResults([]);setReview(null);setSearchNote("");
+  const rack=params.get("displayRack")??"",qty=params.get("displayQty")??"";
+  setDisplayHandoff("Dari Kontrol Display: SKU "+sku+" sudah diisi. Cari lalu pilih rak "+rack.slice(0,80)+" · saran qty "+qty.slice(0,10)+" pcs. Konfirmasi fisik tetap wajib.");
+ },[usable,account,warehouseId,warehouses,lines.length,reference,notes,receiveRows.length,selectedShipment,pending,storeOnly]);
  async function rpc<T>(name:ReadRpc,args:Record<string,unknown>={}):Promise<T>{if(!READ_ONLY_RPCS.includes(name))throw Error("RPC tidak diizinkan dalam preview");const r=await db.rpc(name,args);if(r.error)throw r.error;return r.data as T;}
  async function readControl(){const [c,w]=await Promise.all([rpc<Control>("wms_control_state"),rpc<Warehouse[]>("wms_list_warehouses")]);if(!c?.role||!c.phase||!Array.isArray(c.warehouses)||!Array.isArray(w))throw Error("Status akses WMS tidak tersedia");if(live.current){setControl(c);setWarehouses(w);}const access=roleAllowed(c.role)&&w.some(x=>x.is_active&&x.warehouse_id===warehouseId&&c.warehouses.some(y=>y.key===x.warehouse_key&&y.is_active&&y.can_operate));if(!access)throw Error("Akses operasional gudang tidak tersedia");
  if(POSTING_RELEASE_APPROVED){try{const capability=await rpc<{version:string;ready:boolean}>("wms_transfer_capability_v63");if(live.current)setBackendReady(capability?.version==="6.3.1"&&capability.ready===true);}catch{if(live.current)setBackendReady(false);}}
@@ -132,6 +157,45 @@ function ScopedPage({warehouseId,warehouseName,renderWarehousePicker}:WarehouseP
  },[db,warehouseId]);
  useEffect(()=>{if(!key)return;setHydrated(false);try{const raw=localStorage.getItem(key);if(raw){const d:unknown=JSON.parse(raw);if(!draftUsable(d))throw Error("Draft lama tidak valid; tidak ditimpa");setMode(d.mode);setDate(d.date);setTarget(d.target);setReference(d.reference);setNotes(d.notes);setLines(d.lines.map(l=>({...l,confirmed:false})));receiptSaved.current=d.receipt;}else setDate(wibDate());setHydrated(true);}catch(e){setStorageIssue(errorText(e));}},[key]);
  useEffect(()=>{if(!key||!hydrated||storageIssue)return;try{if(mode==="receive"&&selectedShipment){receiptSaved.current={id:selectedShipment.id,destinations:Object.fromEntries(receiveRows.map(r=>[r.line_id,r.destination])),checks:Object.fromEntries(receiveRows.map(r=>[r.line_id,{actual:r.actual,issue:r.issue,note:r.note}]))};}const d:Draft={v:1,date,mode,target,reference,notes,lines,receipt:mode==="receive"?receiptSaved.current:undefined};localStorage.setItem(key,JSON.stringify(d));}catch{setStorageIssue("Draft tidak dapat disimpan. Periksa kapasitas browser.");}},[key,hydrated,storageIssue,mode,date,target,reference,notes,lines,selectedShipment,receiveRows]);
+ async function importDisplayBatch(batch:DisplayBatch){
+  await run(async()=>{
+   const r=await db.rpc("wms_display_control_v1",{p_scope_only:false});
+   if(r.error||!r.data?.scope?.allowed||!Array.isArray(r.data?.rows)||(batch.mode==="rack"?!r.data.scope.can_store:!r.data.scope.can_main))throw Error("Akses atau saldo refill belum dapat diperiksa.");
+   type Fresh={product_id:string;color_group:string;name:string;code:string;color:string|null;status:string;variants:{id:string;sku:string;size:string|null;racks:{id:string;bucket:string;qty:number}[]}[]};
+   const storeTarget=batch.mode==="dispatch"?targets.find(x=>x.warehouse_key==="STORE"):null;if(batch.mode==="dispatch"&&!storeTarget)throw Error("Gudang STORE tujuan belum tersedia");
+   const current=r.data.rows as Fresh[],needed=batch.mode==="rack"?"fill":"main",bucket=batch.mode==="rack"?"store":"main",next:Line[]=[],skipped:string[]=[];
+   // Same bounded parallel read pattern as transfer search. Preserve pick order.
+   for(let i=0;i<batch.items.length;i+=4){
+    const checked=await Promise.all(batch.items.slice(i,i+4).map(async(pick):Promise<{line:Line}|{skip:string}>=>{
+     const a=current.find(x=>x.product_id+":"+x.color_group===pick.key&&x.status===needed),v=a?.variants.find(x=>x.id===pick.variant&&x.sku===pick.sku);
+     if(!a||!v||!v.racks.some(x=>x.id===pick.source&&x.bucket===bucket&&x.qty>=pick.qty))return {skip:pick.sku+" (kebutuhan/stok berubah)"};
+     try{
+      const sources=(await sourceRacks(v.id)).filter(x=>v.racks.some(y=>y.id===x.location_id&&y.bucket===bucket&&y.qty>0)&&x.area_code.toUpperCase()==="NORMAL"&&(batch.mode!=="rack"||displaySource(x)));
+      const from=sources.find(x=>x.location_id===pick.source&&Number(x.qty_on_hand)>=pick.qty);
+      if(!from)return {skip:pick.sku+" (rak asal berubah)"};
+      const destinations=batch.mode==="rack"?(await destinationRacks(v.id,from)).filter(displayDestination):[];
+      if(batch.mode==="rack"&&!destinations.length)return {skip:pick.sku+" (rak display tujuan belum tersedia)"};
+      return {line:{id:crypto.randomUUID(),item:{variant_id:v.id,sku:v.sku,product_name:a.name,product_code:a.code,color:a.color,size:v.size},sources,source:from.location_id,destinations,destination:destinations.length===1?destinations[0].location_id:"",qty:String(pick.qty),confirmed:false,displayRefill:batch.mode==="rack",displayGroup:pick.key}};
+     }catch{return {skip:pick.sku+" (cek stok gagal)"};}
+    }));
+    for(const item of checked){if("line" in item)next.push(item.line);else skipped.push(item.skip);}
+    if(!live.current)return;
+   }
+   if(!live.current)return;
+   if(next.length){setMode(batch.mode);setLines(next);setDate(wibDate());setQuery("");setResults([]);setReview(null);setSearchNote("");setFilter("all");setGridQuery("");if(storeTarget)setTarget(storeTarget.warehouse_id);}
+   sessionStorage.removeItem(displayKey(account));
+   setDisplayHandoff("Kontrol Display: "+next.length+" SKU masuk draft; "+skipped.length+" dilewati. "+(batch.mode==="rack"?"Pilih rak display tujuan dan cek fisik.":"Cek fisik lalu kirim resmi ke STORE.")+(skipped.length?" Dilewati: "+skipped.join(", ")+". Kembali ke Kontrol Display untuk muat ulang.":""));
+  });
+ }
+ async function recheckDisplayNeeds(){
+  const picked=lines.filter(l=>typeof l.displayGroup==="string"&&l.displayGroup);
+  if(!picked.length||mode==="receive")return; // unchanged regular transfer/receipt
+  const response=await db.rpc("wms_display_control_v1",{p_scope_only:false});
+  if(response.error||!response.data?.scope?.allowed||!Array.isArray(response.data?.rows))throw Error("Kebutuhan refill belum bisa diperiksa. Jangan posting; muat ulang.");
+  const needed=mode==="rack"?"fill":"main",bucket=mode==="rack"?"store":"main";
+  const invalid=picked.filter(l=>!response.data.rows.some((r:{product_id:string;color_group:string;status:string;variants:{id:string;racks:{id:string;bucket:string;qty:number}[]}[]})=>r.product_id+":"+r.color_group===l.displayGroup&&r.status===needed&&r.variants.some(v=>v.id===l.item.variant_id&&v.racks.some(x=>x.id===l.source&&x.bucket===bucket&&x.qty>=qtyValue(l.qty)))));
+  if(invalid.length){setReview(null);throw Error("Kebutuhan display berubah: "+invalid.map(l=>l.item.sku).join(", ")+". Hapus baris ini dan cek Kontrol Display kembali; tidak ada posting.");}
+ }
  function invalidate(){setReview(null);setErr("");}
  async function run(fn:()=>Promise<void>){if(lock.current||!allowed)return;lock.current=true;setBusy(true);setErr("");try{await fn();}catch(e){if(live.current)setErr(errorText(e));}finally{lock.current=false;if(live.current)setBusy(false);}}
  function update(id:string,patch:Partial<Line>){invalidate();setLines(old=>old.map(l=>l.id===id?{...l,...patch}:l));}
@@ -141,7 +205,7 @@ function ScopedPage({warehouseId,warehouseName,renderWarehousePicker}:WarehouseP
  useEffect(()=>{if(busy||!focusNewQty.current)return;const el=document.getElementById(`qty-${focusNewQty.current}`);if(el instanceof HTMLInputElement&&!el.disabled){focusNewQty.current=null;el.focus();el.select();}},[busy,lines]);
  useEffect(()=>{if(searchNote!=="SKU berhasil ditambahkan")return;const t=window.setTimeout(()=>setSearchNote(""),2200);return()=>window.clearTimeout(t);},[searchNote]);
  async function add(item:Sku){if(!usable||lines.length>=200)return;invalidate();await run(async()=>{const racks=await sourceRacks(item.variant_id);if(!racks.length)throw Error("Tidak ada stok tersedia di gudang aktif untuk SKU ini.");const remaining=racks.filter(r=>!lines.some(l=>l.item.variant_id===item.variant_id&&l.source===r.location_id));if(!remaining.length)throw Error("Semua rak asal SKU ini sudah ada di daftar.");const s=remaining.length===1?remaining[0]:null;const destinations=s&&mode==="rack"?await destinationRacks(item.variant_id,s):[];const id=crypto.randomUUID();setLines(old=>[...old,{id,item:{variant_id:item.variant_id,sku:item.sku,product_name:item.product_name,product_code:item.product_code,color:item.color,size:item.size},sources:racks,source:s?.location_id??"",destinations,destination:"",qty:"",confirmed:false}]);setQuery("");setResults([]);setSearchNote("SKU berhasil ditambahkan");setFilter("all");setGridQuery("");focusNewQty.current=id;});}
- async function selectSource(l:Line,id:string){if(!usable)return;update(l.id,{source:id,destination:"",destinations:[],confirmed:false});if(!id||mode!=="rack")return;await run(async()=>{const s=l.sources.find(x=>x.location_id===id);if(!s)throw Error("Rak asal tidak valid");const d=await destinationRacks(l.item.variant_id,s);setLines(old=>old.map(x=>x.id===l.id&&x.source===id?{...x,destinations:d}:x));});}
+ async function selectSource(l:Line,id:string){if(!usable)return;update(l.id,{source:id,destination:"",destinations:[],confirmed:false});if(!id||mode!=="rack")return;await run(async()=>{const s=l.sources.find(x=>x.location_id===id);if(!s)throw Error("Rak asal tidak valid");const d=(await destinationRacks(l.item.variant_id,s)).filter(x=>!l.displayRefill||displayDestination(x));setLines(old=>old.map(x=>x.id===l.id&&x.source===id?{...x,destinations:d}:x));});}
  function changeMode(next:Mode){if(busy||next===mode)return;if(mode!=="receive"&&(lines.length||reference||notes)&&!window.confirm("Ganti jenis transfer dan kosongkan draft ini?"))return;if(mode==="receive"&&receiveRows.length&&!window.confirm("Tinggalkan pilihan rak penerimaan ini?"))return;invalidate();receiptSaved.current=undefined;setMode(next);setPartial("");setLines([]);setReceiveRows([]);setSelectedShipment(null);setShipments([]);setDocumentState("idle");setDocumentQuery("");setDocFilter("all");setOptionalOpen(false);setExpanded([]);setTarget("");setQuery("");setResults([]);setSearchNote("");setReference("");setNotes("");setDate(wibDate());setFilter("all");setGridQuery("");}
  function resetDraft(){if(!window.confirm("Hapus seluruh draft transfer ini? Stok tidak berubah."))return;invalidate();receiptSaved.current=undefined;setLines([]);setReceiveRows([]);setSelectedShipment(null);setReference("");setNotes("");setTarget("");setDate(wibDate());setQuery("");setResults([]);setSearchNote("");setGridQuery("");setFilter("all");}
  async function loadShipments(){if(!usable||lock.current)return;invalidate();setDocumentState("loading");await run(async()=>{try{const r=await rpc<Shipment[]>(POSTING_RELEASE_APPROVED?"wms_transfer_list_v63":"wms_transfer_list");if(!Array.isArray(r))throw Error("Daftar transfer tidak valid");setShipments(monitorDocs(r,mode,warehouseId));setDocumentState("ready");}catch(e){setShipments([]);setDocumentState("error");throw e;}});}
@@ -164,7 +228,8 @@ function ScopedPage({warehouseId,warehouseName,renderWarehousePicker}:WarehouseP
    const rows:Review["rows"]=[];for(const l of receiveRows){const current=s.lines.find(x=>x.line_id===l.line_id&&x.variant_id===l.variant_id&&x.qty===l.qty&&x.qc===l.qc);if(!current)throw Error("Detail dokumen berubah");const r=await rpc<Rack[]>("wms_scoped_racks",{p_warehouse_id:warehouseId,p_variant_id:l.variant_id,p_area_code:l.qc,p_positive_only:false});const d=Array.isArray(r)?r.find(x=>x.location_id===l.destination):null;if(!d)throw Error("Rak tujuan tidak lagi tersedia");rows.push({sku:l.sku,product:"",from:l.from_rack,to:d.location_code,qty:l.qty,qc:l.qc});}setReview({mode,date,source:s.source_name,target:warehouseName,reference:s.transfer_no,notes:"",rows});return;
  }
  if(!lines.length||lines.length>200||Object.keys(errors).length)throw Error("Lengkapi seluruh baris transfer");const dest=ws.find(w=>w.is_active&&w.warehouse_id===target&&w.warehouse_id!==warehouseId);if(mode==="dispatch"&&!dest)throw Error("Gudang tujuan tidak valid atau tidak tersedia untuk akun ini");
- const refreshed:Line[]=[];for(const l of lines){const sources=await sourceRacks(l.item.variant_id);const s=sources.find(x=>x.location_id===l.source);const destinations=s&&mode==="rack"?await destinationRacks(l.item.variant_id,s):[];refreshed.push({...l,sources,destinations});}setLines(refreshed);if(Object.keys(lineErrors(refreshed,effectiveMode)).length)throw Error("Stok atau rak berubah. Periksa baris yang perlu koreksi.");
+ await recheckDisplayNeeds();
+ const refreshed:Line[]=[];for(const l of lines){const sources=(await sourceRacks(l.item.variant_id)).filter(x=>!l.displayRefill||displaySource(x));const s=sources.find(x=>x.location_id===l.source);const destinations=s&&mode==="rack"?(await destinationRacks(l.item.variant_id,s)).filter(x=>!l.displayRefill||displayDestination(x)):[];refreshed.push({...l,sources,destinations});}setLines(refreshed);if(Object.keys(lineErrors(refreshed,effectiveMode)).length)throw Error("Stok atau rak berubah. Periksa baris yang perlu koreksi.");
  setReview({mode,date,source:warehouseName,target:mode==="rack"?warehouseName:dest!.warehouse_name,reference,notes,rows:refreshed.map(l=>({sku:l.item.sku,product:l.item.product_name,from:src(l)!.location_code,to:mode==="rack"?dst(l)!.location_code:"Ditentukan saat diterima",qty:qtyValue(l.qty),qc:src(l)!.area_code}))});});}
  async function submitWrite(kind:"normal"|"issue"|"retry"|"ack",ackId?:string){
  if(!canWrite||lock.current||!pendingKey||(!pending&&kind==="retry")||(pending&&kind!=="retry"))return;
@@ -181,7 +246,7 @@ function ScopedPage({warehouseId,warehouseName,renderWarehousePicker}:WarehouseP
   if(c.phase!=="LIVE"||!roleAllowed(c.role)||!c.warehouses.some(w=>w.id===warehouseId&&w.is_active&&w.can_operate)||cap?.version!=="6.3.1"||cap.ready!==true)throw Error("Backend belum siap atau hak akses berubah");
   const saved=localStorage.getItem(pendingKey);let task:PendingWrite;
   if(saved){const v:unknown=JSON.parse(saved);if(!pendingValid(v,account,warehouseId)||kind!=="retry"||v.id!==pending?.id||JSON.stringify(v)!==JSON.stringify(pending))throw Error("Ada request tersimpan. Muat ulang dan gunakan retry yang sama");task=v;}
-  else {if(kind==="retry")throw Error("Request sudah tidak tersedia; muat ulang histori");if(date!==wibDate()&&kind!=="ack")throw Error("Tanggal draft berubah; periksa ulang");const id=kind==="ack"?ackId!:crypto.randomUUID();const payload=kind==="ack"?{name:"wms_ack_transfer_issue_v63" as const,args:{p_request_id:id,p_note:ackNote}}:requestArgs(mode,warehouseId,target,reference,notes,lines,selectedShipment,receiveRows,kind==="issue",id);task={v:1,account,warehouse:warehouseId,id,...payload};localStorage.setItem(pendingKey,JSON.stringify(task));setPending(task);}
+  else {if(kind==="retry")throw Error("Request sudah tidak tersedia; muat ulang histori");if(kind==="normal"&&mode!=="receive")await recheckDisplayNeeds();if(date!==wibDate()&&kind!=="ack")throw Error("Tanggal draft berubah; periksa ulang");const id=kind==="ack"?ackId!:crypto.randomUUID();const payload=kind==="ack"?{name:"wms_ack_transfer_issue_v63" as const,args:{p_request_id:id,p_note:ackNote}}:requestArgs(mode,warehouseId,target,reference,notes,lines,selectedShipment,receiveRows,kind==="issue",id);task={v:1,account,warehouse:warehouseId,id,...payload};localStorage.setItem(pendingKey,JSON.stringify(task));setPending(task);}
   if(!WRITE_RPCS.includes(task.name))throw Error("RPC posting tidak diizinkan");
   const response=await db.rpc(task.name,task.args);if(response.error)throw Error("Request dipertahankan untuk retry/review: "+errorText(response.error));
   const result=response.data as {request_id?:string;id?:string;status?:string;inspection?:string;transfer_no?:string;reference_no?:string}|null;
@@ -203,7 +268,7 @@ function ScopedPage({warehouseId,warehouseName,renderWarehousePicker}:WarehouseP
  const canReview=usable&&!stale&&date===today&&count>0&&ready===count&&(mode!=="dispatch"||targets.some(x=>x.warehouse_id===target))&&(mode!=="receive"||!!selectedShipment);
  const metrics=mode==="receive"?[{label:"Dalam perjalanan (dokumen)",value:waiting.length,icon:Boxes},{label:"Qty dalam perjalanan",value:waiting.reduce((n,s)=>n+(Array.isArray(s.lines)?s.lines.reduce((a,r)=>a+remainingQty(r),0):0),0),icon:Package},{label:"Diterima (dokumen)",value:delivered.length,icon:ClipboardCheck},{label:"Baris perlu koreksi (dipilih)",value:count-ready,icon:AlertTriangle}]:[{label:"Total SKU",value:unique,icon:Boxes},{label:"Total Qty",value:total,icon:Package},{label:"Siap diperiksa",value:ready,icon:ClipboardCheck},{label:"Perlu koreksi",value:count-ready,icon:AlertTriangle}];
  return <div className="min-h-screen bg-wms-cloud text-wms-ocean"><div className="flex min-h-screen w-full min-w-0"><Sidebar/><main data-wms-v661="wms-v661-transfer-ready" data-wms-module="movement" data-hp-v6="stock-movement" data-hp-v4-main="" className="w-full min-w-0 flex-1 p-3 md:p-5"><div className="mx-auto max-w-[1440px] space-y-3">
- <header className={panel+" flex flex-wrap items-center justify-between gap-2"}><div><p className="text-xs font-bold uppercase tracking-wide text-wms-teal">Pergerakan stok · V6.3.2</p><h1 data-wms-page-title="" className="text-[26px] font-bold leading-tight">Smart Transfer</h1><p className="text-sm text-slate-600">Pindahkan barang dengan kontrol lokasi, qty dan status pengiriman.</p></div><Link href="/stock-movement/" className={btn}><ArrowLeftRight size={15}/> Pergerakan stok</Link></header>
+ <header className={panel+" flex flex-wrap items-center justify-between gap-2"}><div><p className="text-xs font-bold uppercase tracking-wide text-wms-teal">Pergerakan stok · V6.3.2</p><h1 data-wms-page-title="" className="text-[26px] font-bold leading-tight">Smart Transfer</h1><p className="text-sm text-slate-600">Pindahkan barang dengan kontrol lokasi, qty dan status pengiriman.</p></div><Link href="/stock-movement/" className={btn}><ArrowLeftRight size={15}/> Pergerakan stok</Link></header>{displayHandoff&&<p role="status" className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-sm text-teal-900">{displayHandoff}</p>}
  <section className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950" role="status">{!POSTING_RELEASE_APPROVED?<><b>Release belum aktif.</b> Posting transaksi terkunci.</>:!control?<><b>Memuat status WMS.</b> Posting transaksi terkunci.</>:!allowed?<><b>Akses operasional gudang ditolak.</b> Posting transaksi terkunci.</>:control.phase==="PREPARATION"?<><b>PREPARATION — Transaksi stok terkunci</b> — Sistem sedang dalam tahap persiapan operasional. Posting transaksi akan tersedia setelah WMS resmi Go Live, sesuai hak akses. {account&&!backendReady&&"Kesiapan backend belum terverifikasi."}</>:control.phase!=="LIVE"?<><b>Transaksi stok terkunci.</b> Fase server: {control.phase}.</>:!backendReady?<><b>Backend Transfer belum siap.</b> Posting transaksi terkunci. Muat ulang halaman atau hubungi admin.</>:storageIssue?<><b>Posting terkunci.</b> Periksa penyimpanan draft atau request pending.</>:!hydrated||!account?<><b>Memuat akses dan draft.</b> Posting transaksi terkunci.</>:<><b>LIVE — Posting tersedia sesuai akses.</b> Periksa fisik sebelum posting.</>}</section>
  {proof&&proof.scope===pendingKey&&allowed&&!pending&&<PostingProof proof={proof}/>}
  {postMessage&&<div role="status" className="rounded-lg border border-teal-200 bg-teal-50 p-3 text-sm">{postMessage}</div>}{pending&&<div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">Request belum terkonfirmasi: {pending.id}. Jangan buat transaksi baru. <button type="button" disabled={!canWrite} className={btn} onClick={()=>void submitWrite("retry")}>Retry request yang sama</button></div>}{err&&<div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900">{err}</div>}{storageIssue&&<div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm">{storageIssue}</div>}

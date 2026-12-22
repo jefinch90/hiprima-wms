@@ -59,7 +59,10 @@ export function WarehouseScope({
           if(["sales_coordinator","operational_manager"].includes(data.role))list=list.filter(w=>w.warehouse_key==="STORE");
         }
         const available = list.filter(w => w.is_active);
+        // Optional read-only navigation from Kontrol Display. Scope is still filtered above.
+        const displayTarget=location.pathname.replace(/\/$/,"").endsWith("/stock-movement/transfer")?new URLSearchParams(location.search).get("displayWarehouse"):null;
         const preferred =
+          ((displayTarget==="STORE"||displayTarget==="UTAMA")?available.find(w=>w.warehouse_key===displayTarget):undefined) ??
           available.find(w => w.warehouse_key === "UTAMA") ??
           available[0];
 
