@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useMemo,useState} from "react";
-import {Sparkles,Plus,Save,Search,Trash2,ChevronUp,ChevronDown,Image as PhotoIcon,RefreshCw} from "lucide-react";
+import {Sparkles,Plus,Save,Search,Trash2,ChevronUp,ChevronDown,Image as PhotoIcon,RefreshCw,CalendarDays,CheckCircle2,Package,GripVertical} from "lucide-react";
 import {createClient} from "@/utils/supabase/client";
 import {photoPath} from "../pos/ProductPhoto";
 import {WmsSearchField} from "@/components/wms/SearchControls";
@@ -23,7 +23,7 @@ export default function FocusEditor({store}:{store:string}){
  const call=async(op:string,extra:object={})=>{const {data,error}=await db.rpc("wms_pos_focus_v1",{op,p:{store,...extra}});if(error)throw Error(error.message);return data;};
  async function load(){setBusy(true);setNotice("");setRevision(null);try{
   const data=await call("list");if(!Array.isArray(data?.groups)||!Number.isSafeInteger(data.revision))throw Error("Data tidak valid");
-  setGroups(data.groups);setRevision(data.revision);setCatalog(Object.fromEntries((data.catalog??[]).map((p:Product)=>[p.id,p])));setDirty(false);setPick(null);setQuery("");setResults([]);
+  setGroups(data.groups);setRevision(data.revision);setCatalog(Object.fromEntries((data.catalog??[]).map((p:Product)=>[p.id,p])));setDirty(false);setPick(data.groups.length?0:null);setQuery("");setResults([]);
  }catch{setNotice("Pengaturan Produk Fokus belum bisa dibuka. Periksa akses atau muat ulang.");}finally{setBusy(false);}}
  useEffect(()=>{void load();},[store]); // Each authorized store mounts its own editor.
  useEffect(()=>{
@@ -34,53 +34,72 @@ export default function FocusEditor({store}:{store:string}){
  },[query,pick,store]);
  const total=groups.reduce((n,g)=>n+g.products.length,0);
  const change=(i:number,v:Partial<Group>)=>{setGroups(prev=>prev.map((g,j)=>i===j?{...g,...v}:g));setDirty(true);};
- const resetPick=()=>{setPick(null);setQuery("");setResults([]);};
- function reorder(i:number,j:number){setGroups(prev=>move(prev,i,j));setDirty(true);resetPick();}
- function remove(i:number){if(!window.confirm("Hapus grup beserta daftar produk dari pengaturan? Perubahan berlaku setelah Simpan."))return;setGroups(prev=>prev.filter((_,j)=>i!==j));setDirty(true);resetPick();}
+ const resetPick=(next:number|null)=>{setPick(next);setQuery("");setResults([]);};
+ function reorder(i:number,j:number){setGroups(prev=>move(prev,i,j));setDirty(true);resetPick(j);}
+ function remove(i:number){if(!window.confirm("Hapus grup beserta daftar produk dari pengaturan? Perubahan berlaku setelah Simpan."))return;setGroups(prev=>prev.filter((_,j)=>i!==j));setDirty(true);resetPick(groups.length>1?Math.min(i,groups.length-2):null);}
  async function save(){
   if(revision===null||busy)return;setNotice("");
   if(groups.some(g=>!g.title.trim()||g.title.trim().length>60||g.active&&!g.products.length||g.start&&g.end&&g.start>g.end)||new Set(groups.map(g=>g.title.trim().toLowerCase())).size!==groups.length){setNotice("Isi judul unik, produk pada grup aktif, dan periode yang benar.");return;}
   setBusy(true);try{
    const data=await call("save",{revision,groups});
    if(!Number.isSafeInteger(data?.revision)||!Array.isArray(data.groups))throw Error("Respons simpan tidak valid");
-   setRevision(data.revision);setGroups(data.groups);setDirty(false);resetPick();setNotice("Tersimpan. Produk Fokus mengikuti stok siap jual STORE dan periode tampil.");
+   setRevision(data.revision);setGroups(data.groups);setDirty(false);resetPick(data.groups.length?Math.min(pick??0,data.groups.length-1):null);setNotice("Tersimpan. Produk Fokus mengikuti stok siap jual STORE dan periode tampil.");
   }catch(e){setNotice(e instanceof Error&&e.message.includes("Pengaturan berubah")?e.message:"Tidak dapat menyimpan pengaturan. Muat ulang sebelum mencoba lagi.");}finally{setBusy(false);}
  }
- return <div className="space-y-4">
-  <div className="rounded-xl border border-teal-200 bg-teal-50 p-4">
-   <h2 className="flex items-center gap-2 text-xl font-bold text-teal-900"><Sparkles size={22}/> Produk Fokus POS</h2>
-   <p className="mt-1 text-sm text-teal-900">Atur judul grup dan daftar produk yang ingin ditawarkan kasir. Tidak mengubah harga, promo, stok atau transaksi. Hanya produk dengan stok siap jual yang muncul di POS Reguler.</p>
-   <div className="mt-3 flex flex-wrap gap-2 items-center">
-    <button type="button" className={button} disabled={busy||revision===null||groups.length>=6} onClick={()=>{setGroups(g=>[...g,newGroup()]);setDirty(true);resetPick();}}><Plus size={17}/> Tambah grup</button>
-    <button type="button" className={button} disabled={busy} onClick={()=>{if(!dirty||window.confirm("Abaikan perubahan yang belum disimpan?"))void load();}}><RefreshCw size={16}/> Muat ulang</button>
-    <button type="button" className="inline-flex items-center gap-2 rounded-lg bg-teal-800 px-4 py-2 text-white font-bold disabled:opacity-50" disabled={busy||revision===null||!dirty} onClick={()=>void save()}><Save size={17}/> Simpan pengaturan</button>
-    <small>{groups.length}/6 grup · {total}/24 produk {dirty?"· Belum disimpan":""}</small>
+ const g=pick===null?undefined:groups[pick];
+ const current=pick??0;
+ function addGroup(){setGroups(prev=>[...prev,newGroup()]);setDirty(true);resetPick(groups.length);}
+ const period=(row:Group)=>!row.start&&!row.end?"Tanpa batas waktu":(row.start?row.start.split("-").reverse().join("/"):"Sekarang")+" – "+(row.end?row.end.split("-").reverse().join("/"):"Tanpa batas");
+ return <div className="space-y-3">
+  <div className="rounded-xl border border-slate-200 bg-white p-4">
+   <div className="flex flex-wrap items-center justify-between gap-3">
+    <div><h2 className="flex items-center gap-2 text-xl font-bold text-teal-900"><Sparkles size={21}/> Produk Fokus POS</h2><p className="mt-1 text-sm text-slate-600">Atur rekomendasi produk untuk kasir. Harga dan stok tidak berubah.</p></div>
+    <div className="flex flex-wrap items-center gap-2"><span className={dirty?"rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900":"rounded-full bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-900"}>{dirty?"Belum disimpan":"Tersimpan"}</span>
+     <button type="button" className={button} disabled={busy} onClick={()=>{if(!dirty||window.confirm("Abaikan perubahan yang belum disimpan?"))void load();}}><RefreshCw size={16}/> Muat ulang</button>
+     <button type="button" className="inline-flex items-center gap-2 rounded-lg bg-teal-800 px-4 py-2 text-white font-bold disabled:opacity-50" disabled={busy||revision===null||!dirty} onClick={()=>void save()}><Save size={17}/> Simpan pengaturan</button>
+    </div>
    </div>
+   <div className="mt-3 flex flex-wrap gap-2 text-sm"><span className="rounded-lg bg-slate-50 px-3 py-2"><b>{groups.length}/6</b> grup</span><span className="rounded-lg bg-slate-50 px-3 py-2"><b>{total}/24</b> produk</span><span className="rounded-lg bg-teal-50 px-3 py-2 text-teal-900"><b>{groups.filter(x=>x.active).length}</b> grup diaktifkan</span></div>
   </div>
   {notice&&<p role="status" className="rounded-lg border border-slate-200 bg-white p-3 text-sm font-semibold">{notice}</p>}
-  {!groups.length&&revision!==null&&<p className="rounded-xl border border-dashed p-5 text-center text-slate-600">Belum ada grup. Klik Tambah grup untuk mulai.</p>}
-  {groups.map((g,i)=><div key={i} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-   <fieldset disabled={busy||revision===null} className="space-y-3">
-    <div className="flex flex-wrap justify-between items-center gap-2"><h3 className="font-bold">Grup {i+1}{g.title.trim()?" · "+g.title:""}</h3><div className="flex gap-1">
-     <button type="button" className={button} disabled={i===0} aria-label="Naikkan urutan grup" onClick={()=>reorder(i,i-1)}><ChevronUp size={16}/></button>
-     <button type="button" className={button} disabled={i===groups.length-1} aria-label="Turunkan urutan grup" onClick={()=>reorder(i,i+1)}><ChevronDown size={16}/></button>
-     <button type="button" className={button} onClick={()=>remove(i)}><Trash2 size={15}/> Hapus grup</button></div></div>
-    <div className="grid gap-3 sm:grid-cols-2">
-     <label className="text-sm font-medium">Judul grup<input value={g.title} maxLength={60} placeholder="Contoh: New Product" className={field} onChange={e=>change(i,{title:e.target.value})}/></label>
-     <label className="text-sm font-medium flex items-center gap-2"><input type="checkbox" checked={g.active} onChange={e=>change(i,{active:e.target.checked})}/> Aktifkan grup di POS</label>
-     <label className="text-sm">Mulai tampil (opsional)<input type="date" className={field} value={g.start} onChange={e=>change(i,{start:e.target.value})}/></label>
-     <label className="text-sm">Tampil sampai (opsional)<input type="date" className={field} value={g.end} onChange={e=>change(i,{end:e.target.value})}/></label>
-    </div>
-    <p className="text-xs text-slate-600">Kosongkan periode jika tidak ada batas waktu. Tanggal mengikuti WIB; tanggal akhir termasuk hari terakhir.</p>
-    <div className="flex justify-between items-center"><h4 className="font-semibold">Produk dipilih ({g.products.length}/8)</h4><button className={button} type="button" disabled={g.products.length>=8||total>=24} onClick={()=>{if(pick===i)resetPick();else{setPick(i);setQuery("");setResults([]);}}}><Search size={16}/> {pick===i?"Tutup pencarian":"Pilih produk"}</button></div>
-    {pick===i&&<div className="rounded-lg border border-teal-200 p-3 bg-teal-50">
-     <WmsSearchField className={field} placeholder="Ketik kode, SKU atau nama produk" aria-label="Cari master produk" value={query} onChange={e=>setQuery(e.target.value)} onClear={()=>setQuery("")}/>
-     {searching&&<p className="text-sm">Mencari…</p>}
-     {!searching&&query.trim().length>=2&&!results.length&&<p className="text-sm">Tidak ada hasil.</p>}
-     <div className="max-h-80 overflow-y-auto">{results.map(p=><div key={p.id} className="flex items-center justify-between gap-2 border-b border-teal-100 py-2"><Thumb product={p}/><div className="flex-1 min-w-0"><b className="break-words">{p.name}</b><p className="text-xs">{p.code}</p></div><button type="button" className={button} disabled={g.products.includes(p.id)||g.products.length>=8||total>=24} onClick={()=>{setCatalog(prev=>({...prev,[p.id]:p}));change(i,{products:[...g.products,p.id]});}}><Plus size={15}/>{g.products.includes(p.id)?"Terpilih":"Tambah"}</button></div>)}</div>
-    </div>}
-    <div>{g.products.map((id,j)=>{const p=catalog[id];return <div className="flex items-center gap-2 border-b border-slate-100 py-2" key={id}><Thumb product={p}/><div className="flex-1 min-w-0"><b className="break-words">{p?.name??"Produk tidak tersedia"}</b><p className="text-xs">{p?.code??id}{p?.active===false?" · Nonaktif":""}</p></div><button type="button" className={button} disabled={j===0} aria-label="Naikkan produk" onClick={()=>change(i,{products:move(g.products,j,j-1)})}><ChevronUp size={15}/></button><button type="button" className={button} disabled={j===g.products.length-1} aria-label="Turunkan produk" onClick={()=>change(i,{products:move(g.products,j,j+1)})}><ChevronDown size={15}/></button><button type="button" className={button} aria-label="Hapus produk dari grup" onClick={()=>change(i,{products:g.products.filter(x=>x!==id)})}><Trash2 size={15}/></button></div>;})}</div>
-   </fieldset>
-  </div>)}
+  <div className="grid gap-3 lg:grid-cols-[minmax(210px,27%)_minmax(0,1fr)] items-start">
+   <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
+    <div className="flex items-center justify-between gap-2"><h3 className="font-bold">Daftar grup</h3><button type="button" className={button} disabled={busy||revision===null||groups.length>=6} onClick={addGroup}><Plus size={16}/> Grup</button></div>
+    {groups.length===0&&revision!==null&&<p className="text-sm text-slate-600 p-2">Belum ada grup. Klik + Grup.</p>}
+    {groups.map((row,i)=><button key={i} type="button" disabled={busy} aria-pressed={pick===i} onClick={()=>resetPick(i)} className={"w-full text-left rounded-lg border px-3 py-2.5 "+(pick===i?"border-teal-700 bg-teal-50 text-teal-900":"border-slate-200 bg-white text-slate-700")}>
+     <div className="flex justify-between items-start gap-2"><b className="min-w-0 break-words">{row.title||"Grup baru"}</b><span className={row.active?"text-xs rounded-full bg-teal-100 text-teal-900 px-2 py-0.5":"text-xs rounded-full bg-slate-100 text-slate-600 px-2 py-0.5"}>{row.active?"Aktif*":"Draf"}</span></div>
+     <div className="mt-1 text-xs text-slate-600">{row.products.length} produk · {period(row)}</div>
+    </button>)}
+    <small className="block text-slate-500">*Mengikuti periode dan stok siap jual.</small>
+   </div>
+   {g?<div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4">
+    <fieldset disabled={busy||revision===null} className="space-y-3">
+     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-2 font-bold"><GripVertical size={17}/> Edit grup {current+1}</h3><div className="flex gap-1">
+      <button type="button" className={button} disabled={current===0} aria-label="Naikkan urutan grup" onClick={()=>reorder(current,current-1)}><ChevronUp size={16}/></button>
+      <button type="button" className={button} disabled={current===groups.length-1} aria-label="Turunkan urutan grup" onClick={()=>reorder(current,current+1)}><ChevronDown size={16}/></button>
+      <button type="button" className={button} onClick={()=>remove(current)}><Trash2 size={15}/> Hapus grup</button></div></div>
+     <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] items-end">
+      <label className="text-sm font-semibold">Judul grup<input value={g.title} maxLength={60} placeholder="Contoh: New Product" className={field} onChange={e=>change(current,{title:e.target.value})}/></label>
+      <label className="flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium"><input type="checkbox" checked={g.active} onChange={e=>change(current,{active:e.target.checked})}/> Aktifkan grup di POS</label>
+     </div>
+     <details className="rounded-lg border border-slate-200 p-2.5" key={current}><summary className="cursor-pointer text-sm font-semibold text-slate-700"><CalendarDays size={16} className="inline mr-2"/> Periode tampil · {period(g)}</summary>
+      <div className="mt-2 grid gap-2 sm:grid-cols-2"><label className="text-sm">Mulai (opsional)<input type="date" className={field} value={g.start} onChange={e=>change(current,{start:e.target.value})}/></label><label className="text-sm">Sampai (opsional)<input type="date" className={field} value={g.end} onChange={e=>change(current,{end:e.target.value})}/></label></div><p className="text-xs text-slate-600">Kosongkan tanggal jika tanpa batas waktu. Waktu WIB, tanggal akhir termasuk hari terakhir.</p>
+     </details>
+     <div className="grid gap-3 xl:grid-cols-2 items-start">
+      <div className="rounded-lg border border-teal-200 bg-teal-50/50 p-3 min-w-0"><h4 className="font-bold flex gap-2 items-center"><Search size={16}/> Cari dan pilih produk</h4><p className="text-xs text-slate-600 mt-1 mb-2">Centang beberapa produk yang ingin ditampilkan.</p>
+       <WmsSearchField className={field} placeholder="Kode, SKU atau nama produk" aria-label="Cari master produk" value={query} onChange={e=>setQuery(e.target.value)} onClear={()=>setQuery("")}/>
+       {searching&&<p className="text-sm">Mencari…</p>}
+       {!searching&&query.trim().length>=2&&!results.length&&<p className="text-sm">Tidak ada hasil.</p>}
+       {query.trim().length<2&&<p className="text-sm text-slate-500 p-3">Ketik minimal 2 karakter.</p>}
+       <div className="max-h-96 overflow-y-auto mt-2 space-y-1">{results.map(p=>{const checked=g.products.includes(p.id);return <label key={p.id} className={"flex cursor-pointer items-center gap-2 rounded-lg border px-2 py-2 "+(checked?"border-teal-300 bg-teal-50":"border-slate-200 bg-white")}><input type="checkbox" checked={checked} disabled={!checked&&(g.products.length>=8||total>=24)} aria-label={"Pilih "+p.name} onChange={()=>{setCatalog(prev=>({...prev,[p.id]:p}));change(current,{products:checked?g.products.filter(x=>x!==p.id):[...g.products,p.id]});}}/><Thumb product={p}/><div className="flex-1 min-w-0"><b className="break-words text-sm">{p.name}</b><p className="text-xs">{p.code}</p></div>{checked&&<CheckCircle2 size={18} className="text-teal-700"/>}</label>;})}</div>
+      </div>
+      <div className="rounded-lg border border-slate-200 p-3 min-w-0"><div className="flex items-center justify-between gap-2"><h4 className="font-bold flex items-center gap-2"><Package size={17}/> Produk terpilih</h4><span className="rounded-full bg-teal-50 px-2 py-1 text-xs text-teal-800 font-semibold">{g.products.length}/8</span></div><p className="mt-1 text-xs text-slate-600">Gunakan panah untuk mengatur urutan tampil.</p>
+       {!g.products.length&&<p className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-500">Belum ada produk. Centang dari hasil pencarian.</p>}
+       <div className="mt-2 space-y-1">{g.products.map((id,j)=>{const p=catalog[id];return <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 px-2 py-2" key={id}><span className="text-xs text-slate-500">{j+1}</span><Thumb product={p}/><div className="flex-1 min-w-0"><b className="break-words text-sm">{p?.name??"Produk tidak tersedia"}</b><p className="text-xs">{p?.code??id}{p?.active===false?" · Nonaktif":""}</p></div><div className="flex gap-1"><button type="button" className="rounded-md border px-2 py-1 disabled:opacity-40" disabled={j===0} aria-label="Naikkan produk" onClick={()=>change(current,{products:move(g.products,j,j-1)})}><ChevronUp size={15}/></button><button type="button" className="rounded-md border px-2 py-1 disabled:opacity-40" disabled={j===g.products.length-1} aria-label="Turunkan produk" onClick={()=>change(current,{products:move(g.products,j,j+1)})}><ChevronDown size={15}/></button><button type="button" className="rounded-md border px-2 py-1 text-red-700" aria-label="Hapus produk dari grup" onClick={()=>change(current,{products:g.products.filter(x=>x!==id)})}><Trash2 size={15}/></button></div></div>;})}</div>
+      </div>
+     </div>
+    </fieldset>
+   </div>:<div className="rounded-xl border border-dashed bg-white p-8 text-center text-slate-500"><Sparkles className="mx-auto mb-2" size={28}/><b>Pilih atau buat grup</b><p className="text-sm">Produk fokus akan tampil di POS Reguler jika stok siap jual.</p></div>}
+  </div>
  </div>;
 }
