@@ -35,6 +35,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Sidebar from "@/components/Sidebar";
+import {DashboardActions} from "@/components/ActionCenterData";
 import {
   WmsMetricCard,
   WmsErrorState,
@@ -2493,6 +2494,7 @@ function ExecutiveDashboard({
               <h1>{tab==="v81-overview"?<WmsGreeting name={displayName} highlightName/>:"Dashboard · "+dashboardTabs.find(t=>t[2]===tab)?.[0]}</h1>
               <p>{tab==="v81-overview"?"Ringkasan stok, nilai persediaan, dan hal yang perlu kamu cek hari ini.":"Ringkasan data persiapan dan operasional."}</p>
             </header>
+            <DashboardActions/>
             <div data-dashboard-nav="" className="dashboard-nav sticky top-0 z-30 space-y-2 backdrop-blur">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="dashboard-scope flex flex-wrap gap-1">

@@ -1,3 +1,4 @@
+import {ActionCenterProvider} from "@/components/ActionCenterData";
 import WmsNotificationCenter from "@/components/WmsNotificationCenter";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
@@ -26,7 +27,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="id"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body data-hp-theme="jakarta" className="min-h-full flex flex-col">{children}  <WmsNotificationCenter />
+      <body data-hp-theme="jakarta" className="min-h-full flex flex-col"><ActionCenterProvider>{children}</ActionCenterProvider>  <WmsNotificationCenter />
       </body>
     </html>
   );

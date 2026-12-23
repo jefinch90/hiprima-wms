@@ -539,7 +539,8 @@ export default function Store(){
        }
      }
      const checkoutPending=!a.data.correction_only&&!!localStorage.getItem("pos-v1:"+id);
-     const resumed=!params.has("event")&&!checkoutPending?readPanel(id,a.data):"";
+     const target=params.get("tindakan")==="koreksi"?"Persetujuan":params.get("tindakan")==="pembatalan"?"Pembatalan tertunda":params.get("persetujuan")==="1"?"Persetujuan":"";
+     const resumed=!params.has("event")&&!checkoutPending?(target&&canResumePanel(target,a.data)?target:readPanel(id,a.data)):"";
      // A recovered checkout always owns the main screen until verified.
      resumeCancel.current=resumed==="Pembatalan tertunda";
      setPanel(resumed);setBlocked(!!localStorage.getItem("pos-v1:"+id+":ops"));setIdentity(id);setAccess(a.data);

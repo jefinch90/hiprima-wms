@@ -13,6 +13,7 @@ import {
   Archive,
   ArrowLeftRight,
   Boxes,
+  Bell,
   ChartNoAxesCombined,
   ChevronDown,
   ClipboardCheck,
@@ -35,6 +36,7 @@ import {
   Warehouse,
   type LucideIcon,
 } from "lucide-react";
+import { useActionCenter, ActionBadge } from "@/components/ActionCenterData";
 import { createClient } from "@/utils/supabase/client";
 
 type Profile = {
@@ -66,7 +68,7 @@ const NAV_SECTIONS = ["", "Operasional gudang", "Offline Store", "Analitik & pro
 function navigationSection(item: NavigationItem): number {
   if ("children" in item) return 3;
   const href=item.href.replace(/\/+$/, "") || "/";
-  if (href==="/") return 0;
+  if (href==="/"||href==="/action-center") return 0;
   if (["/inventory","/quick-stock","/warehouse-control","/stock-movement","/stock-opname"].includes(href)) return 1;
   if (["/pos","/display-control","/event-refill","/pos-promos","/crm"].includes(href)) return 2;
   if (href.startsWith("/warehouse-intelligence")||href.startsWith("/sales-analytics")||href.startsWith("/production-planning")) return 3;
@@ -75,7 +77,7 @@ function navigationSection(item: NavigationItem): number {
 function navigationOrder(item: NavigationItem): number {
   if ("children" in item) return 50;
   const href=item.href.replace(/\/+$/, "") || "/";
-  const ordered=["/","/inventory","/quick-stock","/stock-movement","/stock-opname","/warehouse-control","/pos","/display-control","/event-refill","/pos-promos","/crm","/warehouse-intelligence","/sales-analytics","/sales-analytics/intelligence","/sales-analytics/dashboard","/sales-analytics/sku-mapping","/production-planning/supply","/production-planning/v4","/production-planning/v4/review","/production-planning/v4/operations","/production-planning/orders","/products","/locations","/users"];
+  const ordered=["/","/action-center","/inventory","/quick-stock","/stock-movement","/stock-opname","/warehouse-control","/pos","/display-control","/event-refill","/pos-promos","/crm","/warehouse-intelligence","/sales-analytics","/sales-analytics/intelligence","/sales-analytics/dashboard","/sales-analytics/sku-mapping","/production-planning/supply","/production-planning/v4","/production-planning/v4/review","/production-planning/v4/operations","/production-planning/orders","/products","/locations","/users"];
   const i=ordered.indexOf(href);return i<0?99:i;
 }
 
@@ -92,6 +94,7 @@ const ROLE_LABELS: Record<string, string> = {
 
 const NAV_ICONS: Record<string, LucideIcon> = {
   Dashboard: LayoutDashboard,
+  "Pusat Tindakan": Bell,
   Produk: Package,
   Persediaan: Boxes,
   "Cek Stok Cepat": PackageSearch,
@@ -122,6 +125,8 @@ const NAV_ICONS: Record<string, LucideIcon> = {
 };
 
 export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} = {}) {
+  const {items}=useActionCenter();
+  const actionCount=items.length,posCount=items.filter(x=>x.module==="Kasir Store").length;
   const pathname = usePathname();
   const router = useRouter();
   const isProductionPlanningPath =
@@ -519,7 +524,7 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
             expanded ? "px-3" : "px-1"
           }`}
         >
-          {[...navItems, {label:"Kontrol Display",href:"/display-control/",visible:profile?.is_active===true&&displayAccess} as NavigationItem, {label:"Refill Event",href:"/event-refill/",visible:profile?.is_active===true&&(["owner","admin","operational_manager"].includes(role)||(["warehouse_manager","warehouse_staff"].includes(role)&&refillWarehouseAccess))} as NavigationItem, {label:"Cek Stok Cepat",href:"/quick-stock/",visible:profile?.is_active===true&&Object.prototype.hasOwnProperty.call(ROLE_LABELS,role)} as NavigationItem, {label:"Promo Store",href:"/pos-promos/",visible:["owner","admin","operational_manager","sales_coordinator"].includes(role)} as NavigationItem, {label:"Kasir Store",href:"/pos/",visible:["owner","admin","operational_manager","warehouse_manager","warehouse_staff"].includes(role)||storeExtra.pos_view===true} as NavigationItem, {label:"CRM · Pelanggan",href:"/crm/",visible:profile?.is_active===true&&(["owner","admin"].includes(role)||storeExtra.crm_read===true)} as NavigationItem]
+          {[...navItems, {label:"Pusat Tindakan",href:"/action-center/",visible:profile?.is_active===true} as NavigationItem, {label:"Kontrol Display",href:"/display-control/",visible:profile?.is_active===true&&displayAccess} as NavigationItem, {label:"Refill Event",href:"/event-refill/",visible:profile?.is_active===true&&(["owner","admin","operational_manager"].includes(role)||(["warehouse_manager","warehouse_staff"].includes(role)&&refillWarehouseAccess))} as NavigationItem, {label:"Cek Stok Cepat",href:"/quick-stock/",visible:profile?.is_active===true&&Object.prototype.hasOwnProperty.call(ROLE_LABELS,role)} as NavigationItem, {label:"Promo Store",href:"/pos-promos/",visible:["owner","admin","operational_manager","sales_coordinator"].includes(role)} as NavigationItem, {label:"Kasir Store",href:"/pos/",visible:["owner","admin","operational_manager","warehouse_manager","warehouse_staff"].includes(role)||storeExtra.pos_view===true} as NavigationItem, {label:"CRM · Pelanggan",href:"/crm/",visible:profile?.is_active===true&&(["owner","admin"].includes(role)||storeExtra.crm_read===true)} as NavigationItem]
             .filter(
               (item) => item.visible
             )
@@ -677,7 +682,7 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
                   onClick={() =>
                     setMobileOpen(false)
                   }
-                  className={`flex min-h-11 min-w-0 items-center rounded-xl transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-wms-mint ${
+                  className={`relative flex min-h-11 min-w-0 items-center rounded-xl transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-wms-mint ${
                     expanded ? "gap-3 px-3" : "justify-center px-0"
                   } ${
                     active
@@ -691,6 +696,7 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
                       {item.label}
                     </span>
                   )}
+                  {(item.label==="Pusat Tindakan"||item.label==="Kasir Store")&&<span className={expanded?"ml-auto shrink-0":"absolute right-0 top-0"}><ActionBadge count={item.label==="Pusat Tindakan"?actionCount:posCount}/></span>}
                 </Link>
                 </Fragment>
               );
