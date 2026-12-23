@@ -513,7 +513,7 @@ export default function Store(){
        const mode=await db.rpc("wms_clearance_admin_v3",{op:"route",p:{}});
        if(!live)return;
        if(!mode.error&&mode.data?.event){
-        if(!mode.data.cashier){setError("Mode Event aktif. Hanya dua kasir yang ditugaskan boleh bertransaksi. Owner/Admin dapat mengelola event di Manajemen Promo.");return;}
+        if(!mode.data.cashier){setError("Mode Event aktif. Hanya kasir terdaftar yang boleh bertransaksi. Maksimal dua shift aktif bersamaan. Hubungi Owner/Admin jika belum terdaftar.");return;}
         if(event&&event!==mode.data.event)throw Error();event=mode.data.event;
        }
      }

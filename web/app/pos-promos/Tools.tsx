@@ -146,7 +146,9 @@ function EventPriceCorrection({store,id,lines,onSaved}:{store:string;id:string;l
  const db=useMemo(()=>createClient(),[]),gate=useRef(false);
  const [q,setQ]=useState(''),[selected,choose]=useState(''),[amount,setAmount]=useState(''),[reason,setReason]=useState(''),[busy,setBusy]=useState(false),[notice,say]=useState('');
  const exact=lines.find(x=>x.id+'|'+x.qc===selected);
- const rows=q.trim()?lines.filter(x=>x.sku.toLowerCase().includes(q.trim().toLowerCase())).slice(0,25):[];
+ const searchKey=compactEventSku(q);
+ const matches=searchKey.length>=2?lines.filter(x=>compactEventSku(x.sku).includes(searchKey)).sort((a,b)=>Number(compactEventSku(b.sku)===searchKey)-Number(compactEventSku(a.sku)===searchKey)||a.sku.localeCompare(b.sku)||a.qc.localeCompare(b.qc)):[];
+ const rows=matches.slice(0,30);
  const price=Number(wholeRupiahInput(amount)??'NaN');
  const valid=!!exact&&Number.isSafeInteger(price)&&price>0&&price<exact.master&&price!==exact.price&&reason.trim().length>=3;
  async function save(){
@@ -163,9 +165,11 @@ function EventPriceCorrection({store,id,lines,onSaved}:{store:string;id:string;l
  return <details className="my-3 rounded-xl border border-teal-200 p-3">
   <summary className="cursor-pointer font-semibold">Koreksi Harga Event</summary>
   <p className="my-2">Hanya mengubah harga akhir satu SKU × kondisi. Struk dan harga master tetap.</p>
-  <label>Cari SKU<input className={input} disabled={busy} value={q} onChange={e=>{setQ(e.target.value);choose('');}}/></label>
-  <label>Pilih SKU × kondisi<select className={input} disabled={busy} value={selected} onChange={e=>choose(e.target.value)}><option value="">Pilih SKU × kondisi</option>{rows.map(x=><option key={x.id+'|'+x.qc} value={x.id+'|'+x.qc}>{x.sku} · {x.qc} · {money(x.price)}</option>)}</select></label>
-  {exact&&<div className="mt-2 space-y-2"><p>Harga Event sekarang: <b>{money(exact.price)}</b></p><label>Harga akhir baru<RupiahInput className={input} aria-label="Harga akhir baru" value={amount} disabled={busy} onValue={setAmount}/></label>
+  <label>Cari SKU<WmsSearchField aria-label="Cari SKU koreksi harga" disabled={busy} value={q} placeholder="Contoh: T142 atau T142-Coffee" onChange={e=>{setQ(e.target.value);choose('');setAmount('');setReason('');}} onClear={()=>{setQ('');choose('');setAmount('');setReason('');}}/></label>
+  <p className="text-sm text-slate-600" role="status">{searchKey.length<2?'Ketik minimal 2 karakter untuk mencari harga yang telah disetujui.':matches.length?matches.length+' harga ditemukan · pilih SKU dan kondisi yang sesuai.':'Tidak ada SKU dalam daftar harga Event. Cek kode atau Tambah SKU Susulan.'}</p>
+  {rows.length>0&&<div className="mt-2 max-h-64 overflow-auto rounded-lg border divide-y">{rows.map(x=>{const k=x.id+'|'+x.qc;return <button type="button" aria-pressed={selected===k} key={k} disabled={busy} className={'w-full flex flex-wrap items-center justify-between gap-2 text-left px-3 py-2 '+(selected===k?'bg-emerald-100':'bg-white')} onClick={()=>{choose(k);setAmount('');setReason('');}}><span className="flex flex-wrap items-center gap-2"><b>{x.sku}</b><small className={'rounded-full px-2 py-1 font-semibold '+(x.qc==='NORMAL'?'bg-emerald-50 text-emerald-800':'bg-amber-50 text-amber-700')}>{x.qc}</small></span><span>{money(x.price)} · {selected===k?'Dipilih':'Pilih'}</span></button>})}</div>}
+  {matches.length>rows.length&&<small>Menampilkan 30 hasil pertama, ketik SKU lebih lengkap.</small>}
+  {exact&&<div className="mt-2 space-y-2"><p>{exact.sku} · {exact.qc} — Harga sekarang: <b>{money(exact.price)}</b></p><label>Harga akhir baru<RupiahInput className={input} aria-label="Harga akhir baru" value={amount} disabled={busy} onValue={setAmount}/></label>
    <label>Alasan singkat<input className={input} disabled={busy} value={reason} maxLength={200} onChange={e=>setReason(e.target.value)}/></label>
    <button type="button" className={primary} disabled={!valid||busy} onClick={()=>void save()}>Simpan koreksi harga</button></div>}
   <p role="status">{notice}</p>
