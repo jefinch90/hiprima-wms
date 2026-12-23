@@ -3,7 +3,7 @@ import {exportPosFile} from "../pos/exportFile";
 import EventAdmin from "./EventAdmin";
 import ClearanceCandidates from "./ClearanceCandidates";
 import type {Row} from 'exceljs';
-import {Calculator,ClipboardCheck,Upload,Download,X,CheckCircle2,ChevronRight,CalendarDays} from 'lucide-react';
+import {Calculator,ClipboardCheck,Upload,Download,X,CheckCircle2,ChevronRight,CalendarDays,Plus,RefreshCw,FileSpreadsheet,Pencil,ShieldCheck,Clock3,ArrowRight,AlertTriangle} from 'lucide-react';
 import {useState,useEffect,useMemo,useRef} from 'react';
 import {createClient} from '@/utils/supabase/client';
 import {key,format,money,validate,type Product,type Line} from './pricing';
@@ -162,18 +162,36 @@ function EventPriceCorrection({store,id,lines,onSaved}:{store:string;id:string;l
   }catch(e){say(e instanceof Error?e.message:'Harga belum bisa dikoreksi. Muat ulang daftar sebelum mencoba lagi.');}
   finally{gate.current=false;setBusy(false);}
  }
- return <details className="my-3 rounded-xl border border-teal-200 p-3">
-  <summary className="cursor-pointer font-semibold">Koreksi Harga Event</summary>
-  <p className="my-2">Hanya mengubah harga akhir satu SKU × kondisi. Struk dan harga master tetap.</p>
-  <label>Cari SKU<WmsSearchField aria-label="Cari SKU koreksi harga" disabled={busy} value={q} placeholder="Contoh: T142 atau T142-Coffee" onChange={e=>{setQ(e.target.value);choose('');setAmount('');setReason('');}} onClear={()=>{setQ('');choose('');setAmount('');setReason('');}}/></label>
-  <p className="text-sm text-slate-600" role="status">{searchKey.length<2?'Ketik minimal 2 karakter untuk mencari harga yang telah disetujui.':matches.length?matches.length+' harga ditemukan · pilih SKU dan kondisi yang sesuai.':'Tidak ada SKU dalam daftar harga Event. Cek kode atau Tambah SKU Susulan.'}</p>
-  {rows.length>0&&<div className="mt-2 max-h-64 overflow-auto rounded-lg border divide-y">{rows.map(x=>{const k=x.id+'|'+x.qc;return <button type="button" aria-pressed={selected===k} key={k} disabled={busy} className={'w-full flex flex-wrap items-center justify-between gap-2 text-left px-3 py-2 '+(selected===k?'bg-emerald-100':'bg-white')} onClick={()=>{choose(k);setAmount('');setReason('');}}><span className="flex flex-wrap items-center gap-2"><b>{x.sku}</b><small className={'rounded-full px-2 py-1 font-semibold '+(x.qc==='NORMAL'?'bg-emerald-50 text-emerald-800':'bg-amber-50 text-amber-700')}>{x.qc}</small></span><span>{money(x.price)} · {selected===k?'Dipilih':'Pilih'}</span></button>})}</div>}
-  {matches.length>rows.length&&<small>Menampilkan 30 hasil pertama, ketik SKU lebih lengkap.</small>}
-  {exact&&<div className="mt-2 space-y-2"><p>{exact.sku} · {exact.qc} — Harga sekarang: <b>{money(exact.price)}</b></p><label>Harga akhir baru<RupiahInput className={input} aria-label="Harga akhir baru" value={amount} disabled={busy} onValue={setAmount}/></label>
-   <label>Alasan singkat<input className={input} disabled={busy} value={reason} maxLength={200} onChange={e=>setReason(e.target.value)}/></label>
-   <button type="button" className={primary} disabled={!valid||busy} onClick={()=>void save()}>Simpan koreksi harga</button></div>}
-  <p role="status">{notice}</p>
- </details>;
+ return <div className="ceManageGrid">
+  <section className="ceManageCard">
+   <h3>1. Pilih SKU dan kondisi</h3>
+   <label className="ceManageLabel">Cari SKU<WmsSearchField aria-label="Cari SKU koreksi harga" disabled={busy} value={q} placeholder="Contoh: T142 atau T142-Coffee" onChange={e=>{setQ(e.target.value);choose('');setAmount('');setReason('');}} onClear={()=>{setQ('');choose('');setAmount('');setReason('');}}/></label>
+   <p className="ceManageSub" role="status">{searchKey.length<2?'Ketik minimal 2 karakter untuk mencari harga yang telah disetujui.':matches.length?matches.length+' harga ditemukan · pilih SKU dan kondisi yang sesuai.':'Tidak ada SKU dalam daftar harga Event. Cek kode atau Tambah SKU Susulan.'}</p>
+   {rows.length>0&&<div className="ceManageResults">{rows.map(x=>{const k=x.id+'|'+x.qc;return <button type="button" aria-pressed={selected===k} key={k} disabled={busy} className={'ceManageResult '+(selected===k?'chosen':'')} onClick={()=>{choose(k);setAmount('');setReason('');}}><span className="flex flex-wrap items-center gap-2"><b>{x.sku}</b><QcBadge qc={x.qc}/></span><span>{money(x.price)} · {selected===k?'Dipilih':'Pilih'}</span></button>})}</div>}
+   {matches.length>rows.length&&<small>Menampilkan 30 hasil pertama, ketik SKU lebih lengkap.</small>}
+   {exact&&<><div className="ceManageSelected"><span><b>{exact.sku}</b><QcBadge qc={exact.qc}/></span><span className="text-right"><small>Harga Event saat ini</small><b className="block text-lg">{money(exact.price)}</b></span></div><h3 className="mt-4">2. Masukkan perubahan</h3>
+    <label className="ceManageLabel">Harga akhir baru per pcs<RupiahInput className={input} aria-label="Harga akhir baru" value={amount} disabled={busy} onValue={setAmount}/></label>
+    <label className="ceManageLabel">Alasan koreksi<input className={input} disabled={busy} value={reason} maxLength={200} onChange={e=>setReason(e.target.value)} placeholder="Alasan perubahan harga"/></label>
+    <p className="ceManageWarn"><ShieldCheck size={17}/> Pastikan tag fisik diperbarui sebelum barang dijual. Struk lama tidak ikut berubah.</p></>}
+   {notice&&<p className="ceManageNotice" role="status">{notice}</p>}
+  </section>
+  <section className="ceManageCard ceManageSummary"><h3>Ringkasan perubahan</h3><div className="ceManageHero"><small>Harga akhir baru</small><strong>{exact&&price>0?money(price):'—'}</strong><small>{exact?exact.sku+' · '+exact.qc:'Pilih SKU dan kondisi'}</small></div>
+   {exact&&<div className="ceManageDiff"><span>Harga sebelumnya</span><b>{money(exact.price)}</b><span>Selisih</span><b>{price>0?(price-exact.price<0?'−':'+')+money(Math.abs(price-exact.price)):'—'}</b></div>}
+   <div className="ceManageRules"><p><ShieldCheck size={16}/>Harga master tetap</p><p><CheckCircle2 size={16}/>Hanya SKU × QC terpilih</p><p><CheckCircle2 size={16}/>Perubahan tercatat di histori</p></div>
+  </section>
+  {exact&&<div className="ceManageFooter"><div><b>Periksa harga baru dan alasan</b><small>Hanya mengubah SKU × QC ini.</small></div><button type="button" className={primary+' ceManageAction'} disabled={!valid||busy} onClick={()=>void save()}><CheckCircle2 size={18}/>Simpan koreksi harga</button></div>}
+ </div>;
+}
+function QcBadge({qc}:{qc:string}){return <span className={'ceManageQC '+(qc==='NORMAL'?'normal':'defect')}>{qc}</span>}
+function SupplementTable({rows,pending=false}:{rows:Line[];pending?:boolean}){
+ const [query,setQuery]=useState(''),[page,setPage]=useState(0);
+ const filtered=rows.filter(x=>!query.trim()||compactEventSku(x.sku).includes(compactEventSku(query))||x.qc.toLowerCase().includes(query.trim().toLowerCase()));
+ const n=Math.max(1,Math.ceil(filtered.length/10)),at=Math.min(page,n-1),visible=filtered.slice(at*10,at*10+10);
+ return <section className="ceManageCard ceManageTable"><div className="ceManageTableHead"><div><h3>{pending?'Daftar menunggu persetujuan':'2. Periksa daftar harga'}</h3><small>{rows.length} harga tambahan</small></div><WmsSearchField aria-label="Cari SKU susulan" placeholder="Cari SKU" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}} onClear={()=>{setQuery('');setPage(0)}}/></div>
+ <div className="ceManageScroll"><table className="w-full text-sm text-left"><thead><tr>{['SKU','Kondisi','Harga akhir / pcs','Status'].map(v=><th key={v}>{v}</th>)}</tr></thead><tbody>{visible.map(x=><tr key={x.id+'|'+x.qc}><td><b>{x.sku}</b></td><td><QcBadge qc={x.qc}/></td><td>{money(x.price)}</td><td><span className={pending?'ceManagePending':'ceManageValid'}>{pending?<Clock3 size={14}/>:<CheckCircle2 size={14}/>} {pending?'Menunggu':'Valid'}</span></td></tr>)}</tbody></table></div>
+ {!visible.length&&<p className="p-4 text-sm text-slate-600">{rows.length?'Tidak ada hasil pencarian.':'Belum ada SKU tambahan.'}</p>}
+ {filtered.length>0&&<div className="ceManagePaging"><small>{at*10+1}–{Math.min(filtered.length,(at+1)*10)} dari {filtered.length} harga</small><div className="flex items-center gap-2"><button type="button" className={secondary} disabled={!at} onClick={()=>setPage(at-1)} aria-label="Halaman susulan sebelumnya">‹</button><small>{at+1}/{n}</small><button type="button" className={secondary} disabled={at+1>=n} onClick={()=>setPage(at+1)} aria-label="Halaman susulan berikutnya">›</button></div></div>}
+ </section>;
 }
 const compactEventSku=(value:string)=>key(value).replace(/[^A-Z0-9]/g,'');
 function matchEventCatalog(catalog:Product[],value:string){
@@ -217,11 +235,12 @@ function ManualEventSku({catalog,existing,onAdd}:{catalog:Product[];existing:Lin
  </section>
 }
 type Supplement={id:string;state:'submitted'|'approved'|'rejected';mine:boolean;lines:Line[]};
-function SupplementPanel({id,store,owner,catalog,existing,onApproved}:{id:string;store:string;owner:boolean;catalog:Product[];existing:Line[];onApproved:()=>Promise<void>}){
+function SupplementPanel({id,store,owner,catalog,existing,onApproved,active}:{id:string;store:string;owner:boolean;catalog:Product[];existing:Line[];onApproved:()=>Promise<void>;active:boolean}){
  const db=useMemo(()=>createClient(),[]);
- const [open,setOpen]=useState(false),[list,setList]=useState<Supplement[]>([]),[text,setText]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
+ const [list,setList]=useState<Supplement[]>([]),[text,setText]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[ready,setReady]=useState(false),[method,setMethod]=useState<'manual'|'excel'>('excel'),[filename,setFilename]=useState('');
+ const fileRef=useRef<HTMLInputElement>(null),attempted=useRef(false);
  const guard=useRef(false);
- const parsed=useMemo(()=>validate(text.split(/\r?\n/).map(s=>s.split('\t')),catalog),[text,catalog]);
+ const parsed=useMemo(()=>{if(!text.trim())return {rows:[],errors:[]};const result=validate(text.split(/\r?\n/).map(s=>s.split('\t')),catalog);const keys=new Set(existing.map(x=>x.id+'|'+x.qc));const duplicates=result.rows.filter(x=>keys.has(x.id+'|'+x.qc));return {rows:result.rows.filter(x=>!keys.has(x.id+'|'+x.qc)),errors:[...result.errors,...duplicates.map(x=>x.sku+' · '+x.qc+' sudah disetujui; gunakan Koreksi Harga Event jika ingin mengubah harga.')]};},[text,catalog,existing]);
  async function call(op:string,data:object={}){
   const r=await db.rpc('wms_clearance_supplement_v1',{op,p:{id,store,...data}});
   if(r.error)throw Error(r.error.message);
@@ -232,30 +251,41 @@ function SupplementPanel({id,store,owner,catalog,existing,onApproved}:{id:string
   try{await job();}catch(e){setMessage(e instanceof Error?e.message:'SKU susulan gagal diproses.');}finally{guard.current=false;setBusy(false);}
  }
  const pending=list.find(x=>x.state==='submitted');
- const reload=async()=>{setList(await call('list') as Supplement[]);};
+ const reload=async()=>{setList(await call('list') as Supplement[]);setReady(true);};
+ useEffect(()=>{if(active&&!attempted.current){attempted.current=true;void run(reload)}},[active]);
  function review(batch:Supplement,op:'approve'|'reject'){
   if(!confirm((op==='approve'?'Setujui ':'Tolak ')+batch.lines.length+' harga susulan? Daftar lama tetap utuh.'))return;
   void run(async()=>{await call(op,{batch:batch.id});await reload();setMessage(op==='approve'?'SKU susulan disetujui. Barang baru hanya bisa dijual dari rak jual Event.':'Pengajuan susulan ditolak.');if(op==='approve')await onApproved();});
  }
- return <section className="my-3 rounded-xl border border-teal-200 p-3">
-  <button type="button" className={secondary} aria-expanded={open} disabled={busy} onClick={()=>{setOpen(!open);if(!open)void run(reload);}}>Tambah SKU Susulan</button>
-  {open&&<div className="mt-2 space-y-2">
-   <p>Tambah manual atau impor baris baru saja. Harga dan stok lama tidak ditimpa.</p>
-   <button type="button" className={secondary} disabled={busy} onClick={()=>void run(reload)}>Muat ulang persetujuan susulan</button>
-   {pending?<div><b>Menunggu persetujuan · {pending.lines.length} harga</b>
-    <ul className="max-h-48 overflow-auto">{pending.lines.map(x=><li key={x.id+x.qc}>{x.sku} · {x.qc} · {money(x.price)}</li>)}</ul>
-    {pending.mine&&!owner?<p>Perlu ditinjau Owner/Admin lain.</p>:<div className="flex flex-wrap items-center gap-2"><button type="button" className={primary} disabled={busy} onClick={()=>review(pending,'approve')}>Setujui semua susulan</button>{!pending.mine&&<button type="button" className={secondary} disabled={busy} onClick={()=>review(pending,'reject')}>Tolak susulan</button>}{pending.mine&&owner&&<small className="text-slate-600">Persetujuan Owner dicatat atas nama Anda.</small>}</div>}
-   </div>:<div className="space-y-2">
-    <ManualEventSku catalog={catalog} existing={[...existing,...parsed.rows]} onAdd={row=>setText(old=>[old,row].filter(Boolean).join('\n'))}/>
-    <label>Excel susulan <input type="file" accept=".xlsx" disabled={busy} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)void run(async()=>{const rows=await readBook(file);setText(old=>[old,rows].filter(Boolean).join('\n'));});}}/></label>
-    {text&&<><p>{parsed.rows.length} harga valid · {parsed.errors.length} masalah</p>{parsed.errors.length>0&&<p role="alert">{parsed.errors[0]}</p>}
-     <ul className="max-h-48 overflow-auto">{parsed.rows.map(x=><li key={x.id+x.qc}>{x.sku} · {x.qc} · {money(x.price)}</li>)}</ul>
-     <button type="button" className={primary} disabled={busy||!parsed.rows.length||!!parsed.errors.length} onClick={()=>void run(async()=>{await call('submit',{lines:parsed.rows});setText('');await reload();setMessage('Susulan dikirim untuk persetujuan.');})}>Ajukan harga susulan</button></>}
-   </div>}
-   {list.some(x=>x.state!=='submitted')&&<p className="text-sm">Riwayat: {list.filter(x=>x.state==='approved').length} disetujui · {list.filter(x=>x.state==='rejected').length} ditolak</p>}
-   <p role="status">{message}</p>
+ const rows=pending?.lines??parsed.rows,problems=pending?0:parsed.errors.length;
+ const normal=rows.filter(x=>x.qc==='NORMAL').length;
+ return <div className="ceManageGrid">
+  <div className="min-w-0 space-y-3">
+   <section className="ceManageCard">
+    <div className="ceManageTop"><h3>{pending?'Menunggu persetujuan':'1. Tambah produk'}</h3><button type="button" className={secondary+' ceManageAction'} disabled={busy} onClick={()=>void run(reload)}><RefreshCw size={16}/>Muat ulang</button></div>
+    {!ready?<p className="ceManageSub">{busy?'Memeriksa status pengajuan…':'Status belum dimuat. Klik Muat ulang.'}</p>:pending?<p className="ceManageWarn"><Clock3 size={17}/>{pending.lines.length} harga menunggu persetujuan. Harga lama tetap utuh.</p>:<>
+     <div className="ceManageTop mt-3"><p className="ceManageSub">Hanya tambahkan SKU × QC baru.</p><button type="button" className={secondary+' ceManageAction'} disabled={busy} onClick={()=>void run(template)}><Download size={16}/>Template Excel</button></div>
+     <div className="ceManageSwitch"><button type="button" aria-pressed={method==='manual'} disabled={busy} onClick={()=>setMethod('manual')}><Plus size={17}/>Tambah manual</button><button type="button" aria-pressed={method==='excel'} disabled={busy} onClick={()=>setMethod('excel')}><Upload size={17}/>Impor Excel</button></div>
+     <fieldset disabled={busy} hidden={method!=='manual'} className="mt-3"><ManualEventSku catalog={catalog} existing={[...existing,...parsed.rows]} onAdd={row=>setText(old=>[old,row].filter(Boolean).join('\n'))}/></fieldset>
+     <div hidden={method!=='excel'} className="ceManageUpload"><FileSpreadsheet size={28}/><div className="min-w-0 flex-1"><b className="block break-all">{filename||'Pilih file Excel susulan'}</b><small>{filename?'File sudah dibaca. Data digabung ke draf.':'XLSX · maksimal 5 MB · isi hanya SKU × QC baru'}</small></div><input ref={fileRef} className="sr-only" aria-label="Excel susulan" type="file" accept=".xlsx" disabled={busy} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)void run(async()=>{const content=await readBook(file);setText(old=>[old,content].filter(Boolean).join('\n'));setFilename(file.name);});}}/><button type="button" className={secondary+' ceManageAction'} disabled={busy} onClick={()=>fileRef.current?.click()}><Upload size={16}/>Pilih file</button></div>
+     {text&&<div className="ceManageTop mt-3"><small>Manual dan Excel masuk ke draf yang sama.</small><button type="button" className={secondary+' ceManageAction'} disabled={busy} onClick={()=>{if(confirm('Kosongkan draf susulan ini? Harga yang telah disetujui tidak berubah.')){setText('');setFilename('');setMessage('Draf dikosongkan.');}}}><X size={15}/>Reset draf</button></div>}
+    </>}
+    {message&&<p role="status" className="ceManageNotice">{message}</p>}
+   </section>
+   {ready&&<SupplementTable rows={rows} pending={!!pending}/>}
+   {!pending&&problems>0&&<section className="ceManageCard ceManageErrors" role="alert"><h3><AlertTriangle size={17}/> {problems} masalah perlu diperbaiki</h3><p>Periksa file atau reset draf, lalu impor ulang hanya baris yang benar. Belum ada harga berubah.</p><ul>{parsed.errors.map((v,i)=><li key={i}>{v}</li>)}</ul></section>}
+  </div>
+  <section className="ceManageCard ceManageSummary"><h3>Ringkasan susulan</h3><div className="ceManageHero"><small>{pending?'Menunggu persetujuan':problems?'Harga valid · perbaiki masalah':'Siap diajukan'}</small><strong>{rows.length}</strong><small>{problems?problems+' masalah data':pending?'Harga susulan':'Harga valid'}</small></div><div className="ceManageMetrics"><div><small>Normal</small><b>{normal}</b></div><div><small>Defect</small><b>{rows.length-normal}</b></div></div><div className="ceManageRules"><p>{problems?<AlertTriangle size={16}/>:<CheckCircle2 size={16}/>} {problems+' masalah data'}</p><p><ShieldCheck size={16}/>Harga lama tidak ditimpa</p><p><Clock3 size={16}/>Perlu persetujuan sebelum dapat dijual</p></div>
+  {list.some(x=>x.state!=='submitted')&&<p className="ceManageSub">Riwayat: {list.filter(x=>x.state==='approved').length} disetujui · {list.filter(x=>x.state==='rejected').length} ditolak</p>}
+  </section>
+  {ready&&(pending||text)&&<div className="ceManageFooter"><div><b>{pending?pending.lines.length+' harga menunggu persetujuan':rows.length+' harga '+(problems?'valid · perbaiki masalah':'siap diajukan')}</b><small>{pending?.mine&&!owner?'Perlu ditinjau Owner/Admin lain.':pending?.mine?'Persetujuan Owner dicatat atas nama Anda.':'Stok belum berpindah · data lama tetap utuh'}</small></div>
+   {pending?<div className="flex flex-wrap gap-2">{(!pending.mine||owner)&&<button type="button" className={primary+' ceManageAction'} disabled={busy} onClick={()=>review(pending,'approve')}><CheckCircle2 size={18}/>Setujui semua susulan</button>}{!pending.mine&&<button type="button" className={secondary+' ceManageAction'} disabled={busy} onClick={()=>review(pending,'reject')}><X size={16}/>Tolak susulan</button>}</div>:<button type="button" className={primary+' ceManageAction'} disabled={busy||!rows.length||!!problems} onClick={()=>void run(async()=>{await call('submit',{lines:parsed.rows});setText('');setFilename('');await reload();setMessage('Susulan dikirim untuk persetujuan.');})}><CheckCircle2 size={18}/>Ajukan harga susulan<ArrowRight size={16}/></button>}
   </div>}
- </section>;
+ </div>;
+}
+function EventManage({id,store,owner,catalog,lines,onApproved,onSaved,visible}:{id:string;store:string;owner:boolean;catalog:Product[];lines:Line[];onApproved:()=>Promise<void>;onSaved:()=>Promise<void>;visible:boolean}){
+ const [tab,setTab]=useState<'supplement'|'correction'>('supplement');
+ return <section className="ceManage" aria-label="Kelola Harga Event"><div className="ceManageTop"><div><h2>Kelola Harga Event</h2><p className="ceManageSub">{lines.length} harga disetujui · daftar sebelumnya tetap aman.</p></div></div><div className="ceManageTabs"><button type="button" aria-pressed={tab==='supplement'} onClick={()=>setTab('supplement')}><Plus size={18}/>Tambah SKU Susulan</button><button type="button" aria-pressed={tab==='correction'} onClick={()=>setTab('correction')}><Pencil size={17}/>Koreksi Harga Event</button></div><div hidden={tab!=='supplement'}><SupplementPanel id={id} store={store} owner={owner} catalog={catalog} existing={lines} onApproved={onApproved} active={visible&&tab==='supplement'}/></div><div hidden={tab!=='correction'}><EventPriceCorrection id={id} store={store} lines={lines} onSaved={onSaved}/></div></section>;
 }
 export function EventPrices({store,actor,boss,owner,catalog,approval,visible}:Props){
  const db=useMemo(()=>createClient(),[]),cache='promo-event:final-v3:'+actor+':'+store;
@@ -393,8 +423,7 @@ export function EventPrices({store,actor,boss,owner,catalog,approval,visible}:Pr
  {approval&&boss&&view.batch.state==='submitted'&&(!view.batch.mine||owner)&&(view.batch.mine?['approve']:['approve','reject']).map(op=><button className={op==='approve'?primary:secondary} key={op} onClick={()=>run(async()=>{if(!confirm((op==='approve'?'Setujui':'Tolak')+' seluruh '+view.lines.length+' harga '+view.batch.name+' termasuk kondisi yang ditandai layak jual?'))return;await rpc(op,{id:view.batch.id});if(op==='approve')afterApproval.current=true;if(op==='reject'){show(null);autoOpened.current=true}await refresh();say(op==='approve'?'Harga disetujui. Lanjutkan persiapan Event di atas.':'Pengajuan ditolak.')})}>{op==='approve'?'Setujui semua':'Tolak semua'}</button>)}
  {approval&&boss&&view.batch.state==='submitted'&&view.batch.mine&&<p className="text-sm text-slate-600 mt-2">{owner?'Anda dapat menyetujui sebagai Owner. Persetujuan dicatat atas nama Anda.':'Perlu persetujuan Owner/Admin lain.'}</p>}
 
- {view.batch.state==='approved'&&boss&&<EventPriceCorrection key={'price:'+view.batch.id} store={store} id={view.batch.id} lines={view.lines} onSaved={async()=>{const b=view.batch;const lines=await rpc('detail',{id:b.id});show(s=>s?.batch.id===b.id?{batch:s.batch,lines}:s);bump(x=>x+1);}}/>}
- {view.batch.state==='approved'&&boss&&<SupplementPanel key={'supplement:'+view.batch.id} id={view.batch.id} store={store} owner={owner} catalog={catalog} existing={view.lines} onApproved={async()=>{const b=view.batch;await refresh();const lines=await rpc('detail',{id:b.id});show(s=>s?.batch.id===b.id?{batch:s.batch,lines}:s);bump(x=>x+1);}}/>}
+ {view.batch.state==='approved'&&boss&&<EventManage key={'manage:'+view.batch.id} id={view.batch.id} store={store} owner={owner} catalog={catalog} lines={view.lines} visible={visible} onApproved={async()=>{const b=view.batch;await refresh();const lines=await rpc('detail',{id:b.id});show(s=>s?.batch.id===b.id?{batch:s.batch,lines}:s);bump(x=>x+1);}} onSaved={async()=>{const b=view.batch;const lines=await rpc('detail',{id:b.id});show(s=>s?.batch.id===b.id?{batch:s.batch,lines}:s);bump(x=>x+1);}}/>}
  {view.batch.state==='approved'&&boss&&approval&&<details className="rounded-lg border p-3"><summary className="font-semibold">Pengaturan lainnya</summary><button className={secondary} onClick={()=>run(async()=>{if(confirm('Nonaktifkan daftar ini?')){await rpc('stop',{id:view.batch.id});show(null);await refresh()}})}>Nonaktifkan</button></details>}</div>}
  </fieldset><p role="status">{msg} {issue}</p></section>
 }

@@ -65,3 +65,60 @@ main.hp-promo {
   .hp-promo button { min-height: 44px; }
   .hp-promo [role=dialog] { margin-top: 0; max-height: calc(100dvh - 32px); overflow: auto; }
 }
+
+/* Scoped visual management for approved Event prices */
+.hp-promo .ceManage { margin-top:18px; padding:16px; border:1px solid #cbded9; border-radius:13px; background:#edf5f2; }
+.hp-promo .ceManage h2 { font-size:21px; font-weight:750; color:#173d40; margin:0; }
+.hp-promo .ceManage h3 { font-size:16px; font-weight:700; color:#173d40; }
+.hp-promo .ceManageSub,.hp-promo .ceManage small { font-size:12px; color:#58757a; }
+.hp-promo .ceManageTop,.hp-promo .ceManageTableHead,.hp-promo .ceManagePaging { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+.hp-promo .ceManageTabs { display:flex; gap:6px; border-bottom:1px solid #c9dcd5; margin:12px 0 15px; }
+.hp-promo .ceManageTabs button { display:flex; align-items:center; justify-content:center; gap:7px; padding:12px; border:0; border-bottom:3px solid transparent; border-radius:8px 8px 0 0; background:transparent; font-weight:650; color:#506d74; }
+.hp-promo .ceManageTabs button[aria-pressed=true] { background:#dcefe8; border-bottom-color:#13766b; color:#165c55; }
+.hp-promo .ceManageGrid { display:grid; grid-template-columns:minmax(0,2.1fr) minmax(218px,1fr); gap:14px; align-items:start; }
+.hp-promo .ceManageCard { min-width:0; background:#fff; border:1px solid #d4e3de; border-radius:12px; padding:15px; }
+.hp-promo .ceManageSwitch { display:flex; background:#eff5f2; border-radius:9px; padding:4px; margin-top:12px; gap:5px; }
+.hp-promo .ceManageSwitch button { display:flex; align-items:center; justify-content:center; gap:7px; flex:1; padding:10px; border:1px solid transparent; border-radius:7px; background:transparent; color:#537174; font-weight:650; }
+.hp-promo .ceManageSwitch button[aria-pressed=true] { border-color:#b9d9cc; background:white; color:#145e55; box-shadow:0 1px 4px #235e4b14; }
+.hp-promo .ceManageUpload { border:1px dashed #9fc6b8; background:#f2faf6; border-radius:10px; margin-top:12px; display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:13px; }
+.hp-promo .ceManageUpload>svg { color:#246e59; }
+.hp-promo .ceManageUpload small,.hp-promo .ceManageFooter small { display:block; }
+.hp-promo .ceManageHero { background:#145a53; border-radius:10px; padding:15px; margin:12px 0 10px; color:white; }
+.hp-promo .ceManageHero small { display:block; color:#d3f0e5; }
+.hp-promo .ceManageHero strong { display:block; font-size:clamp(24px,3vw,34px); line-height:1.25; word-break:break-word; font-weight:750; color:white; }
+.hp-promo .ceManageMetrics { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+.hp-promo .ceManageMetrics>div { border:1px solid #d7e7df; background:#f7faf8; border-radius:9px; padding:10px; }
+.hp-promo .ceManageMetrics b { display:block; font-size:23px; font-weight:750; color:#183e40; }
+.hp-promo .ceManageRules { display:flex; flex-direction:column; gap:8px; border-top:1px solid #d8e7e1; margin-top:13px; padding-top:12px; }
+.hp-promo .ceManageRules p { display:flex; align-items:flex-start; gap:8px; font-size:12px; color:#4b6e72; }
+.hp-promo .ceManageRules svg { color:#267963; flex:none; }
+.hp-promo .ceManageTable { padding:0; overflow:hidden; }
+.hp-promo .ceManageTableHead { padding:13px; }
+.hp-promo .ceManageTableHead>div:last-child { min-width:130px; flex:0 1 180px; }
+.hp-promo .ceManageScroll { overflow-x:auto; }
+.hp-promo .ceManageScroll th { background:#eaf3ee; font-size:11px; color:#446268; }
+.hp-promo .ceManageScroll td,.hp-promo .ceManageScroll th { padding:10px; }
+.hp-promo .ceManageScroll td:last-child,.hp-promo .ceManageScroll th:last-child { text-align:right; }
+.hp-promo .ceManagePaging { border-top:1px solid #deebe4; padding:8px 12px; }
+.hp-promo .ceManageQC { border-radius:5px; font-size:11px; font-weight:700; padding:4px 7px; white-space:nowrap; display:inline-block; }
+.hp-promo .ceManageQC.normal { background:#e5f5eb; color:#1d654d; }
+.hp-promo .ceManageQC.defect,.hp-promo .ceManagePending { background:#fff3dd; color:#835917; }
+.hp-promo .ceManageValid,.hp-promo .ceManagePending { display:inline-flex; align-items:center; gap:4px; font-size:11px; color:#217359; font-weight:650; }
+.hp-promo .ceManagePending { color:#835917; padding:3px 5px; border-radius:5px; }
+.hp-promo .ceManageFooter { grid-column:1/-1; border:1px solid #c5dcd3; background:#fff; border-radius:11px; padding:12px 14px; position:sticky; bottom:8px; z-index:5; box-shadow:0 4px 14px #244e4024; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+.hp-promo .ceManageAction { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-width:0; }
+.hp-promo .ceManageLabel { display:block; margin-top:14px; font-size:13px; font-weight:650; }
+.hp-promo .ceManageLabel input { margin-top:6px; }
+.hp-promo .ceManageResults { max-height:220px; overflow:auto; border:1px solid #dbe7e1; border-radius:9px; margin-top:10px; }
+.hp-promo .ceManageResult { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; width:100%; border:0; border-bottom:1px solid #dae7df; border-radius:0; background:white; padding:10px; text-align:left; }
+.hp-promo .ceManageResult.chosen { background:#e2f2e9; color:#185b4c; }
+.hp-promo .ceManageSelected,.hp-promo .ceManageNotice,.hp-promo .ceManageWarn { margin-top:12px; border-radius:9px; padding:12px; background:#eef7f2; display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
+.hp-promo .ceManageSelected { justify-content:space-between; }.hp-promo .ceManageSelected>span:first-child {display:flex;align-items:center;gap:8px;}
+.hp-promo .ceManageWarn { background:#fff5e1; color:#745321; font-size:13px; }
+.hp-promo .ceManageNotice { color:#234e46; font-size:13px; }
+.hp-promo .ceManageDiff { display:grid; grid-template-columns:1fr auto; gap:8px; font-size:13px; }
+.hp-promo .ceManageErrors { background:#fff5f3; border-color:#e8c1b9; color:#953d2c; overflow-wrap:anywhere; }
+.hp-promo .ceManageErrors h3 { color:#953d2c; display:flex; gap:6px; align-items:center; }
+.hp-promo .ceManageErrors p,.hp-promo .ceManageErrors ul { font-size:12px; margin-top:8px; }
+.hp-promo .ceManageErrors ul { max-height:180px; overflow:auto; padding-left:18px; list-style:disc; }
+@media(max-width:850px){.hp-promo .ceManage{padding:10px}.hp-promo .ceManageGrid{display:flex;flex-direction:column;gap:12px}.hp-promo .ceManageGrid>div,.hp-promo .ceManageGrid>section{width:100%}.hp-promo .ceManageSummary{order:-1}.hp-promo .ceManageFooter{position:relative;bottom:auto;flex-direction:column;align-items:stretch}.hp-promo .ceManageFooter .ceManageAction{width:100%}.hp-promo .ceManageTabs button{font-size:12px;flex:1;padding:8px 3px}.hp-promo .ceManageHero strong{font-size:27px}.hp-promo .ceManageHero{padding:10px}.hp-promo .ceManageMetrics b{font-size:20px}.hp-promo .ceManageRules{font-size:11px}.hp-promo .ceManageScroll td,.hp-promo .ceManageScroll th{padding:8px 5px;white-space:normal;font-size:11px;overflow-wrap:anywhere}.hp-promo .ceManageTableHead>div:last-child{flex:auto}.hp-promo .ceManageUpload{padding:10px}.hp-promo .ceManageUpload .ceManageAction{flex-basis:100%}}
