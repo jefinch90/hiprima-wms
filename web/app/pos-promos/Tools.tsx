@@ -3,7 +3,7 @@ import {exportPosFile} from "../pos/exportFile";
 import EventAdmin from "./EventAdmin";
 import ClearanceCandidates from "./ClearanceCandidates";
 import type {Row} from 'exceljs';
-import {Calculator,ClipboardCheck,Upload,Download,X} from 'lucide-react';
+import {Calculator,ClipboardCheck,Upload,Download,X,CheckCircle2,ChevronRight,CalendarDays} from 'lucide-react';
 import {useState,useEffect,useMemo,useRef} from 'react';
 import {createClient} from '@/utils/supabase/client';
 import {key,format,money,validate,type Product,type Line} from './pricing';
@@ -257,6 +257,15 @@ export function EventPrices({store,actor,boss,owner,catalog,approval,visible}:Pr
  const db=useMemo(()=>createClient(),[]),cache='promo-event:final-v3:'+actor+':'+store;
  const [form,set]=useState({name:'',starts:'',ends:'',text:''}),[ready,init]=useState(false),[list,update]=useState<Batch[]>([]),[msg,say]=useState(''),[busy,lock]=useState(false),[view,show]=useState<{batch:Batch;lines:Line[]}|null>(null),[issue,warn]=useState('');
  const [revision,bump]=useState(0);
+ const selectionKey=cache+':selected';
+ const autoOpened=useRef(false);
+ const afterApproval=useRef(false), approvedPanel=useRef<HTMLDivElement>(null);
+ useEffect(()=>{
+  if(afterApproval.current&&view?.batch.state==='approved'&&!busy){
+   afterApproval.current=false;approvedPanel.current?.scrollIntoView({behavior:'auto',block:'start'});
+  }
+ },[view?.batch.state,busy]);
+ async function openBatch(b:Batch){const lines=await rpc('detail',{id:b.id}) as Line[];show({batch:b,lines});autoOpened.current=true;try{sessionStorage.setItem(selectionKey,b.id)}catch{}}
  const gate=useRef(false);
  const [importOpen,setImportOpen]=useState(false);
  const fileInput=useRef<HTMLInputElement>(null);
@@ -299,7 +308,14 @@ export function EventPrices({store,actor,boss,owner,catalog,approval,visible}:Pr
    clock.current={time:valid?time:0,base:performance.now()};tick(clock.current.time);
    update(batches);
    show(prev=>{const b=batches.find(x=>x.id===prev?.batch.id);return prev&&b?{...prev,batch:b}:null});
-  }catch(err){clock.current.time=0;tick(0);update([]);show(null);throw err}
+   // On reload, restore only the saved authorized batch, or the single approved Event.
+   if(approval&&!autoOpened.current){
+    let saved='';try{saved=sessionStorage.getItem(selectionKey)||''}catch{}
+    const approved=batches.filter(b=>b.state==='approved');
+    const next=batches.find(b=>b.id===saved)||(approved.length===1?approved[0]:undefined);
+    if(next)await openBatch(next);
+   }
+  }catch(err){clock.current.time=0;tick(0);update([]);show(null);autoOpened.current=false;throw err}
  }
  useEffect(()=>{
   if(!visible)return;
@@ -361,13 +377,20 @@ export function EventPrices({store,actor,boss,owner,catalog,approval,visible}:Pr
  <div><ClipboardCheck size={18} className="inline mr-2"/><b>{approval?"Persetujuan harga event":"Status harga event"}</b> <button className={secondary} onClick={()=>run(refresh)}><WmsActionIcon name="refresh"/>Muat ulang</button></div>
  <p className="text-sm">Jadwal harga dalam WIB · Persiapan dan aktivasi terpisah.</p>
  {!list.length&&<p>Belum ada daftar.</p>}
- {list.map(b=><button className={"block text-left w-full border rounded-lg px-3 py-3 "+(view?.batch.id===b.id?"bg-emerald-50 border-emerald-700 font-semibold":"border-slate-200")} aria-pressed={view?.batch.id===b.id} key={b.id} onClick={()=>run(async()=>{show(null);const lines=await rpc('detail',{id:b.id});show({batch:b,lines})})}>{b.name} · {b.size} harga · {phase(b,now)} · {b.starts} – {b.ends} WIB</button>)}
- {view&&<div><b>{view.batch.name} · {view.batch.starts} – {view.batch.ends} WIB</b><Preview key={view.batch.id} rows={view.lines} status={phase(view.batch,now)}/>
- {approval&&boss&&view.batch.state==='submitted'&&(!view.batch.mine||owner)&&(view.batch.mine?['approve']:['approve','reject']).map(op=><button className={op==='approve'?primary:secondary} key={op} onClick={()=>run(async()=>{if(!confirm((op==='approve'?'Setujui':'Tolak')+' seluruh '+view.lines.length+' harga '+view.batch.name+' termasuk kondisi yang ditandai layak jual?'))return;await rpc(op,{id:view.batch.id});show(null);say('Status diperbarui.');await refresh()})}>{op==='approve'?'Setujui semua':'Tolak semua'}</button>)}
+ {list.map(b=><button className={"block text-left w-full border rounded-lg px-3 py-3 "+(view?.batch.id===b.id?"bg-emerald-50 border-emerald-700 font-semibold":"border-slate-200")} aria-pressed={view?.batch.id===b.id} key={b.id} onClick={()=>run(async()=>{await openBatch(b)})}>{b.name} · {b.size} harga · {phase(b,now)} · {b.starts} – {b.ends} WIB</button>)}
+ {view&&<div className="space-y-3">
+ {view.batch.state==='approved'&&<div ref={approvedPanel} className="scroll-mt-24 rounded-xl border border-teal-200 bg-emerald-50 p-4 flex flex-wrap items-center justify-between gap-3">
+  <div className="min-w-0"><div className="flex items-center gap-2 font-semibold text-emerald-900"><CheckCircle2 size={20}/> Harga disetujui</div><h2 className="mt-1 text-xl font-bold">{view.batch.name}</h2>
+   <p className="text-sm"><CalendarDays size={15} className="inline mr-1"/>{view.batch.starts} – {view.batch.ends} WIB</p></div>
+  <div className="text-right"><b className="text-2xl">{view.lines.length}</b><p className="text-sm">harga · {view.lines.filter(x=>x.qc==='NORMAL').length} Normal · {view.lines.filter(x=>x.qc==='DEFECT').length} Defect</p></div>
+ </div>}
+ {['approved','inactive'].includes(view.batch.state)&&boss&&<EventAdmin key={view.batch.id+':'+revision} store={store} id={view.batch.id} name={view.batch.name} schedule={phase(view.batch,now)} starts={view.batch.starts} ends={view.batch.ends}/>}
+ {view.batch.state==='approved'?<details className="rounded-lg border p-3"><summary className="font-semibold flex items-center gap-2"><ChevronRight size={17}/> Lihat daftar harga ({view.lines.length})</summary><Preview key={view.batch.id} rows={view.lines} status={phase(view.batch,now)}/></details>:<><b>{view.batch.name} · {view.batch.starts} – {view.batch.ends} WIB</b><Preview key={view.batch.id} rows={view.lines} status={phase(view.batch,now)}/></>}
+ {approval&&boss&&view.batch.state==='submitted'&&(!view.batch.mine||owner)&&(view.batch.mine?['approve']:['approve','reject']).map(op=><button className={op==='approve'?primary:secondary} key={op} onClick={()=>run(async()=>{if(!confirm((op==='approve'?'Setujui':'Tolak')+' seluruh '+view.lines.length+' harga '+view.batch.name+' termasuk kondisi yang ditandai layak jual?'))return;await rpc(op,{id:view.batch.id});if(op==='approve')afterApproval.current=true;if(op==='reject'){show(null);autoOpened.current=true}await refresh();say(op==='approve'?'Harga disetujui. Lanjutkan persiapan Event di atas.':'Pengajuan ditolak.')})}>{op==='approve'?'Setujui semua':'Tolak semua'}</button>)}
  {approval&&boss&&view.batch.state==='submitted'&&view.batch.mine&&<p className="text-sm text-slate-600 mt-2">{owner?'Anda dapat menyetujui sebagai Owner. Persetujuan dicatat atas nama Anda.':'Perlu persetujuan Owner/Admin lain.'}</p>}
- {view.batch.state==='approved'&&boss&&approval&&<button className={secondary} onClick={()=>run(async()=>{if(confirm('Nonaktifkan daftar ini?')){await rpc('stop',{id:view.batch.id});show(null);await refresh()}})}>Nonaktifkan</button>}
+
  {view.batch.state==='approved'&&boss&&<EventPriceCorrection key={'price:'+view.batch.id} store={store} id={view.batch.id} lines={view.lines} onSaved={async()=>{const b=view.batch;const lines=await rpc('detail',{id:b.id});show(s=>s?.batch.id===b.id?{batch:s.batch,lines}:s);bump(x=>x+1);}}/>}
  {view.batch.state==='approved'&&boss&&<SupplementPanel key={'supplement:'+view.batch.id} id={view.batch.id} store={store} owner={owner} catalog={catalog} existing={view.lines} onApproved={async()=>{const b=view.batch;await refresh();const lines=await rpc('detail',{id:b.id});show(s=>s?.batch.id===b.id?{batch:s.batch,lines}:s);bump(x=>x+1);}}/>}
- {['approved','inactive'].includes(view.batch.state)&&boss&&<EventAdmin key={view.batch.id+':'+revision} store={store} id={view.batch.id} name={view.batch.name} schedule={phase(view.batch,now)} starts={view.batch.starts} ends={view.batch.ends}/>}</div>}
+ {view.batch.state==='approved'&&boss&&approval&&<details className="rounded-lg border p-3"><summary className="font-semibold">Pengaturan lainnya</summary><button className={secondary} onClick={()=>run(async()=>{if(confirm('Nonaktifkan daftar ini?')){await rpc('stop',{id:view.batch.id});show(null);await refresh()}})}>Nonaktifkan</button></details>}</div>}
  </fieldset><p role="status">{msg} {issue}</p></section>
 }
