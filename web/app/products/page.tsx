@@ -707,6 +707,15 @@ export default function ProductsPage() {
   const [photoError, setPhotoError] = useState("");
 
   const [savingProduct, setSavingProduct] = useState(false);
+  const [categoryOpen, setCategoryOpen] = useState(false);
+  const [categoryName, setCategoryName] = useState("");
+  const [savingCategory, setSavingCategory] = useState(false);
+  const [categoryError, setCategoryError] = useState("");
+  const [categoryNotice, setCategoryNotice] = useState("");
+  const categorySaveLock = useRef(false);
+  const categoryPanelRef = useRef<HTMLElement>(null);
+  useEffect(()=>{if(categoryOpen)categoryPanelRef.current?.scrollIntoView({block:"nearest"});},[categoryOpen]);
+
 
 
 
@@ -1413,6 +1422,8 @@ export default function ProductsPage() {
 
 
   function openNewProduct() {
+    setCategoryOpen(false); setCategoryName(""); setCategoryError(""); setCategoryNotice("");
+
     if (!canEditProduct) return;
     newProductId.current = crypto.randomUUID();
     uploadedPhoto.current = null;
@@ -1438,6 +1449,8 @@ export default function ProductsPage() {
 
 
   function openEditProduct() {
+    setCategoryOpen(false); setCategoryName(""); setCategoryError(""); setCategoryNotice("");
+
 
     if (!productMaster || !canEditProduct) return;
     uploadedPhoto.current = null;
@@ -1505,9 +1518,29 @@ export default function ProductsPage() {
     return path;
   }
 
+  async function saveCategory() {
+    if (!canManageMaster || categorySaveLock.current || savingProduct) return;
+    const name = categoryName.trim().replace(/\s+/g, " ");
+    if (!name || name.length > 80) { setCategoryError("Masukkan nama kategori 1–80 karakter."); return; }
+    categorySaveLock.current = true;
+    setSavingCategory(true); setCategoryError(""); setCategoryNotice("");
+    try {
+      const {data,error} = await supabase.rpc("wms_mp_create_category_v1",{p_name:name});
+      if (error) throw error;
+      const row = (Array.isArray(data) ? data[0] : data) as (CategoryRow & {created:boolean}) | undefined;
+      if (!row?.id || !row.name) throw new Error("Kategori belum dapat dikonfirmasi. Silakan coba lagi.");
+      setCategories(current => [...current.filter(c => c.id !== row.id), {id:row.id,name:row.name}].sort((a,b)=>a.name.localeCompare(b.name,"id")));
+      setProductForm(current => ({...current,category_id:row.id}));
+      setCategoryNotice(row.created ? `Kategori ${row.name} berhasil ditambahkan dan dipilih. Produk belum disimpan.` : `Kategori ${row.name} sudah ada dan telah dipilih. Tidak ada duplikasi.`);
+      setCategoryOpen(false); setCategoryName("");
+    } catch(e) {
+      setCategoryError(typeof e === "object" && e !== null && "message" in e ? String(e.message) : "Kategori gagal disimpan. Silakan coba lagi.");
+    } finally { categorySaveLock.current=false; setSavingCategory(false); }
+  }
+
   async function saveProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canEditProduct || productSaveLock.current || photoError) return;
+    if (!canEditProduct || productSaveLock.current || photoError || categoryOpen || categorySaveLock.current) return;
     const code=productForm.product_code.trim(), name=productForm.name.trim();
     if (!code || !name) {setErrorMessage("Kode produk dan nama produk wajib diisi.");return;}
     productSaveLock.current=true;setSavingProduct(true);setErrorMessage("");setSuccessMessage("");
@@ -2160,11 +2193,11 @@ export default function ProductsPage() {
 
       {showProductEditor && (
 
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" onMouseDown={() => !savingProduct && setShowProductEditor(false)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" onMouseDown={() => !savingProduct && !categorySaveLock.current && setShowProductEditor(false)}>
 
           <div className="max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl sm:p-6" onMouseDown={(event) => event.stopPropagation()}>
 
-            <div className="mb-4 flex items-start justify-between gap-4"><div><h2 className="text-xl font-bold">{editingProduct ? "Edit Produk" : "Tambah Produk"}</h2><p className="mt-1 text-sm text-slate-500">Master produk induk. Variant/SKU dikelola setelah produk dibuat.</p></div><button type="button" disabled={savingProduct} onClick={() => setShowProductEditor(false)} className="text-slate-400 hover:text-slate-700">✕</button></div>
+            <div className="mb-4 flex items-start justify-between gap-4"><div><h2 className="text-xl font-bold">{editingProduct ? "Edit Produk" : "Tambah Produk"}</h2><p className="mt-1 text-sm text-slate-500">Master produk induk. Variant/SKU dikelola setelah produk dibuat.</p></div><button type="button" disabled={savingProduct||savingCategory} onClick={() => setShowProductEditor(false)} className="text-slate-400 hover:text-slate-700">✕</button></div>
 
             <form onSubmit={saveProduct} className="space-y-4">
 
@@ -2180,12 +2213,22 @@ export default function ProductsPage() {
 
               <div className="grid gap-4 md:grid-cols-2">
 
-                <label className="block"><span className="mb-2 block text-sm font-medium">Kategori</span><select value={productForm.category_id} onChange={(event) => setProductForm((current) => ({ ...current, category_id: event.target.value }))} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm"><option value="">Tanpa kategori</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+                <div className="block"><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><label htmlFor="product-category" className="text-sm font-medium">Kategori</label>{canManageMaster&&<button type="button" disabled={savingProduct||savingCategory} aria-expanded={categoryOpen} onClick={()=>{setCategoryOpen(x=>!x);setCategoryName("");setCategoryError("");setCategoryNotice("");}} className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1.5 text-xs font-semibold text-teal-800 disabled:opacity-50"><WmsActionIcon name="add"/>Kategori Baru</button>}</div><select id="product-category" disabled={savingProduct||savingCategory} value={productForm.category_id} onChange={(event) => {setProductForm((current) => ({ ...current, category_id: event.target.value }));setCategoryNotice("");}} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm"><option value="">Tanpa kategori</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></div>
 
                 <label className="block"><span className="mb-2 block text-sm font-medium">Lifecycle Produk</span><select disabled={Boolean(editingProduct)&&!canManageMaster || savingProduct} value={productForm.lifecycle_status} onChange={(event) => setProductForm((current) => { const lifecycle = event.target.value; return { ...current, lifecycle_status: lifecycle, is_active: lifecycle === "discontinued" ? false : current.is_active }; })} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm">{lifecycleOptionsForValue(productForm.lifecycle_status).filter(option=>canManageMaster||Boolean(editingProduct)||option!=="discontinued").map((option) => <option key={option} value={option}>{VARIANT_LIFECYCLE_OPTIONS.includes(option) ? lifecycleLabel(option) : `Legacy: ${lifecycleLabel(option)}`}</option>)}</select><span className="mt-1 block text-xs text-slate-500">{canManageMaster ? "Draft = belum siap • Active = digunakan • Discontinued = dihentikan." : "Manager: Draft atau Active. Discontinued dan perubahan lifecycle produk existing hanya Owner/Admin."}</span></label>
 
               </div>
 
+              {categoryOpen&&canManageMaster&&<section ref={categoryPanelRef} aria-label="Tambah Kategori Baru" className="rounded-xl border border-teal-200 bg-teal-50 p-4">
+                <h3 className="flex items-center gap-2 text-sm font-bold text-teal-900"><WmsActionIcon name="add"/>Tambah Kategori Baru</h3>
+                <p className="mt-1 text-xs text-teal-800">Gunakan nama yang jelas. Kategori yang sudah ada tidak akan dibuat ulang.</p>
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end"><label className="min-w-0 flex-1 text-sm font-medium">Nama kategori *<input autoFocus maxLength={80} disabled={savingCategory} value={categoryName} onChange={e=>{setCategoryName(e.target.value);setCategoryError("");}} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();void saveCategory();}}} placeholder="Contoh: Box" className="mt-1 w-full rounded-xl border border-teal-300 bg-white px-4 py-2.5 text-sm focus:outline-teal-600"/></label>
+                  <button type="button" disabled={savingCategory} onClick={()=>{setCategoryOpen(false);setCategoryName("");setCategoryError("");}} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium">Batal</button>
+                  <button type="button" disabled={savingCategory||!categoryName.trim()} onClick={()=>void saveCategory()} className="rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"><WmsActionIcon name="check"/>{savingCategory?"Menyimpan...":"Simpan kategori"}</button>
+                </div>{categoryError&&<p role="alert" className="mt-2 text-sm text-red-700">{categoryError}</p>}
+                <p className="mt-2 text-xs text-teal-800">Hanya Owner/Admin · Produk yang sudah ada tidak berubah.</p>
+              </section>}
+              {categoryNotice&&<p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-medium text-emerald-800"><WmsActionIcon name="check"/>{categoryNotice}</p>}
               <label className="flex items-center gap-3 rounded-xl border border-slate-200 p-4"><input type="checkbox" disabled={!canManageMaster||savingProduct} checked={productForm.is_active} onChange={(event) => setProductForm((current) => ({ ...current, is_active: event.target.checked }))} /><span><span className="block text-sm font-medium">Produk aktif</span><span className="block text-xs text-slate-500">{canManageMaster ? "Nonaktifkan tanpa menghapus history." : "Status aktif dikunci untuk Manager."}</span></span></label>
 
               <div className="space-y-2"><span className="block text-sm font-medium">Foto Produk</span>
@@ -2202,7 +2245,7 @@ export default function ProductsPage() {
                 </div>
               </div>
 
-              <div className="sticky bottom-0 z-10 space-y-2 border-t border-slate-200 bg-white py-3">{errorMessage&&<div role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{errorMessage}</div>}<div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" disabled={savingProduct} onClick={() => setShowProductEditor(false)} className="rounded-xl border border-slate-300 px-5 py-3 text-sm font-medium"><WmsActionIcon name="close"/>Batal</button><button type="submit" disabled={savingProduct||Boolean(photoError)} className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{savingProduct ? "Menyimpan..." : "Simpan Produk"}</button></div></div>
+              <div className={`sticky bottom-0 z-10 space-y-2 border-t border-slate-200 bg-white py-3 ${categoryOpen?"hidden sm:block":""}`}>{errorMessage&&<div role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{errorMessage}</div>}<div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" disabled={savingProduct||savingCategory} onClick={() => setShowProductEditor(false)} className="rounded-xl border border-slate-300 px-5 py-3 text-sm font-medium"><WmsActionIcon name="close"/>Batal</button><button type="submit" disabled={savingProduct||Boolean(photoError)||categoryOpen||savingCategory} className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{savingProduct ? "Menyimpan..." : "Simpan Produk"}</button></div></div>
 
             </form>
 
