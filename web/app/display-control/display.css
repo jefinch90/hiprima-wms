@@ -55,3 +55,16 @@
 .dcPriorityInfo{font-size:12px;color:#4d6965;margin:0 0 8px 0}
 .dcPriorityInfo summary{display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:#14695f;font-weight:650}
 .dcPriorityInfo>div{padding:9px 10px;margin-top:6px;background:#f1f7f5;border-radius:8px;line-height:1.55}
+/* Brand scope applies before all metrics and recommendations. */
+.dcBrandBar{display:flex;align-items:center;gap:16px;padding:10px 14px;margin:0 0 12px;border:1px solid #dbe7e2;border-radius:12px;background:#fff;min-width:0}
+.dcBrandIntro{display:flex;align-items:center;gap:9px;min-width:0;flex:none}.dcBrandIcon{width:34px;height:34px;background:#e7f3ee;border-radius:9px;color:#176b62;display:grid;place-items:center;flex:none}.dcBrandIntro b,.dcBrandIntro small{display:block}.dcBrandIntro b{font-size:13px;font-weight:750;color:#193c3b}.dcBrandIntro small{font-size:11px;color:#526b66;line-height:1.4}
+.dcBrandControls{display:flex;align-items:stretch;gap:6px;min-width:0}.dcBrandAll,.dcBrandChoice{min-height:40px;border:1px solid #d1e0d9;border-radius:9px;background:#fff;color:#365952;font-size:13px;font-weight:650;display:flex;align-items:center;gap:7px;min-width:0}.dcBrandAll{padding:8px 12px;white-space:nowrap;cursor:pointer}.dcBrandAll[aria-pressed=true]{background:#176b62;border-color:#176b62;color:white}.dcBrandAll:not([aria-pressed=true]):hover{background:#edf6f2;border-color:#81bca8}
+.dcBrandChoice{position:relative;flex:1;min-width:160px;max-width:270px}.dcBrandChoice select{appearance:none;width:100%;min-width:0;background:transparent;border:0;padding:8px 32px 8px 12px;min-height:40px;color:inherit;font:inherit;cursor:pointer;text-overflow:ellipsis}.dcBrandChoice svg{position:absolute;right:10px;pointer-events:none;flex:none}.dcBrandChoice.on{background:#e8f4ef;border-color:#9acbbc;color:#145c52}
+.dcBrandChoice select:focus-visible,.dcBrandAll:focus-visible{outline:3px solid #81bca8;outline-offset:2px}.dcBrandCount{color:#526b66;font-size:12px;margin-left:auto;white-space:nowrap}.dcBrandCount b{color:#176b62;font-weight:750}
+@media(max-width:760px){.dcBrandBar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-bottom:9px;padding:9px 10px}.dcBrandIntro b{font-size:12px}.dcBrandIntro small{font-size:10px}.dcBrandIcon{width:30px;height:30px}.dcBrandCount{grid-column:2;grid-row:1;font-size:11px}.dcBrandControls{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr)}.dcBrandChoice{min-width:0;max-width:none;width:100%}.dcBrandAll,.dcBrandChoice,.dcBrandChoice select{min-height:44px;font-size:12px}.dcBrandAll{padding:8px 10px}}
+/* Explicit scope states must remain legible with the shared WMS button theme. */
+.dcMain .dcBrandBar button.dcBrandAll{background:#fff!important;border-color:#cadbd3!important;color:#365952!important;opacity:1!important;box-shadow:none!important}
+.dcMain .dcBrandBar button.dcBrandAll[aria-pressed=true]{background:#176b62!important;border-color:#176b62!important;color:#fff!important}
+.dcMain .dcBrandBar button.dcBrandAll:not([aria-pressed=true]):hover{background:#edf6f2!important}
+.dcMain .dcBrandBar button.dcBrandAll span,.dcMain .dcBrandBar button.dcBrandAll svg{color:inherit!important}
+.dcMain .dcBrandChoice select{background:transparent!important;border:0!important;border-radius:9px;color:inherit!important;box-shadow:none!important}
