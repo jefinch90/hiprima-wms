@@ -22,6 +22,7 @@ import {
   MapPin,
   Package,
   PackageSearch,
+  PackageCheck,
   Tags,
   Menu,
   X,
@@ -67,14 +68,14 @@ function navigationSection(item: NavigationItem): number {
   const href=item.href.replace(/\/+$/, "") || "/";
   if (href==="/") return 0;
   if (["/inventory","/quick-stock","/warehouse-control","/stock-movement","/stock-opname"].includes(href)) return 1;
-  if (["/pos","/display-control","/pos-promos","/crm"].includes(href)) return 2;
+  if (["/pos","/display-control","/event-refill","/pos-promos","/crm"].includes(href)) return 2;
   if (href.startsWith("/warehouse-intelligence")||href.startsWith("/sales-analytics")||href.startsWith("/production-planning")) return 3;
   return 4;
 }
 function navigationOrder(item: NavigationItem): number {
   if ("children" in item) return 50;
   const href=item.href.replace(/\/+$/, "") || "/";
-  const ordered=["/","/inventory","/quick-stock","/stock-movement","/stock-opname","/warehouse-control","/pos","/display-control","/pos-promos","/crm","/warehouse-intelligence","/sales-analytics","/sales-analytics/intelligence","/sales-analytics/dashboard","/sales-analytics/sku-mapping","/production-planning/supply","/production-planning/v4","/production-planning/v4/review","/production-planning/v4/operations","/production-planning/orders","/products","/locations","/users"];
+  const ordered=["/","/inventory","/quick-stock","/stock-movement","/stock-opname","/warehouse-control","/pos","/display-control","/event-refill","/pos-promos","/crm","/warehouse-intelligence","/sales-analytics","/sales-analytics/intelligence","/sales-analytics/dashboard","/sales-analytics/sku-mapping","/production-planning/supply","/production-planning/v4","/production-planning/v4/review","/production-planning/v4/operations","/production-planning/orders","/products","/locations","/users"];
   const i=ordered.indexOf(href);return i<0?99:i;
 }
 
@@ -98,6 +99,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   "Pergerakan Stok": ArrowLeftRight,
   "Kasir Store": ShoppingCart,
   "Kontrol Display": Shirt,
+  "Refill Event": PackageCheck,
   "Promo Store": Tags,
   "Stock Opname": ClipboardCheck,
   "Analitik Penjualan": ChartNoAxesCombined,
@@ -134,6 +136,7 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
   const [profile, setProfile] =
     useState<Profile | null>(null);
   const [displayAccess,setDisplayAccess]=useState(false);
+  const [refillWarehouseAccess,setRefillWarehouseAccess]=useState(false);
   const [storeExtra, setStoreExtra] = useState<{crm_read?:boolean;pos_view?:boolean;stock_view?:boolean}>({});
 
   const [mobileOpen, setMobileOpen] =
@@ -233,7 +236,7 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
 
       setProfile(data as Profile);
       if (["owner","admin","warehouse_manager","warehouse_staff","operational_manager","sales_coordinator"].includes(String(data.role))) {
-        void supabase.rpc("wms_display_control_v1",{p_scope_only:true}).then((access)=>{if(mounted&&!access.error)setDisplayAccess(access.data?.allowed===true);});
+        void supabase.rpc("wms_display_control_v1",{p_scope_only:true}).then((access)=>{if(mounted&&!access.error){setDisplayAccess(access.data?.allowed===true);setRefillWarehouseAccess(access.data?.can_store===true||access.data?.can_main===true);}});
       }
       if (["operational_manager","sales_coordinator"].includes(String(data.role))) {
         const access=await supabase.rpc("wms_store_access_self");
@@ -516,7 +519,7 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
             expanded ? "px-3" : "px-1"
           }`}
         >
-          {[...navItems, {label:"Kontrol Display",href:"/display-control/",visible:profile?.is_active===true&&displayAccess} as NavigationItem, {label:"Cek Stok Cepat",href:"/quick-stock/",visible:profile?.is_active===true&&Object.prototype.hasOwnProperty.call(ROLE_LABELS,role)} as NavigationItem, {label:"Promo Store",href:"/pos-promos/",visible:["owner","admin","operational_manager","sales_coordinator"].includes(role)} as NavigationItem, {label:"Kasir Store",href:"/pos/",visible:["owner","admin","operational_manager","warehouse_manager","warehouse_staff"].includes(role)||storeExtra.pos_view===true} as NavigationItem, {label:"CRM · Pelanggan",href:"/crm/",visible:profile?.is_active===true&&(["owner","admin"].includes(role)||storeExtra.crm_read===true)} as NavigationItem]
+          {[...navItems, {label:"Kontrol Display",href:"/display-control/",visible:profile?.is_active===true&&displayAccess} as NavigationItem, {label:"Refill Event",href:"/event-refill/",visible:profile?.is_active===true&&(["owner","admin","operational_manager"].includes(role)||(["warehouse_manager","warehouse_staff"].includes(role)&&refillWarehouseAccess))} as NavigationItem, {label:"Cek Stok Cepat",href:"/quick-stock/",visible:profile?.is_active===true&&Object.prototype.hasOwnProperty.call(ROLE_LABELS,role)} as NavigationItem, {label:"Promo Store",href:"/pos-promos/",visible:["owner","admin","operational_manager","sales_coordinator"].includes(role)} as NavigationItem, {label:"Kasir Store",href:"/pos/",visible:["owner","admin","operational_manager","warehouse_manager","warehouse_staff"].includes(role)||storeExtra.pos_view===true} as NavigationItem, {label:"CRM · Pelanggan",href:"/crm/",visible:profile?.is_active===true&&(["owner","admin"].includes(role)||storeExtra.crm_read===true)} as NavigationItem]
             .filter(
               (item) => item.visible
             )
