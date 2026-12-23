@@ -19,3 +19,68 @@
 .ceRackAlias{min-width:0;display:grid;gap:3px;padding:10px 12px;border:1px solid #cbded9;border-radius:9px;background:#f6fbf9}.ceRackAlias b{color:#185d58;font-size:14px}.ceRackAlias small{color:#415c61;font-size:12px}.ceRackAlias>span{font-size:11px;color:#52676d;overflow-wrap:anywhere}
 
 .cePos3{border-color:#afd3ce;background:#f8fcfb}.cePos3Head{display:flex;gap:12px;justify-content:space-between;align-items:flex-start}.cePos3Kicker{font-size:11px;letter-spacing:.06em;color:#0b8075;font-weight:800;margin-bottom:6px}.cePos3Switch{display:flex!important;gap:8px;align-items:center;background:white;border:1px solid #cce0dd;border-radius:9px;padding:8px 12px;white-space:nowrap}.cePos3Switch input{accent-color:#0b8075;width:18px;height:18px}.cePos3Field{margin:16px 0;max-width:460px}.cePos3Field select{width:100%;margin:6px 0}.cePos3Hint{border-radius:8px;padding:12px;background:#e1f3ef;color:#145e56;margin:12px 0;font-size:13px}.cePos3Foot{display:flex;justify-content:space-between;gap:12px;align-items:center}.cePos3Save{background:#08796d;color:white;border:0;border-radius:8px;padding:10px 14px;font-weight:700;white-space:nowrap}.cePos3Save:disabled{opacity:.5}.cePos3Save svg{display:inline;margin-right:6px;vertical-align:middle}@media(max-width:620px){.cePos3Head,.cePos3Foot{flex-direction:column;align-items:stretch}.cePos3Switch{align-self:flex-start}.cePos3Save{width:100%}}
+
+/* Kelola Event: clear progress and next step, no change to transaction rules. */
+.ceEventSelect,.ceEventSelectControls,.ceCreateBar,.cePriceListHead,.cePriceFilters{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.ceEventSelect p,.ceCreateBar p,.cePriceListHead p{font-size:12px;color:#5e787b;margin:3px 0 0}
+.ceEventSelectControls select,.cePriceFilters select{min-width:0;max-width:100%;border:1px solid #c6ded8;border-radius:9px;background:white;padding:9px 12px;font-size:13px}
+.ceEventSelectControls{max-width:100%}.ceEventSelectControls select{flex:1}
+.ceCreateBar{background:#f2faf7;padding:12px;border:1px solid #cce4de;border-radius:12px;margin:10px 0}
+.ceEventHero{background:linear-gradient(110deg,#153f43,#236969);border-radius:14px;padding:18px;color:#fff}.ceEventHero p{color:#e0f2ef}
+.ceAdmin{background:transparent;border:0;padding:0}
+.ceAdminHeader{border-bottom:1px solid #dce9e7;padding:4px 0 10px}
+.ceAdminHeader .cePhaseBadge{display:inline-block;border-radius:22px;background:#e5f5f2;padding:4px 9px;margin-top:4px}
+.ceStepsFive{grid-template-columns:repeat(5,minmax(0,1fr))}.ceStepsFive button{text-align:left;cursor:pointer}.ceStepsFive button:hover{box-shadow:0 1px 4px #235e601f}.ceStepsFive button:focus-visible{outline:2px solid #137e75;outline-offset:2px}
+.ceNextHero{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;background:white;padding:18px}
+.ceNextHero>div>small{font-size:11px;font-weight:700;letter-spacing:.06em;color:#247c72}.ceNextHero h3{font-size:21px;font-weight:750;margin:6px 0}
+.ceNextActions{margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ceNextCount{background:#e5f5f2;border-radius:12px;padding:18px;display:flex;flex-direction:column;justify-content:center}.ceNextCount strong{font-size:clamp(23px,4vw,38px);line-height:1.25;font-weight:800;overflow-wrap:anywhere;margin:8px 0}
+.ceNextCount strong small{font-size:16px;font-weight:600}
+.ceStockGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.ceStockGrid>div{border:1px solid #d8e8e4;background:#f5faf8;border-radius:10px;padding:12px;min-width:0}.ceStockGrid b{display:block;font-size:21px;color:#195e5b;padding:4px 0}.ceStockGrid small,.ceStockGrid span{display:block;font-size:12px;color:#698181}
+.cePriceListHead{margin:10px 0}.cePriceFilters{flex:1;justify-content:flex-end}.cePriceFilters .wms-search-field{min-width:180px;flex:1;max-width:320px}
+.cePriceList table{min-width:620px}.cePriceList table th{background:#eaf4f1;color:#49676b;padding:10px}.cePriceList table td{padding:10px}
+.ceQcNormal,.ceQcDefect{display:inline-flex;padding:3px 8px;border-radius:20px;font-size:12px;font-weight:650}.ceQcNormal{background:#e2f5e9;color:#206846}.ceQcDefect{background:#fff0d4;color:#965a0c}
+#ce-rack-cashiers,#ce-stock,#ce-readiness,#ce-sales,#ce-close{scroll-margin-top:25px}
+@media(max-width:1000px){.ceStepsFive{grid-template-columns:repeat(3,minmax(0,1fr))}.ceStockGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.ceStepsFive{grid-template-columns:repeat(2,minmax(0,1fr))}.ceNextHero{grid-template-columns:1fr;padding:12px}.ceNextCount{padding:12px}.ceNextHero h3{font-size:18px}.ceEventSelectControls{width:100%}.cePriceFilters{width:100%;justify-content:flex-start}.cePriceFilters .wms-search-field{max-width:none}.ceEventHero{padding:13px}}
+.ceAdminSplit{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-flow:dense;gap:12px;align-items:start}
+.ceAdminSplit>*{grid-column:1/-1;min-width:0;margin-top:0;margin-bottom:0}
+.ceAdminSplit>#ce-rack-cashiers{grid-column:2;align-self:stretch}
+.ceAdminSplit>#ce-stock{grid-column:1;align-self:stretch}
+.ceAdminSplit .ceStockGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ceAdminSplit .ceRosterGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.ceAdminSplit .ceRosterCard{padding:8px}
+.ceAdminSplit .ceAdminBox.cePos3{margin:4px 0 0}
+.ceActivation{display:grid;gap:9px;border:1px solid #d7e3e5;background:#fff;border-radius:12px;padding:13px}
+.ceActivation>#ce-readiness{margin:0;padding:0;border:0}
+.ceActivation .ceReady{margin:0}
+.ceActivateButton{justify-self:end;min-width:180px}
+.ceActivation .ceHold{justify-self:end}
+@media(max-width:850px){.ceAdminSplit{display:block}.ceAdminSplit>*{margin-top:12px}.ceActivateButton{width:100%}.ceActivation .ceHold{justify-self:start}}
+.ceAdminSplit>#ce-stock,.ceAdminSplit>#ce-rack-cashiers{align-content:start;align-self:stretch}
+.ceAdminSplit>#ce-stock .ceStockGrid>div{padding:12px}
+.ceAdminSplit>#ce-stock>a{align-self:start}
+.ceManage .ceManageTabs{margin-bottom:0}
+.ceManage .ceManageTabs button{font-size:13px}
+.ceActivation .ceReady{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px}
+@media(max-width:600px){.ceActivation .ceReady{grid-template-columns:1fr}}
+@media(max-width:600px){
+ .ceEventSelect>div:first-child p{display:none}
+ .ceEventSelect{gap:6px}
+ .ceEventHero{gap:8px}
+ .ceEventHero>.text-right{display:flex;align-items:center;gap:8px;justify-content:flex-start;text-align:left}
+ .ceEventHero>.text-right b{font-size:20px}
+ .ceAdminHeader{padding:6px 0;gap:6px}
+ .ceAdminHeader>div>b{display:none}
+ .ceAdminHeader .cePhaseBadge{margin-top:0;font-size:11px}
+ .ceAdminSplit{display:flex;flex-direction:column;gap:10px}
+ .ceAdminSplit>*{margin:0;width:100%}
+ .ceAdminSplit>.ceAdminHeader{order:0}
+ .ceAdminSplit>.ceStatus{order:1}
+ .ceAdminSplit>.ceNextHero{order:2}
+ .ceAdminSplit>.ceStepsFive{order:3}
+ .ceAdminSplit>#ce-stock{order:4}
+ .ceAdminSplit>#ce-rack-cashiers{order:5}
+ .ceAdminSplit>.ceActivation,.ceAdminSplit>#ce-readiness,.ceAdminSplit>#ce-sales{order:6}
+ .ceAdminSplit .ceNextCount{padding:9px 12px}
+}

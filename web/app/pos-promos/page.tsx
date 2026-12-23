@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
+import {usePathname} from "next/navigation";
 import "./promo.css";
 import {Tags,Percent,CalendarDays,ClipboardCheck,Save,Send,Calculator,Sparkles,RefreshCw} from "lucide-react";
 import FocusEditor from "./FocusEditor";
@@ -22,6 +23,8 @@ type Board={owner?:boolean;boss:boolean;manager:boolean;store:string;rows:Row[];
 const phases:Record<string,string>={draft:"Draf",submitted:"Menunggu",approved:"Disetujui",rejected:"Ditolak",scheduled:"Terjadwal",active:"Aktif di simulasi",expired:"Kedaluwarsa"};
 const btn="rounded-lg bg-emerald-900 text-white px-4 py-3 disabled:opacity-50";
 export default function Promotions(){
+ const pathname=usePathname();
+ const eventOnly=pathname?.replace(/\/+$/,"")==="/kelola-event";
  const db=useMemo(()=>createClient(),[]);
  const [actor,setActor]=useState<string|null>(null);
  useEffect(()=>{
@@ -33,12 +36,12 @@ export default function Promotions(){
   });
   return ()=>{active=false;data.subscription.unsubscribe()};
  },[db]);
- return actor?<PromoEditor key={actor} actor={actor}/>:<div className="flex min-h-screen bg-stone-50"><Sidebar/><main role="status" className="p-4">{actor===null?"Memeriksa akses STORE…":"Silakan login kembali."}</main></div>;
+ return actor?<PromoEditor key={actor+":"+eventOnly} actor={actor} eventOnly={eventOnly}/>:<div className="flex min-h-screen bg-stone-50"><Sidebar/><main role="status" className="p-4">{actor===null?"Memeriksa akses STORE…":"Silakan login kembali."}</main></div>;
 }
-function PromoEditor({actor}:{actor:string}){
- const [tab,changeTab]=useState("regular");
- const tabKey="promo:tab:"+actor;
- useEffect(()=>{try{const v=sessionStorage.getItem(tabKey);if(v==="approval"||v==="event"||v==="focus")changeTab(v)}catch{}},[tabKey]);
+function PromoEditor({actor,eventOnly}:{actor:string;eventOnly:boolean}){
+ const [tab,changeTab]=useState(eventOnly?"approval":"regular");
+ const tabKey=(eventOnly?"event:tab:":"promo:tab:")+actor;
+ useEffect(()=>{try{const v=sessionStorage.getItem(tabKey);if(eventOnly?(v==="approval"||v==="event"):(v==="regular"||v==="regularApproval"||v==="focus"))changeTab(v!)}catch{}},[tabKey,eventOnly]);
  function setTab(next:string){changeTab(next);try{sessionStorage.setItem(tabKey,next)}catch{}}
  const db=useMemo(()=>createClient(),[]);
  const [catalog,setCatalog]=useState<Product[]|null>(null);
@@ -131,7 +134,7 @@ function PromoEditor({actor}:{actor:string}){
   const timer=setInterval(()=>{if(!saving.current)void load()},30000);
   return ()=>{seq.current++;clearInterval(timer)};
  },[load]);
- const draftKey=board?"hiprima:promo:v1:"+actor+":"+board.store:"";
+ const draftKey=board&&!eventOnly?"hiprima:promo:v1:"+actor+":"+board.store:"";
  const hydrated=useRef(false);
  useEffect(()=>{
   if(!draftKey||!board||hydrated.current)return;
@@ -244,7 +247,7 @@ function PromoEditor({actor}:{actor:string}){
    if(error)throw error;
    assign("");
    const published=data?.phase==="active"?"Promo aktif.":data?.phase==="scheduled"?"Promo terjadwal.":"Promo diterbitkan; penjualan atau promo live masih OFF.";
-   if(write){edit();setFormSuccess(publishNow?published:"Draf tersimpan. Buka Persetujuan untuk lanjut.");if(data?.id)setRowStatus({id:data.id,ok:true,text:publishNow?published:"Draf tersimpan."});}
+   if(write){edit();setFormSuccess(publishNow?published:"Draf tersimpan. Buka Persetujuan Promo untuk lanjut.");if(data?.id)setRowStatus({id:data.id,ok:true,text:publishNow?published:"Draf tersimpan."});}
    else if(row)setRowStatus({id:row.id,ok:true,text:({submit:"Berhasil diajukan. Menunggu persetujuan akun lain.",approve:"Promo disetujui.",publish:published,reject:"Promo ditolak.",deactivate:"Promo dinonaktifkan."} as Record<string,string>)[op]??"Perubahan promo tersimpan."});
    else setNotice("Izin STORE diperbarui.");
   }catch(error){
@@ -286,19 +289,19 @@ function PromoEditor({actor}:{actor:string}){
  const moneyPreviewValid=isWholeRupiah(terms.threshold,true)&&isWholeRupiah(terms.maximum,true)&&(terms.unit!=="Rp"||isWholeRupiah(terms.amount));
  const preview=moneyPreviewValid&&eligible>=Number(terms.min_qty)&&gross>=Number(terms.threshold)&&cut>=Number(minimum)?cut:0;
  return <div className="flex min-h-screen bg-stone-50"><Sidebar/><main className="hp-promo p-4 mx-auto max-w-7xl min-w-0 flex-1">
- <h1 className="font-bold text-2xl"><Tags className="inline mr-2" size={23}/>Manajemen Promo · STORE</h1>
- <p>{board?.regular_sales?(board.regular_promo_live?"POS Reguler aktif. Hanya promo disetujui yang bisa dipakai.":"Penjualan reguler aktif. Promo masih OFF; draf tetap bisa disiapkan."):"Mode uji coba. Satu promo dengan penghematan terbesar."} Harga master tidak berubah.</p>
+ <h1 className="font-bold text-2xl">{eventOnly?<CalendarDays className="inline mr-2" size={24}/>:<Tags className="inline mr-2" size={23}/>} {eventOnly?"Kelola Event":"Manajemen Promo · STORE"}</h1>
+ <p>{eventOnly?"Kelola harga, stok, kasir, penjualan, dan penutupan Event.":board?.regular_sales?(board.regular_promo_live?"POS Reguler aktif. Hanya promo disetujui yang bisa dipakai.":"Penjualan reguler aktif. Promo masih OFF; draf tetap bisa disiapkan."):"Mode uji coba. Satu promo dengan penghematan terbesar."}{!eventOnly&&" Harga master tidak berubah."}</p>
  <p role="status" className="my-3 font-semibold">{notice||(!board?"Memeriksa akses STORE…":"")}</p>
  {board&&<>
- <nav className="flex flex-wrap gap-2 border-b my-4">{[{id:"regular",label:"Promo Reguler",Icon:Percent},{id:"event",label:"Harga Event",Icon:CalendarDays},{id:"approval",label:"Persetujuan",Icon:ClipboardCheck},{id:"focus",label:"Produk Fokus POS",Icon:Sparkles}].map(({id,label,Icon})=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)} className={`flex items-center gap-2 px-4 py-3 ${tab===id?"border-b-2 border-emerald-800 text-emerald-900 font-semibold":"text-slate-600"}`}><Icon size={17}/>{label}</button>)}</nav>
+ <nav className="flex flex-wrap gap-2 border-b my-4">{(eventOnly?[{id:"approval",label:"Ringkasan & Operasional",Icon:ClipboardCheck},{id:"event",label:"Harga & SKU",Icon:CalendarDays}]:[{id:"regular",label:"Promo Reguler",Icon:Percent},{id:"regularApproval",label:"Persetujuan Promo",Icon:ClipboardCheck},{id:"focus",label:"Produk Fokus POS",Icon:Sparkles}]).map(({id,label,Icon})=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)} className={`flex items-center gap-2 px-4 py-3 ${tab===id?"border-b-2 border-emerald-800 text-emerald-900 font-semibold":"text-slate-600"}`}><Icon size={17}/>{label}</button>)}{!eventOnly&&<a href="/kelola-event/" className="ml-auto inline-flex items-center gap-2 rounded-lg border border-teal-200 px-3 py-2 text-sm font-semibold text-teal-800"><CalendarDays size={17}/>Kelola Event</a>}</nav>
  {tab==="focus"&&<FocusEditor key={actor+board.store} store={board.store}/>}
- <div hidden={tab==="regular"||tab==="focus"}>
- {catalogState==="ready"&&catalog?<EventPrices approval={tab==="approval"} visible={tab==="event"||tab==="approval"} key={actor+board.store} store={board.store} actor={actor} boss={board.boss} owner={board.owner===true} catalog={catalog}/>:<section className="rounded-xl border border-teal-200 bg-white p-5 space-y-2">
+ {eventOnly&&<div>
+ {catalogState==="ready"&&catalog?<EventPrices approval={tab==="approval"} visible={tab==="event"||tab==="approval"} key={actor+board.store} store={board.store} actor={actor} boss={board.boss} owner={board.owner===true} catalog={catalog} dedicated onPrices={()=>setTab("event")} onOverview={()=>setTab("approval")}/>:<section className="rounded-xl border border-teal-200 bg-white p-5 space-y-2">
   <h2 className="text-base font-semibold">{catalogState==="error"?"Katalog harga Event belum tersedia":"Memuat katalog harga Event…"}</h2>
   <p role={catalogState==="error"?"alert":"status"} className="text-sm text-slate-700">{catalogState==="error"?"Koneksi katalog belum berhasil. Draf sebelumnya tetap tersimpan; tidak perlu mengubah atau mengimpor ulang SKU. Coba muat ulang katalog.":"Tunggu sampai katalog siap agar setiap SKU dapat divalidasi dengan benar."}</p>
   <button type="button" disabled={catalogState==="loading"} className="rounded-lg border border-teal-300 px-4 py-2 font-semibold text-teal-800 disabled:opacity-50" onClick={()=>setCatalogRetry(n=>n+1)}><RefreshCw size={16} className="inline mr-2"/>Muat ulang katalog</button>
  </section>}
- </div><div hidden={tab!=="regular"}>
+ </div>}<div hidden={eventOnly||tab!=="regular"}>
  {board.boss&&<details className="my-4"><summary>Izin khusus Sales Coordinator</summary>
  <p>Hanya promo STORE. Gunakan ID profil akun yang sudah diverifikasi.</p>
  <input className="p-2 border w-full" placeholder="UUID profil" value={person} onChange={e=>assign(e.target.value)}/>
@@ -375,7 +378,7 @@ function PromoEditor({actor}:{actor:string}){
  {formError&&!formError.key&&<p role="alert" className="sm:col-span-2 text-red-700">{formError.text}</p>}
  <button disabled={overlap||(distinct&&!gifts.length)||(mixed&&choices.length<2)||(terms.kind!=="cart"&&!choices.length)} className={btn}><Save size={16} className="inline mr-2"/>Simpan draf</button>
  {canSavePublish&&<button type="submit" value="publish" disabled={overlap||(distinct&&!gifts.length)||(mixed&&choices.length<2)||(terms.kind!=="cart"&&!choices.length)} className={btn}>Simpan &amp; Terbitkan</button>}{editing&&<button type="button" onClick={()=>edit()}><WmsActionIcon name="close"/>Batal</button>}
- </fieldset></form><aside className="bg-white rounded-xl p-4 shadow-sm lg:sticky lg:top-4"><h2 className="font-bold"><Calculator size={18} className="inline mr-2"/>Ringkasan Promo</h2><p className="mt-3 text-slate-600">{choices.length} target terpilih</p><p className="mt-2 text-2xl font-bold text-emerald-800">{moneyPreviewValid&&formula==="special"&&Number(terms.amount)>0?"Rp"+format(terms.amount):moneyPreviewValid&&enough?"Rp"+format(String(gross-preview)):"—"}</p><small>{formula==="special"?"Harga per unit":"Neto simulasi"}</small><p className="mt-3 text-sm">Harga master tidak berubah.</p></aside></div></div><div hidden={tab!=="approval"}>
+ </fieldset></form><aside className="bg-white rounded-xl p-4 shadow-sm lg:sticky lg:top-4"><h2 className="font-bold"><Calculator size={18} className="inline mr-2"/>Ringkasan Promo</h2><p className="mt-3 text-slate-600">{choices.length} target terpilih</p><p className="mt-2 text-2xl font-bold text-emerald-800">{moneyPreviewValid&&formula==="special"&&Number(terms.amount)>0?"Rp"+format(terms.amount):moneyPreviewValid&&enough?"Rp"+format(String(gross-preview)):"—"}</p><small>{formula==="special"?"Harga per unit":"Neto simulasi"}</small><p className="mt-3 text-sm">Harga master tidak berubah.</p></aside></div></div><div hidden={eventOnly||tab!=="regularApproval"}>
  <h2 className="mt-6 font-bold">Persetujuan promo reguler · WIB</h2>
  {board.rows.map(r=><article key={r.id} className="bg-white rounded-xl shadow-sm p-4 mt-3 break-words">
  <strong>{r.title} · {r.phase==="active"&&board.regular_sales?(board.regular_promo_live?"Aktif":"Jadwal siap · promo OFF"):phases[r.phase]??r.phase}</strong>

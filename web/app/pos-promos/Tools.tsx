@@ -17,7 +17,7 @@ const secondary="rounded-lg border px-3 py-2 disabled:opacity-50";
 const input="rounded-lg border p-2 w-full";
 type Pick={id:string;label:string};
 type Batch={id:string;name:string;starts:string;ends:string;state:string;mine:boolean;size:number};
-type Props={approval:boolean;visible:boolean;store:string;actor:string;boss:boolean;owner:boolean;catalog:Product[]};
+type Props={approval:boolean;visible:boolean;store:string;actor:string;boss:boolean;owner:boolean;catalog:Product[];dedicated?:boolean;onPrices?:()=>void;onOverview?:()=>void};
 export function Bulk({catalog,matchIds,choices,apply,amount,special}:{catalog:Product[];matchIds:string[];choices:Pick[];apply:(x:Pick[])=>void;amount:string;special:boolean}){
  const [text,set]=useState(''),[msg,say]=useState('');
  const regular=useMemo(()=>catalog.filter(x=>x.regular),[catalog]);
@@ -97,7 +97,7 @@ async function template(){
  }
  band('CARA IMPOR');
  info('1. Simpan','Simpan workbook sebagai .xlsx. Pertahankan kedua tab. Jangan menambah kolom atau sheet.',42);
- info('2. Impor','WMS → Manajemen Promo → Harga Event → Import Excel. Pilih file ini. Tab panduan otomatis diabaikan.',42);
+ info('2. Impor','WMS → Manajemen Promo → Harga Event → Impor Excel. Pilih file ini. Tab panduan otomatis diabaikan.',42);
  info('3. Periksa','Validasi daftar, pastikan SKU, QC dan harga benar, lalu ajukan harga untuk persetujuan. Aktivasi event terpisah.',48);
  sheet.addRow(headers);sheet.columns=[{width:28},{width:18},{width:20},{width:20}];sheet.properties.defaultRowHeight=19;sheet.getColumn(1).numFmt='@';shade(sheet.getRow(1));sheet.views=[{state:'frozen',ySplit:1}];
  exportPosFile(new Blob([await book.xlsx.writeBuffer() as ArrayBuffer]),"Harga_Event.xlsx")
@@ -134,13 +134,19 @@ function phase(b:Batch,now:number){
  if(b.state!=="approved"||!now||!(end>start))return "Periksa jadwal";
  return now<start?"Terjadwal":now>=end?"Kedaluwarsa":"Jadwal aktif";
 }
-function Preview({rows,status="Draf"}:{rows:Line[];status?:string}){
- const [page,go]=useState(0),n=Math.max(1,Math.ceil(rows.length/40)),at=Math.min(page,n-1);
+function Preview({rows,status="Draf",searchable=false,catalog=[]}:{rows:Line[];status?:string;searchable?:boolean;catalog?:Product[]}){
+ const [page,go]=useState(0),[query,setQuery]=useState(""),[qc,setQc]=useState("");
+ const names=useMemo(()=>new Map(catalog.map(x=>[x.id,x.name])),[catalog]);
+ const filtered=useMemo(()=>rows.filter(r=>(!qc||r.qc===qc)&&(!query.trim()||[r.sku,names.get(r.id)??""].some(t=>t.toLowerCase().includes(query.trim().toLowerCase())))),[rows,query,qc,names]);
+ const n=Math.max(1,Math.ceil(filtered.length/40)),at=Math.min(page,n-1);
  if(!rows.length)return null;
- return <div className="overflow-auto text-sm"><b>{rows.length} harga · {rows.filter(r=>r.qc!=='NORMAL').length} non-Normal</b>
- <table className="w-full text-left"><thead><tr>{['SKU','QC','Normal','Event','Hemat','Status WIB'].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>
- {rows.slice(at*40,at*40+40).map(r=><tr className="border-t" key={r.id+r.qc}><td>{r.sku}</td><td className={r.qc==="NORMAL"?"text-emerald-700":r.qc==="DEFECT"?"text-amber-700":"text-red-700"}>{r.qc}</td><td>{money(r.master)}</td><td>{money(r.price)}</td><td>{money(r.master-r.price)}</td><td className="whitespace-nowrap">{status}</td></tr>)}</tbody></table>
- {n>1&&<><button className={secondary} disabled={!at} onClick={()=>go(at-1)}>Sebelumnya</button> {at+1}/{n} <button className={secondary} disabled={at===n-1} onClick={()=>go(at+1)}>Berikutnya</button></>}</div>
+ return <section className="cePriceList text-sm">
+ {searchable&&<div className="cePriceListHead"><div><b>Daftar harga disetujui</b><p>{filtered.length} dari {rows.length} harga · {new Set(rows.map(r=>r.sku)).size} SKU unik</p></div><div className="cePriceFilters"><WmsSearchField aria-label="Cari daftar harga Event" placeholder="Cari SKU atau produk" value={query} onChange={e=>{setQuery(e.target.value);go(0)}} onClear={()=>{setQuery("");go(0)}}/><select aria-label="Kondisi barang" value={qc} onChange={e=>{setQc(e.target.value);go(0)}}><option value="">Semua kondisi</option>{Array.from(new Set(rows.map(r=>r.qc))).map(q=><option key={q} value={q}>{q==="NORMAL"?"Normal":q==="DEFECT"?"Defect":q}</option>)}</select></div></div>}
+ {!searchable&&<b>{rows.length} harga · {rows.filter(r=>r.qc!=='NORMAL').length} non-Normal</b>}
+ <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr>{['SKU / Produk','Kondisi','Harga normal','Harga akhir / pcs','Hemat','Status harga'].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>
+ {filtered.slice(at*40,at*40+40).map(r=><tr className="border-t" key={r.id+r.qc}><td><b>{r.sku}</b>{searchable&&names.get(r.id)&&<small className="block text-slate-500">{names.get(r.id)}</small>}</td><td><span className={r.qc==="NORMAL"?"ceQcNormal":r.qc==="DEFECT"?"ceQcDefect":"text-red-700"}>{r.qc==="NORMAL"?"Normal":r.qc==="DEFECT"?"Defect":r.qc}</span></td><td>{money(r.master)}</td><td className="font-semibold">{money(r.price)}</td><td>{money(r.master-r.price)}</td><td className="whitespace-nowrap">{status}</td></tr>)}</tbody></table></div>
+ {!filtered.length&&<p role="status" className="p-3 text-slate-600">Tidak ada harga yang sesuai pencarian.</p>}
+ {n>1&&<div className="mt-3 flex items-center justify-between gap-2"><button className={secondary} disabled={!at} onClick={()=>go(at-1)}>Sebelumnya</button> <span>{at+1}/{n}</span> <button className={secondary} disabled={at===n-1} onClick={()=>go(at+1)}>Berikutnya</button></div>}</section>
 }
 function EventPriceCorrection({store,id,lines,onSaved}:{store:string;id:string;lines:Line[];onSaved:()=>Promise<void>}){
  const db=useMemo(()=>createClient(),[]),gate=useRef(false);
@@ -225,7 +231,7 @@ function ManualEventSku({catalog,existing,onAdd}:{catalog:Product[];existing:Lin
    <p><b>{selected.sku}</b> · Harga reguler {money(selected.master)}</p>
    <div className="grid gap-2 sm:grid-cols-2">
     <label>Kondisi barang<select className={input} value={qc} onChange={e=>{setQc(e.target.value);setEligible(false)}}><option value="NORMAL">Normal</option><option value="DEFECT">Defect</option></select></label>
-    <label>Harga final per pcs<RupiahInput aria-label="Harga final per pcs" className={input} value={amount} onValue={setAmount}/></label>
+    <label>Harga akhir per pcs<RupiahInput aria-label="Harga akhir per pcs" className={input} value={amount} onValue={setAmount}/></label>
    </div>
    {qc==='DEFECT'&&<label className="flex items-start gap-2"><input type="checkbox" checked={eligible} onChange={e=>setEligible(e.target.checked)}/>Barang sudah dicek dan layak dijual</label>}
    {duplicate?<p role="alert">SKU dan kondisi ini sudah ada. Harga lama tidak diubah.</p>:amount&&!!check?.errors.length?<p role="alert">{check.errors[0]}</p>:null}
@@ -235,7 +241,7 @@ function ManualEventSku({catalog,existing,onAdd}:{catalog:Product[];existing:Lin
  </section>
 }
 type Supplement={id:string;state:'submitted'|'approved'|'rejected';mine:boolean;lines:Line[]};
-function SupplementPanel({id,store,owner,catalog,existing,onApproved,active}:{id:string;store:string;owner:boolean;catalog:Product[];existing:Line[];onApproved:()=>Promise<void>;active:boolean}){
+function SupplementPanel({id,store,owner,catalog,existing,onApproved,active,onPending}:{id:string;store:string;owner:boolean;catalog:Product[];existing:Line[];onApproved:()=>Promise<void>;active:boolean;onPending?:(n:number)=>void}){
  const db=useMemo(()=>createClient(),[]);
  const [list,setList]=useState<Supplement[]>([]),[text,setText]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[ready,setReady]=useState(false),[method,setMethod]=useState<'manual'|'excel'>('excel'),[filename,setFilename]=useState('');
  const fileRef=useRef<HTMLInputElement>(null),attempted=useRef(false);
@@ -251,6 +257,7 @@ function SupplementPanel({id,store,owner,catalog,existing,onApproved,active}:{id
   try{await job();}catch(e){setMessage(e instanceof Error?e.message:'SKU susulan gagal diproses.');}finally{guard.current=false;setBusy(false);}
  }
  const pending=list.find(x=>x.state==='submitted');
+ useEffect(()=>{if(ready)onPending?.(pending?.lines.length??0)},[ready,pending?.lines.length,onPending]);
  const reload=async()=>{setList(await call('list') as Supplement[]);setReady(true);};
  useEffect(()=>{if(active&&!attempted.current){attempted.current=true;void run(reload)}},[active]);
  function review(batch:Supplement,op:'approve'|'reject'){
@@ -284,13 +291,15 @@ function SupplementPanel({id,store,owner,catalog,existing,onApproved,active}:{id
  </div>;
 }
 function EventManage({id,store,owner,catalog,lines,onApproved,onSaved,visible}:{id:string;store:string;owner:boolean;catalog:Product[];lines:Line[];onApproved:()=>Promise<void>;onSaved:()=>Promise<void>;visible:boolean}){
- const [tab,setTab]=useState<'supplement'|'correction'>('supplement');
- return <section className="ceManage" aria-label="Kelola Harga Event"><div className="ceManageTop"><div><h2>Kelola Harga Event</h2><p className="ceManageSub">{lines.length} harga disetujui · daftar sebelumnya tetap aman.</p></div></div><div className="ceManageTabs"><button type="button" aria-pressed={tab==='supplement'} onClick={()=>setTab('supplement')}><Plus size={18}/>Tambah SKU Susulan</button><button type="button" aria-pressed={tab==='correction'} onClick={()=>setTab('correction')}><Pencil size={17}/>Koreksi Harga Event</button></div><div hidden={tab!=='supplement'}><SupplementPanel id={id} store={store} owner={owner} catalog={catalog} existing={lines} onApproved={onApproved} active={visible&&tab==='supplement'}/></div><div hidden={tab!=='correction'}><EventPriceCorrection id={id} store={store} lines={lines} onSaved={onSaved}/></div></section>;
+ const [tab,setTab]=useState<'none'|'supplement'|'correction'>('none');
+ const [pendingCount,setPendingCount]=useState(0);
+ return <section className="ceManage" aria-label="Kelola Harga Event"><div className="ceManageTop"><div><h2>Kelola Harga Event</h2><p className="ceManageSub">Tambahkan SKU susulan atau koreksi harga tanpa mengulang persetujuan lama.</p>{pendingCount>0&&<p className="ceManageWarn">{pendingCount} harga susulan menunggu persetujuan.</p>}</div></div><div className="ceManageTabs"><button type="button" aria-pressed={tab==='supplement'} onClick={()=>setTab(tab==='supplement'?'none':'supplement')}><Plus size={18}/>Tambah SKU Susulan</button><button type="button" aria-pressed={tab==='correction'} onClick={()=>setTab(tab==='correction'?'none':'correction')}><Pencil size={17}/>Koreksi Harga Event</button></div><div hidden={tab!=='supplement'}><SupplementPanel id={id} store={store} owner={owner} catalog={catalog} existing={lines} onApproved={onApproved} active={visible} onPending={setPendingCount}/></div><div hidden={tab!=='correction'}><EventPriceCorrection id={id} store={store} lines={lines} onSaved={onSaved}/></div></section>;
 }
-export function EventPrices({store,actor,boss,owner,catalog,approval,visible}:Props){
+export function EventPrices({store,actor,boss,owner,catalog,approval,visible,dedicated=false,onPrices,onOverview}:Props){
  const db=useMemo(()=>createClient(),[]),cache='promo-event:final-v3:'+actor+':'+store;
  const [form,set]=useState({name:'',starts:'',ends:'',text:''}),[ready,init]=useState(false),[list,update]=useState<Batch[]>([]),[msg,say]=useState(''),[busy,lock]=useState(false),[view,show]=useState<{batch:Batch;lines:Line[]}|null>(null),[issue,warn]=useState('');
  const [revision,bump]=useState(0);
+ const [createOpen,setCreateOpen]=useState(false);
  const selectionKey=cache+':selected';
  const autoOpened=useRef(false);
  const afterApproval=useRef(false), approvedPanel=useRef<HTMLDivElement>(null);
@@ -343,10 +352,10 @@ export function EventPrices({store,actor,boss,owner,catalog,approval,visible}:Pr
    update(batches);
    show(prev=>{const b=batches.find(x=>x.id===prev?.batch.id);return prev&&b?{...prev,batch:b}:null});
    // On reload, restore only the saved authorized batch, or the single approved Event.
-   if(approval&&!autoOpened.current){
+   if((approval||dedicated)&&!autoOpened.current){
     let saved='';try{saved=sessionStorage.getItem(selectionKey)||''}catch{}
     const approved=batches.filter(b=>b.state==='approved');
-    const next=batches.find(b=>b.id===saved)||(approved.length===1?approved[0]:undefined);
+    const next=batches.find(b=>b.id===saved)||(approved.length===1?approved[0]:batches.length===1?batches[0]:undefined);
     if(next)await openBatch(next);
    }
   }catch(err){clock.current.time=0;tick(0);update([]);show(null);autoOpened.current=false;throw err}
@@ -367,21 +376,22 @@ export function EventPrices({store,actor,boss,owner,catalog,approval,visible}:Pr
  async function submit(){
   if(parsed.errors.length||!form.name.trim()||!form.starts||form.ends<=form.starts)return say('Periksa data dan periode.');
   await rpc('submit',{name:form.name.trim(),starts:form.starts,ends:form.ends,lines:parsed.rows});
-  set({name:'',starts:'',ends:'',text:''});setImportInfo(null);show(null);say('Daftar terkirim untuk persetujuan.');await refresh()
+  set({name:'',starts:'',ends:'',text:''});setImportInfo(null);setCreateOpen(false);show(null);say('Daftar terkirim untuk persetujuan.');await refresh()
  }
  const draft=(k:'name'|'starts'|'ends',label:string)=><label>{label}<input className={input} maxLength={80} type={k==='name'?'text':'datetime-local'} value={form[k]} onChange={e=>set({...form,[k]:e.target.value})}/></label>;
  return <section className="mb-4">
- <div hidden={approval}><div className="eventGrid grid gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] items-start">
+ {dedicated&&!approval&&list.length>0&&<div className="ceCreateBar"><div><b>{form.name||form.text?"Draf harga baru":"Harga event yang sudah ada"}</b><p>{form.name||form.text?"Lanjutkan draf tanpa membuka ulang harga lama.":"Untuk SKU susulan, gunakan Tambah SKU Susulan pada event yang dipilih."}</p></div><button type="button" className={secondary} onClick={()=>setCreateOpen(v=>!v)}><Plus size={16} className="inline mr-1"/>{createOpen?"Tutup form":form.name||form.text?"Lanjutkan draf":"Buat Event Baru"}</button></div>}
+ <div hidden={approval||(dedicated&&list.length>0&&!createOpen)}><div className="eventGrid grid gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] items-start">
  <div className="rounded-xl bg-white p-4 min-w-0">
- <h2 className="font-bold">Harga Event · SKU × QC</h2>
+ <h2 className="font-bold">Siapkan Harga Event</h2>
  <fieldset disabled={busy||!ready} className="space-y-3 mt-3">
- <p className="text-sm">STORE · Harga jual final per SKU × QC. Tanpa promo tambahan. Persiapan tidak mengaktifkan penjualan event.</p>
- {draft('name','Nama event')}<div className="grid gap-3 sm:grid-cols-2">{draft('starts','Mulai WIB')}{draft('ends','Berakhir WIB')}</div>
+ <p className="text-sm">Masukkan harga akhir per SKU dan kondisi barang. Penjualan belum aktif hingga Event diaktifkan.</p>
+ {draft('name','Nama event')}<div className="grid gap-3 sm:grid-cols-2">{draft('starts','Tanggal & jam mulai (WIB)')}{draft('ends','Tanggal & jam berakhir (WIB)')}</div>
  <ManualEventSku catalog={catalog} existing={parsed.rows} onAdd={row=>set(old=>({...old,text:[old.text,row].filter(Boolean).join('\n')}))}/>
  <div className="flex flex-wrap gap-2 items-center">
  <ClearanceCandidates visible={visible&&!approval} financial={boss}/>
- <button type="button" className={secondary} onClick={()=>run(template)}><Download size={16} className="inline mr-2"/>Download Template Excel</button>
- <button type="button" className={secondary} onClick={()=>setImportOpen(true)}><Upload size={16} className="inline mr-2"/>Import Excel</button>
+ <button type="button" className={secondary} onClick={()=>run(template)}><Download size={16} className="inline mr-2"/>Unduh Template Excel</button>
+ <button type="button" className={secondary} onClick={()=>setImportOpen(true)}><Upload size={16} className="inline mr-2"/>Impor Excel</button>
  </div>
  <p className="text-sm text-slate-600">Unduh dan baca tab Panduan Pengisian. Isi tab Harga, simpan sebagai XLSX, lalu impor. Jangan ubah header.</p>
  <div hidden={!importOpen} className="fixed inset-0 z-50 bg-slate-900/50 p-4 overflow-auto"><section role="dialog" aria-label="Import harga event" className="mx-auto mt-16 max-w-xl rounded-xl bg-white p-5 space-y-3"><div className="flex justify-between"><b>Import harga event</b><button aria-label="Tutup" onClick={()=>setImportOpen(false)}><X size={20}/></button></div><button className={secondary} onClick={()=>run(template)}><Download size={16} className="inline mr-2"/>Unduh template Excel</button>
@@ -408,22 +418,22 @@ export function EventPrices({store,actor,boss,owner,catalog,approval,visible}:Pr
  <small>Tanpa promo tambahan · Aktivasi terpisah</small>
  </aside></div></div>
  <fieldset className="rounded-xl bg-white p-4 mt-3 min-w-0 space-y-2" disabled={busy}>
- <div><ClipboardCheck size={18} className="inline mr-2"/><b>{approval?"Persetujuan harga event":"Status harga event"}</b> <button className={secondary} onClick={()=>run(refresh)}><WmsActionIcon name="refresh"/>Muat ulang</button></div>
- <p className="text-sm">Jadwal harga dalam WIB · Persiapan dan aktivasi terpisah.</p>
- {!list.length&&<p>Belum ada daftar.</p>}
- {list.map(b=><button className={"block text-left w-full border rounded-lg px-3 py-3 "+(view?.batch.id===b.id?"bg-emerald-50 border-emerald-700 font-semibold":"border-slate-200")} aria-pressed={view?.batch.id===b.id} key={b.id} onClick={()=>run(async()=>{await openBatch(b)})}>{b.name} · {b.size} harga · {phase(b,now)} · {b.starts} – {b.ends} WIB</button>)}
+ <div className="ceEventSelect"><div><b><CalendarDays size={18} className="inline mr-2"/>Pilih Event</b><p className="text-sm text-slate-500">Jadwal harga berbeda dengan status penjualan Event.</p></div><div className="ceEventSelectControls"><select aria-label="Pilih Event" value={view?.batch.id??""} onChange={e=>{const b=list.find(x=>x.id===e.target.value);if(b)void run(async()=>{await openBatch(b)})}}><option value="">Pilih event</option>{list.map(b=><option key={b.id} value={b.id}>{b.name} · {b.size} harga · {phase(b,now)}</option>)}</select><button className={secondary} onClick={()=>run(refresh)}><WmsActionIcon name="refresh"/>Muat ulang</button></div></div>
+ {!list.length&&<p>Belum ada Event. <button type="button" className={secondary} onClick={()=>{setCreateOpen(true);onPrices?.()}}>Buat Event Baru</button></p>}
  {view&&<div className="space-y-3">
- {view.batch.state==='approved'&&<div ref={approvedPanel} className="scroll-mt-24 rounded-xl border border-teal-200 bg-emerald-50 p-4 flex flex-wrap items-center justify-between gap-3">
-  <div className="min-w-0"><div className="flex items-center gap-2 font-semibold text-emerald-900"><CheckCircle2 size={20}/> Harga disetujui</div><h2 className="mt-1 text-xl font-bold">{view.batch.name}</h2>
+ {view.batch.state==='approved'&&<div ref={approvedPanel} className="ceEventHero scroll-mt-24 flex flex-wrap items-center justify-between gap-3">
+  <div className="min-w-0"><div className="flex items-center gap-2 font-semibold text-teal-100"><CheckCircle2 size={20}/> Harga disetujui</div><h2 className="mt-1 text-xl font-bold">{view.batch.name}</h2>
    <p className="text-sm"><CalendarDays size={15} className="inline mr-1"/>{view.batch.starts} – {view.batch.ends} WIB</p></div>
-  <div className="text-right"><b className="text-2xl">{view.lines.length}</b><p className="text-sm">harga · {view.lines.filter(x=>x.qc==='NORMAL').length} Normal · {view.lines.filter(x=>x.qc==='DEFECT').length} Defect</p></div>
+  <div className="text-right"><b className="text-2xl">{view.lines.length}</b><p className="text-sm">harga disetujui · {view.lines.filter(x=>x.qc==='NORMAL').length} Normal · {view.lines.filter(x=>x.qc==='DEFECT').length} Defect</p></div>
  </div>}
- {['approved','inactive'].includes(view.batch.state)&&boss&&<EventAdmin key={view.batch.id+':'+revision} store={store} id={view.batch.id} name={view.batch.name} schedule={phase(view.batch,now)} starts={view.batch.starts} ends={view.batch.ends}/>}
- {view.batch.state==='approved'?<details className="rounded-lg border p-3"><summary className="font-semibold flex items-center gap-2"><ChevronRight size={17}/> Lihat daftar harga ({view.lines.length})</summary><Preview key={view.batch.id} rows={view.lines} status={phase(view.batch,now)}/></details>:<><b>{view.batch.name} · {view.batch.starts} – {view.batch.ends} WIB</b><Preview key={view.batch.id} rows={view.lines} status={phase(view.batch,now)}/></>}
+ {['approved','inactive'].includes(view.batch.state)&&boss&&<div hidden={dedicated&&!approval}><EventAdmin key={view.batch.id+':'+revision} store={store} id={view.batch.id} name={view.batch.name} schedule={phase(view.batch,now)} starts={view.batch.starts} ends={view.batch.ends} onPrices={onPrices}/></div>}
+ {view.batch.state==='approved'&&boss&&<div hidden={dedicated&&approval}><EventManage key={'manage:'+view.batch.id} id={view.batch.id} store={store} owner={owner} catalog={catalog} lines={view.lines} visible={visible&&(!dedicated||!approval)} onApproved={async()=>{const b=view.batch;await refresh();const lines=await rpc('detail',{id:b.id});show(s=>s?.batch.id===b.id?{batch:s.batch,lines}:s);bump(x=>x+1);}} onSaved={async()=>{const b=view.batch;const lines=await rpc('detail',{id:b.id});show(s=>s?.batch.id===b.id?{batch:s.batch,lines}:s);bump(x=>x+1);}}/></div>}
+ {view.batch.state==='approved'?<>{approval&&boss?<button className={secondary} type="button" onClick={()=>onPrices?.()}><ChevronRight size={17} className="inline mr-1"/>Lihat daftar harga ({view.lines.length})</button>:<><div className="cePriceListHead"><div><h2 className="font-bold">Harga &amp; SKU Event</h2><p>Harga akhir per unit, bukan nilai diskon.</p></div><button type="button" className={secondary} onClick={()=>run(async()=>{const Excel=await import('exceljs'),b=new Excel.Workbook(),sh=b.addWorksheet('Harga');sh.addRow(['SKU','QC','HARGA_EVENT','LAYAK_JUAL']);sh.getColumn(1).numFmt='@';for(const l of view.lines)sh.addRow([l.sku,l.qc,l.price,l.eligible?'YA':'TIDAK']);exportPosFile(new Blob([await b.xlsx.writeBuffer() as ArrayBuffer]),'Daftar_Harga_Event.xlsx')})}><Download size={17} className="inline mr-1"/>Unduh daftar harga</button></div><Preview key={view.batch.id} rows={view.lines} status="Disetujui" searchable catalog={catalog}/></>}</>:<><b>{view.batch.name} · {view.batch.starts} – {view.batch.ends} WIB</b><Preview key={view.batch.id} rows={view.lines} status={phase(view.batch,now)}/></>}
+ {!approval&&boss&&view.batch.state==='submitted'&&<button className={primary} type="button" onClick={()=>onOverview?.()}>Buka persetujuan harga</button>}
  {approval&&boss&&view.batch.state==='submitted'&&(!view.batch.mine||owner)&&(view.batch.mine?['approve']:['approve','reject']).map(op=><button className={op==='approve'?primary:secondary} key={op} onClick={()=>run(async()=>{if(!confirm((op==='approve'?'Setujui':'Tolak')+' seluruh '+view.lines.length+' harga '+view.batch.name+' termasuk kondisi yang ditandai layak jual?'))return;await rpc(op,{id:view.batch.id});if(op==='approve')afterApproval.current=true;if(op==='reject'){show(null);autoOpened.current=true}await refresh();say(op==='approve'?'Harga disetujui. Lanjutkan persiapan Event di atas.':'Pengajuan ditolak.')})}>{op==='approve'?'Setujui semua':'Tolak semua'}</button>)}
  {approval&&boss&&view.batch.state==='submitted'&&view.batch.mine&&<p className="text-sm text-slate-600 mt-2">{owner?'Anda dapat menyetujui sebagai Owner. Persetujuan dicatat atas nama Anda.':'Perlu persetujuan Owner/Admin lain.'}</p>}
 
- {view.batch.state==='approved'&&boss&&<EventManage key={'manage:'+view.batch.id} id={view.batch.id} store={store} owner={owner} catalog={catalog} lines={view.lines} visible={visible} onApproved={async()=>{const b=view.batch;await refresh();const lines=await rpc('detail',{id:b.id});show(s=>s?.batch.id===b.id?{batch:s.batch,lines}:s);bump(x=>x+1);}} onSaved={async()=>{const b=view.batch;const lines=await rpc('detail',{id:b.id});show(s=>s?.batch.id===b.id?{batch:s.batch,lines}:s);bump(x=>x+1);}}/>}
+
  {view.batch.state==='approved'&&boss&&approval&&<details className="rounded-lg border p-3"><summary className="font-semibold">Pengaturan lainnya</summary><button className={secondary} onClick={()=>run(async()=>{if(confirm('Nonaktifkan daftar ini?')){await rpc('stop',{id:view.batch.id});show(null);await refresh()}})}>Nonaktifkan</button></details>}</div>}
  </fieldset><p role="status">{msg} {issue}</p></section>
 }
