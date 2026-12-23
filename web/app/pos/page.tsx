@@ -18,7 +18,7 @@ import {WmsSearchField} from "@/components/wms/SearchControls";
 
 type Row={variant:string;location:string;sku:string;barcode:string|null;product:string;color:string;size:string;source:string;rack:string;qty:number;price:number};
 type Line=Row&{count:number};
-type Access=Desk&{sc_correction?:boolean;promo_live?:boolean;staff_payments?:boolean;store:string;sales:boolean;crm:boolean;loyalty:boolean;loyalty_v2?:boolean;minimum_redeem?:number|null;earn_step:number|null;redeem_value:number|null};
+type Access=Desk&{pos3?:boolean;pos3_review?:boolean;sc_correction?:boolean;promo_live?:boolean;staff_payments?:boolean;store:string;sales:boolean;crm:boolean;loyalty:boolean;loyalty_v2?:boolean;minimum_redeem?:number|null;earn_step:number|null;redeem_value:number|null};
 // Persist only a safe menu name for this browser tab, account, warehouse and mode.
 // Never persist a payment review, receipt preview, form, or approval checkbox.
 const panelKey=(id:string,desk:Desk)=>"pos-menu-v1:"+id+(desk.correction_only?":supervisor":":store");
@@ -509,7 +509,7 @@ export default function Store(){
      const id=data.user.id+":"+a.data.store;
      const params=new URLSearchParams(window.location.search);
      let event=params.get("event")||"";
-     if(!a.data.correction_only&&!a.data.sales){
+     if(!a.data.correction_only&&!a.data.sales&&!(a.data.pos3_review&&["koreksi","pembatalan"].includes(params.get("tindakan")??""))){
        const mode=await db.rpc("wms_clearance_admin_v3",{op:"route",p:{}});
        if(!live)return;
        if(!mode.error&&mode.data?.event){
@@ -756,9 +756,9 @@ export default function Store(){
  if(quickStock&&!eventId&&!frozen&&!panel&&step<2)return <QuickStockView onBack={()=>{setQuickStock(false);requestAnimationFrame(()=>scan.current?.focus());}}/>;
  if(eventId)return <div className="flex min-h-screen" data-pos-full={full}><Sidebar/><Clearance key={identity+eventId} id={eventId} store={access.store} identity={identity} cashierName={access.cashier_name} style={access.style} toggle={toggleScreen} full={full}/></div>;
  return <div className="flex min-h-screen" data-pos-full={full}><Sidebar/><main className="hp-pos hp-pos-workspace" data-step={step} data-tools={!!panel} data-reviewed={accepted||!!armed}>
- <CashierHeader mode="Reguler" context="Offline Store" name={access.cashier_name||"Nama akun belum diisi"} shift={!!access.shift} full={full} toggle={toggleScreen} panel={panel} showMore={panel!=="Struk transaksi"} moreDisabled={busy||!!armed} onMore={()=>showPanel(panel?"":"Lainnya")} onStock={!frozen&&!panel&&step<2?()=>{setCameraOpen(false);setQuickStock(true);window.scrollTo(0,0);}:undefined}/>
+ <CashierHeader mode="Reguler" context="Offline Store" terminalLabel={access.pos3?"POS 3":undefined} name={access.cashier_name||"Nama akun belum diisi"} shift={!!access.shift} full={full} toggle={toggleScreen} panel={panel} showMore={panel!=="Struk transaksi"} moreDisabled={busy||!!armed} onMore={()=>showPanel(panel?"":"Lainnya")} onStock={!frozen&&!panel&&step<2?()=>{setCameraOpen(false);setQuickStock(true);window.scrollTo(0,0);}:undefined}/>
  {screenHint&&<p role="status">{screenHint}</p>}
- {!access.sales&&<p className="banner pilot"><b>Uji coba · Penjualan terkunci</b> · Stok tidak dipesan.</p>}
+ {!access.sales&&<p className="banner pilot"><b>{access.pos3_review?"Pemeriksaan Reguler · penjualan terkunci":"Uji coba · Penjualan terkunci"}</b> · Stok tidak dipesan.</p>}
  <Operations newTransaction={newTransaction} lastTicket={lastTicket} printable={accepted&&!!sample?.pilot} sample={sample} continuePayment={continuePayment} backToCart={backToCart} issue={promoIssue} tab={panel} setTab={showPanel} key={identity} desk={access} storage={storage} busy={busy} pending={!!pending||!!armed} refresh={refresh} run={run} rpc={rpc} block={setBlocked}/>
  {!pending&&<CashierSteps step={step} go={navigate} disabled={()=>!!armed}/>}
  {!panel&&access.sales&&!access.shift&&<div className="banner shiftStart"><div><b>Shift belum dibuka</b><p>Buka shift dengan modal awal aktual sebelum menerima pembayaran.</p></div><button type="button" disabled={frozen} onClick={()=>showPanel("Shift")}><ActionLabel icon="open">Buka shift</ActionLabel></button></div>}
