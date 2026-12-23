@@ -36,6 +36,7 @@ import Sidebar from "@/components/Sidebar";
 import { createClient } from "@/utils/supabase/client";
 
 import CycleCountVarianceEditor from "@/components/stock-opname/CycleCountVarianceEditor";
+import SmartCycleScan,{cycleCAS} from "./SmartCycleScan";
 import {WmsSearchField,WmsActionIcon} from "@/components/wms/SearchControls";
 
 
@@ -445,6 +446,11 @@ export default function StockOpnameCountingPage() {
 
 
   const isCycleCount = session?.opname_type === "cycle_count";
+  const [scanBusy,setScanBusy]=useState(false);
+  const scanBusyRef=useRef(false);
+  const [countFilter,setCountFilter]=useState<"all"|"pending"|"counted">("all");
+  const visibleLines=isCycleCount?lines.filter(l=>countFilter==="all"||(countFilter==="pending"?l.counted_qty===null:l.counted_qty!==null)):lines;
+
 
 
 
@@ -911,10 +917,9 @@ export default function StockOpnameCountingPage() {
 
   ) {
 
-    if (!sessionId) return;
-
-
-
+    if (!sessionId || scanBusyRef.current) return;
+    await saveQueueRef.current;
+    setCountFilter("all");
     setActiveRackId(rackId);
 
     setLineSearch("");
@@ -1026,6 +1031,13 @@ export default function StockOpnameCountingPage() {
 
 
       try {
+        if(isCycleCount){
+          await cycleCAS(supabase,sessionId,line.location_id,line,qty);
+          await loadSummary(sessionId);
+          await loadLines(sessionId,line.location_id,lineSearch);
+          setLastSavedLineId(line.line_id);
+          return;
+        }
 
         const { error } =
 
@@ -1208,16 +1220,9 @@ export default function StockOpnameCountingPage() {
         }
 
       } catch (error) {
-
-        setErrorMessage(
-
-          error instanceof Error
-
-            ? error.message
-
-            : "Gagal menyimpan Qty fisik."
-
-        );
+        const msg=error instanceof Error?error.message:"Gagal menyimpan Qty fisik.";
+        if(isCycleCount){try{await loadSummary(sessionId);await loadLines(sessionId,line.location_id,lineSearch);}catch{}}
+        setErrorMessage(msg);
 
       } finally {
 
@@ -1241,6 +1246,7 @@ export default function StockOpnameCountingPage() {
 
 
 
+    if(scanBusyRef.current)return;
     const queued = saveQueueRef.current.then(run, run);
 
     saveQueueRef.current = queued.catch(() => undefined);
@@ -1362,6 +1368,7 @@ export default function StockOpnameCountingPage() {
   ) {
 
     event.preventDefault();
+    if(scanBusyRef.current)return;
 
 
 
@@ -1394,7 +1401,7 @@ export default function StockOpnameCountingPage() {
 
 
   async function resetLineSearch() {
-
+    if(scanBusyRef.current)return;
     setLineSearch("");
 
 
@@ -1529,6 +1536,8 @@ export default function StockOpnameCountingPage() {
 
 
 
+    if(scanBusyRef.current)return;
+
     setAddingVariantId(
 
       variantId
@@ -1634,6 +1643,9 @@ export default function StockOpnameCountingPage() {
 
 
   async function submitForReview() {
+    if(scanBusyRef.current)return;
+    await saveQueueRef.current;
+    if(scanBusyRef.current)return;
 
     if (
 
@@ -1894,7 +1906,7 @@ export default function StockOpnameCountingPage() {
 
 
   async function refreshInvestigation(locationId: string) {
-
+    if(scanBusyRef.current)return;
     await loadSummary(sessionId);
 
     await loadLines(sessionId, locationId, lineSearch);
@@ -2275,7 +2287,7 @@ export default function StockOpnameCountingPage() {
 
           <div className="mx-auto w-full min-w-0 max-w-[1500px]">
 
-            <header className="mb-6 rounded-2xl border border-slate-200 bg-white p-4">
+            <header className={isCycleCount?"mb-3 rounded-xl border border-slate-200 bg-white p-3":"mb-6 rounded-2xl border border-slate-200 bg-white p-4"}>
 
               <p className="text-sm text-slate-500">
 
@@ -2285,7 +2297,7 @@ export default function StockOpnameCountingPage() {
 
 
 
-              <div className="mt-1 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+              <div className={isCycleCount?"mt-1 flex flex-wrap items-center justify-between gap-2":"mt-1 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"}>
 
                 <div>
 
@@ -2363,18 +2375,18 @@ export default function StockOpnameCountingPage() {
 
                 >
 
-                  Back
+                  {isCycleCount?"Kembali":"Back"}
 
                 </Link>
 
               </div>
 
             </header>
-<div role="status" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{phase66==="LIVE"?"LIVE — Stock Opname tersedia sesuai hak akses":phase66==="PREPARATION"?"Persiapan — Transaksi stok terkunci — Sistem sedang dalam tahap persiapan operasional.":"Stock Opname terkunci — Fase: "+phase66}</div>
+<div role="status" className={(isCycleCount&&phase66==="LIVE"?"hidden ":"")+"mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"}>{phase66==="LIVE"?"LIVE — Stock Opname tersedia sesuai hak akses":phase66==="PREPARATION"?"Persiapan — Transaksi stok terkunci — Sistem sedang dalam tahap persiapan operasional.":"Stock Opname terkunci — Fase: "+phase66}</div>
 
 
 
-            {session && (
+            {session && !isCycleCount && (
 
               <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
 
@@ -2514,11 +2526,11 @@ export default function StockOpnameCountingPage() {
 
               <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
 
-                <div className="border-b border-slate-200 p-4">
+                <div className={isCycleCount?"hidden border-b border-slate-200 p-3 lg:block":"border-b border-slate-200 p-4"}>
 
                   <div className="font-semibold">
 
-                    Rack
+                    {isCycleCount?"Rak":"Rack"}
 
                   </div>
 
@@ -2580,6 +2592,7 @@ export default function StockOpnameCountingPage() {
 
                           type="button"
 
+                          disabled={scanBusy}
                           onClick={() =>
 
                             selectRack(
@@ -2678,11 +2691,12 @@ export default function StockOpnameCountingPage() {
 
 
 
-                <div className="p-4 lg:hidden">
-
+                <div className={isCycleCount?"p-2 lg:hidden":"p-4 lg:hidden"}>
+                  {isCycleCount&&<label className="mb-1 block text-xs font-semibold text-slate-600">Pilih / ganti rak</label>}
                   <select
 
                     value={activeRackId}
+                    disabled={scanBusy}
 
                     onChange={(event) =>
 
@@ -2768,7 +2782,7 @@ export default function StockOpnameCountingPage() {
 
                       <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
 
-                        <div>
+                        <div className={isCycleCount&&canCount?"hidden":undefined}>
 
                           <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">
 
@@ -2821,14 +2835,14 @@ export default function StockOpnameCountingPage() {
                         </div>
 
 
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className={isCycleCount?"mb-3 flex flex-wrap items-center gap-2":"flex flex-wrap items-center gap-2"}>
                         <button
                           type="button"
                           onClick={handlePrintRack}
-                          disabled={lines.length === 0}
+                          disabled={lines.length === 0||scanBusy}
                           className="shrink-0 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40"
                         >
-                          Print Form
+                          {isCycleCount?<><WmsActionIcon name="print"/> Cetak form</>:"Print Form"}
                         </button>
 
                         {canCount && (
@@ -2841,7 +2855,7 @@ export default function StockOpnameCountingPage() {
                             }
                             className="shrink-0 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold"
                           >
-                            + SKU tidak ada di daftar
+                            {isCycleCount?"+ Tambah SKU": "+ SKU tidak ada di daftar"}
                           </button>
                         )}
                       </div>
@@ -2849,6 +2863,23 @@ export default function StockOpnameCountingPage() {
                       </div>
 
 
+
+                      {isCycleCount&&canCount&&<SmartCycleScan
+                        key={sessionId+":"+activeRackId} db={supabase} sessionId={sessionId} rackId={activeRackId}
+                        rackCode={activeRack.location_code} area={activeRack.area_name}
+                        total={Number(activeRack.total_lines)} counted={Number(activeRack.counted_lines)}
+                        physical={lineSearch.trim()||lines.length!==Number(activeRack.total_lines)?null:lines.reduce((n,l)=>n+Number(l.counted_qty??0),0)}
+                        disabled={loadingLines||submitting||savingLineId!==null||addingVariantId!==null}
+                        runExclusive={async work=>{
+                          if(scanBusyRef.current)throw Error("Tunggu proses sebelumnya selesai.");
+                          scanBusyRef.current=true;setScanBusy(true);
+                          try{await saveQueueRef.current;await work();}finally{scanBusyRef.current=false;setScanBusy(false);}
+                        }}
+                        refresh={async()=>{setLineSearch("");await loadSummary(sessionId);await loadLines(sessionId,activeRackId);}}
+                        onMissing={sku=>{setSkuSearch(sku);setShowAddSku(true);}}
+                        filter={countFilter} setFilter={setCountFilter}
+                        onRemaining={()=>{if(scanBusyRef.current)return;void(async()=>{await saveQueueRef.current;setLineSearch("");const result=await loadSummary(sessionId);await loadLines(sessionId,activeRackId);setCountFilter("pending");const rack=result.rackRows.find(r=>r.location_id===activeRackId);await appAlert(!rack||Number(rack.counted_lines)<Number(rack.total_lines)?"Rak belum selesai. Hitung semua SKU yang tersisa. Isi 0 hanya setelah memastikan fisik kosong.":"Semua SKU rak ini sudah dihitung. Lanjutkan rak berikut atau selesaikan Recount sebelum Review.");})();}}
+                      />}
 
                       <form data-hp-v6-form=""
 
@@ -2908,7 +2939,7 @@ export default function StockOpnameCountingPage() {
 
                         ><WmsActionIcon name="search"/>
 
-                          Search
+                          {isCycleCount?"Cari":"Search"}
 
                         </button>
 
@@ -3168,7 +3199,7 @@ export default function StockOpnameCountingPage() {
 
                       </div>
 
-                    ) : lines.length ===
+                    ) : visibleLines.length ===
 
                       0 ? (
 
@@ -3248,7 +3279,7 @@ export default function StockOpnameCountingPage() {
 
                             <tbody className="divide-y divide-slate-100">
 
-                              {lines.map(
+                              {visibleLines.map(
 
                                 (
 
@@ -3344,7 +3375,7 @@ export default function StockOpnameCountingPage() {
 
                                           disabled={
 
-                                            !canCount
+                                            !canCount || scanBusy
 
                                           }
 
@@ -3416,7 +3447,7 @@ export default function StockOpnameCountingPage() {
 
                                           }
 
-                                          placeholder="0"
+                                          placeholder={isCycleCount?"—":"0"}
 
                                           className="h-11 w-24 rounded-xl border border-slate-300 px-3 text-center text-base font-bold outline-none focus:border-slate-900 disabled:bg-slate-50"
 
@@ -3432,7 +3463,7 @@ export default function StockOpnameCountingPage() {
 
                                             <span className="text-slate-400">
 
-                                              Saving
+                                              {isCycleCount?"Menyimpan":"Saving"}
 
                                             </span>
 
@@ -3500,7 +3531,7 @@ export default function StockOpnameCountingPage() {
 
                         <div className="max-h-[53vh] space-y-3 overflow-y-auto p-3 md:hidden">
 
-                          {lines.map(
+                          {visibleLines.map(
 
                             (
 
@@ -3592,7 +3623,7 @@ export default function StockOpnameCountingPage() {
 
                                     disabled={
 
-                                      !canCount
+                                      !canCount || scanBusy
 
                                     }
 
@@ -3662,7 +3693,7 @@ export default function StockOpnameCountingPage() {
 
                                     }
 
-                                    placeholder="0"
+                                    placeholder={isCycleCount?"—":"0"}
 
                                     className="h-12 w-28 rounded-xl border border-slate-300 px-3 text-right text-lg font-bold outline-none focus:border-slate-900 disabled:bg-slate-50"
 
@@ -3676,7 +3707,7 @@ export default function StockOpnameCountingPage() {
 
                                     <span className="text-xs text-slate-400">
 
-                                      Saving...
+                                      {isCycleCount?"Menyimpan…":"Saving..."}
 
                                     </span>
 
@@ -3686,7 +3717,7 @@ export default function StockOpnameCountingPage() {
 
                                     <span className="text-sm font-semibold text-emerald-600">
 
-                                      ✓ Saved
+                                      {isCycleCount?"✓ Tersimpan":"✓ Saved"}
 
                                     </span>
 
@@ -3810,7 +3841,7 @@ export default function StockOpnameCountingPage() {
 
                         !cycleInvestigationComplete ||
 
-                        submitting ||
+                        submitting || scanBusy ||
 
                         savingLineId !==
 

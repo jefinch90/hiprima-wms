@@ -1,0 +1,23 @@
+.posCameraDialog{width:min(96vw,560px);max-height:94vh;max-height:94dvh;border:1px solid #c7d8cf;border-radius:16px;background:#fff;color:#193f33;padding:14px;margin:auto;box-shadow:0 12px 40px #0003;overflow:auto}
+.posCameraDialog::backdrop{background:rgba(7,22,19,.65)}
+.posCameraHeader{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.posCameraHeader button{min-height:44px;padding:9px 12px;border:1px solid #c7d8cf;border-radius:10px;background:#e5f1e9;color:#205d49;font-weight:600}
+.posCameraVideo{position:relative;background:#152a24;border-radius:10px;overflow:hidden;display:grid;place-items:center}
+.posCameraVideo video{width:100%;height:min(48vh,480px);height:min(48dvh,480px);object-fit:contain;transform-origin:center;display:block}
+.posCameraFrame{position:absolute;inset:34% 6%;border:2px solid #fff;border-radius:9px;pointer-events:none;box-shadow:0 0 0 999px #0002}
+.posCameraFrame::after{content:"";position:absolute;left:6%;right:6%;top:50%;height:1px;background:#a3f3be}
+.posCameraTools{display:flex;gap:8px;margin-top:8px}
+.posCameraTools button{flex:1;min-width:0;min-height:48px;border:1px solid #c7d8cf;border-radius:9px;background:#e5f1e9;color:#205d49;font-weight:600}
+.posCameraDialog p{margin:10px 0 5px;font-size:14px}
+.posCameraDialog small{font-size:12px;color:#536d61}.posCameraTools button:disabled{opacity:.65}.posCameraDialog{box-sizing:border-box}.posCameraHeader b{font-size:clamp(14px,3.8vw,16px)}.posCameraHeader button{flex-shrink:0}.posCameraVideo video{min-width:0;min-height:0}
+.cycleScan button{touch-action:manipulation}
+.cycleScan .cyclePrimary{background:#146b60;color:#fff}
+.cycleScan .cyclePrimary:disabled{opacity:.55}
+.cycleScan .cycleMode[aria-pressed=true]{background:#d9f1ec;color:#115c52;border-color:#146b60}
+.cycleScan .cycleMode[aria-pressed=false]{background:white;color:#475569}
+.cycleScan .cycleLast{background:#ecfdf5;border:1px solid #a7dfcd}
+.cycleScan .cycleDialog{width:min(94vw,460px);max-height:90dvh;margin:auto;padding:20px;border:1px solid #b8d7d0;border-radius:18px;background:white;color:#153d37;overflow:auto}
+.cycleScan .cycleDialog::backdrop{background:rgba(15,39,34,.6)}
+.cycleScan .posActionLabel{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.cycleScan .cycleMode[aria-pressed=true]{background:#17695f!important;color:#fff!important;border-color:#17695f!important;box-shadow:none!important}
+.cycleScan .cycleMode[aria-pressed=false]{background:#fff!important;color:#475569!important;border-color:#cbd5e1!important;box-shadow:none!important}
