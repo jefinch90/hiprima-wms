@@ -48,3 +48,10 @@
 /* Compact stock guidance: detailed scope stays available on demand. */
 .dcInfoCompact{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:9px 0 14px;font-size:11px}.dcInfoCompact details{display:contents}.dcInfoCompact summary{display:inline-flex;align-items:center;gap:5px;color:#176b62;cursor:pointer;list-style:none;font-weight:650;min-height:30px;padding:4px 8px;border-radius:6px}.dcInfoCompact summary::-webkit-details-marker{display:none}.dcInfoCompact summary:focus-visible{outline:2px solid #81bca8;outline-offset:2px}.dcInfoCompact summary svg{margin:0}.dcInfoCompact .dcInfoDetail{flex-basis:100%;background:#fff;border:1px solid #dbe7e2;border-radius:8px;padding:10px;line-height:1.6;color:#49665f}.dcInfoCompact details:not([open]) .dcInfoDetail{display:none}
 @media(min-width:1051px){.dcPanelHead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,495px);align-items:center}.dcSearch{width:100%;min-width:0}}
+.dcPriorityBadges{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+.dcPriorityBadges .dcFocus,.dcFast,.dcPotential{display:inline-flex;align-items:center;margin-top:4px;padding:3px 8px;border-radius:6px;font-size:11px;font-weight:650;line-height:1.2;white-space:normal}
+.dcFast{background:#e6f4ef;color:#155e52}
+.dcPotential{background:#edf1f5;color:#3b5062}
+.dcPriorityInfo{font-size:12px;color:#4d6965;margin:0 0 8px 0}
+.dcPriorityInfo summary{display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:#14695f;font-weight:650}
+.dcPriorityInfo>div{padding:9px 10px;margin-top:6px;background:#f1f7f5;border-radius:8px;line-height:1.55}
