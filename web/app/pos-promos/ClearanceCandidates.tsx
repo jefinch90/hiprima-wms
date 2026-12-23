@@ -1,7 +1,7 @@
 "use client";
 import {exportPosFile} from "../pos/exportFile";
 import {useState,useMemo,useEffect,useRef} from "react";
-import {ListFilter,Download,X,RefreshCw} from "lucide-react";
+import {ListFilter,Download,X,RefreshCw,Tag} from "lucide-react";
 import {createClient} from "@/utils/supabase/client";
 import {money} from "./pricing";
 import {rankRows,coverLabel,hppValue,hppSummary,sortCandidates,type Candidate,type Result,type Ranked,type Group,type CandidateSort} from "./candidate-ranking";
@@ -9,6 +9,9 @@ import {WmsSearchField} from "@/components/wms/SearchControls";
 
 const btn="rounded-lg border px-3 py-2 disabled:opacity-50";
 const k=(r:Candidate)=>r.id+"|"+r.qc;
+const brandAlias=(brand:string|null|undefined)=>{const value=brand?.trim()??"";return ["prima hijab outfit","primahijab outfit"].includes(value.toLocaleLowerCase("id-ID").replace(/\s+/g," "))?"Primahijab Outfit":value};
+const brandKey=(brand:string|null|undefined)=>{const value=brandAlias(brand);return value?"brand:"+value.toLocaleLowerCase("id-ID"):"unassigned"};
+const brandLabel=(brand:string|null|undefined)=>brandAlias(brand)||"Brand belum diisi";
 const val=(n:number|null)=>n==null?"—":String(n);
 const hppMoney=(n:number)=>"Rp"+n.toLocaleString("id-ID",{minimumFractionDigits:0,maximumFractionDigits:2});
 function summaryText(rows:Candidate[]){
@@ -23,53 +26,57 @@ function validate(raw:unknown):Result{
   seen.add(k(r));
  }return x;
 }
-async function workbook(rows:Ranked[],x:Result,financial:boolean,scope:"Pilihan"|"DEFECT"|"NORMAL"){
+async function workbook(rows:Ranked[],x:Result,financial:boolean,scope:"Pilihan"|"DEFECT"|"NORMAL",brandScope:string){
  const Excel=await import("exceljs"),book=new Excel.Workbook();
  const plan=book.addWorksheet("Panduan Pengisian"),price=book.addWorksheet("Harga");
  plan.addRows([
   ["HI.PRIMA · KANDIDAT CLEARANCE · GUDANG UTAMA"],
-  ["Snapshot",new Date(x.as_of).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})+" WIB · "+rows.length+" SKU × QC · "+(scope==="Pilihan"?"Pilihan":"Semua "+scope)+(financial?" · "+summaryText(rows):"")],
+  ["Snapshot",new Date(x.as_of).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})+" WIB · "+rows.length+" SKU × QC · "+(scope==="Pilihan"?"Pilihan":"Semua "+scope)+" · "+brandScope+(financial?" · "+summaryText(rows):"")],
   ["Petunjuk","Isi QTY_EVENT dan hasil pemeriksaan fisik di tab ini; harga akhir dan LAYAK_JUAL di tab Harga. Hapus baris Harga untuk SKU/QC yang tidak dipilih atau tidak layak. Hanya tab Harga dibaca saat impor; belum ada transfer."],
   ["Sumber","Penjualan iSeller yang terpetakan, sampai "+x.coverage.end+". Hari tercakup 30/60/90: "+x.coverage.days30+"/"+x.coverage.days60+"/"+x.coverage.days90+". Jika histori terbaru lebih dari 7 hari, rekomendasi berdasarkan permintaan ditahan. Skor potensi bukan jaminan penjualan. Tidak mencakup penjualan POS WMS setelah WMS mulai beroperasi; tanggal master bukan umur lot FIFO."],
   ["DEFECT","DEFECT utama: minimal "+x.fast_threshold+" unit terjual 30 hari dan defect ≥5. NORMAL utama: saldo ≥5, 0 jual 60 hari atau stok cukup ≥3 bulan; cadangan 1,5–<3 bulan. Produk baru/histori kurang harus ditinjau. Isi YA hanya setelah cek fisik. REJECT tidak disertakan."],
-  ["SKU","QC","Prioritas","STOK_UTAMA","QTY_EVENT","HASIL_CEK_QC","Rak & saldo","Produk","Warna","Size","Harga normal","HPP (jika berwenang)","Jual 30h","Jual 60h","Jual 90h","Masuk pertama (master)","Masuk terakhir (master)","Max stock","Alasan","Potensi DEFECT (pcs) / Stok NORMAL cukup","Nilai HPP saldo (jika berwenang)"]
+  ["SKU","QC","Prioritas","STOK_UTAMA","QTY_EVENT","HASIL_CEK_QC","Rak & saldo","Produk","Warna","Size","Harga normal","HPP (jika berwenang)","Jual 30h","Jual 60h","Jual 90h","Masuk pertama (master)","Masuk terakhir (master)","Max stock","Alasan","Potensi DEFECT (pcs) / Stok NORMAL cukup","Nilai HPP saldo (jika berwenang)","Brand"]
  ]);
  plan.mergeCells("A1:F1");for(const n of [3,4,5])plan.mergeCells(n,2,n,7);
  // A title already spans all columns: avoid merging overlapping regions.
  plan.getRow(3).height=48;plan.getRow(4).height=40;plan.getRow(5).height=34;
- const widths=[26,14,13,16,16,24,38,32,18,12,18,18,14,14,14,23,23,15,60,30,25];
+ const widths=[26,14,13,16,16,24,38,32,18,12,18,18,14,14,14,23,23,15,60,30,25,26];
  plan.columns=widths.map(width=>({width}));plan.getColumn(1).numFmt="@";
- for(const r of rows)plan.addRow([r.sku,r.qc,r.rankLabel,r.qty,null,null,r.racks.map(i=>i.rack+" ("+i.qty+")").join(", "),r.name,r.color,r.size,r.master,financial?r.hpp:null,r.sold30,r.sold60,r.sold90,r.first_in,r.last_in,r.max_stock,r.rankReason,coverLabel(r),financial?hppValue(r):null]);
+ for(const r of rows)plan.addRow([r.sku,r.qc,r.rankLabel,r.qty,null,null,r.racks.map(i=>i.rack+" ("+i.qty+")").join(", "),r.name,r.color,r.size,r.master,financial?r.hpp:null,r.sold30,r.sold60,r.sold90,r.first_in,r.last_in,r.max_stock,r.rankReason,coverLabel(r),financial?hppValue(r):null,brandLabel(r.brand)]);
  price.addRow(["SKU","QC","HARGA_EVENT","LAYAK_JUAL"]);price.columns=[{width:28},{width:18},{width:20},{width:20}];price.getColumn(1).numFmt="@";price.views=[{state:"frozen",ySplit:1}];
  for(const r of rows)price.addRow([r.sku,r.qc,null,null]);
- for(const [sh,n,end] of [[plan,6,21],[price,1,4]] as const){const row=sh.getRow(n);row.height=27;for(let i=1;i<=end;i++){const c=row.getCell(i);c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFEAF2EE"}};c.font={bold:true,color:{argb:"FF263B37"}};c.alignment={vertical:"middle",wrapText:true};c.border={bottom:{style:"thin",color:{argb:"FFB9CCC3"}}};}}
+ for(const [sh,n,end] of [[plan,6,22],[price,1,4]] as const){const row=sh.getRow(n);row.height=27;for(let i=1;i<=end;i++){const c=row.getCell(i);c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFEAF2EE"}};c.font={bold:true,color:{argb:"FF263B37"}};c.alignment={vertical:"middle",wrapText:true};c.border={bottom:{style:"thin",color:{argb:"FFB9CCC3"}}};}}
  plan.mergeCells("B2:G2");plan.getRow(2).height=27;for(const n of [2,3,4,5])plan.getCell("B"+n).alignment={vertical:"middle",wrapText:true};
  plan.views=[{state:"frozen",ySplit:6}];
  const data=await book.xlsx.writeBuffer();exportPosFile(new Blob([data as ArrayBuffer]),scope==="Pilihan"?"Kandidat_Clearance.xlsx":"Kandidat_Clearance_Semua_"+scope+".xlsx");
 }
 export default function ClearanceCandidates({visible,financial}:{visible:boolean;financial:boolean}){
- const db=useMemo(()=>createClient(),[]),[open,setOpen]=useState(false),[data,setData]=useState<Result|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[qc,setQC]=useState<"DEFECT"|"NORMAL">("DEFECT"),[group,setGroup]=useState<Group|"all">("main"),[sort,setSort]=useState<CandidateSort>("recommendation"),[q,setQ]=useState(""),[page,setPage]=useState(0),[details,setDetails]=useState(false),[selected,setSelected]=useState<Set<string>>(new Set());
+ const db=useMemo(()=>createClient(),[]),[open,setOpen]=useState(false),[data,setData]=useState<Result|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[qc,setQC]=useState<"DEFECT"|"NORMAL">("DEFECT"),[group,setGroup]=useState<Group|"all">("main"),[brand,setBrand]=useState("all"),[sort,setSort]=useState<CandidateSort>("recommendation"),[q,setQ]=useState(""),[page,setPage]=useState(0),[details,setDetails]=useState(false),[selected,setSelected]=useState<Set<string>>(new Set());
  const serial=useRef(0),exporting=useRef(false);
  useEffect(()=>{if(!visible){serial.current++;setOpen(false);setBusy(false);setData(null);setSelected(new Set());}},[visible]);
  async function load(){const id=++serial.current;setBusy(true);setError("");setData(null);setSelected(new Set());setPage(0);
-  try{const res=await db.rpc("wms_clearance_candidates_v1");if(res.error)throw Error("Gagal membaca kandidat. Periksa akses event atau coba lagi.");const x=validate(res.data);if(id===serial.current)setData(x);}
+  try{const res=await db.rpc("wms_clearance_candidates_brand_v1");if(res.error)throw Error("Gagal membaca kandidat. Periksa akses event atau coba lagi.");const x=validate(res.data);if(id===serial.current){setData(x);setBrand(old=>old==="all"||x.rows.some(r=>brandKey(r.brand)===old)?old:"all");}}
   catch(e){if(id===serial.current)setError(e instanceof Error?e.message:"Gagal membaca kandidat.");}
   finally{if(id===serial.current)setBusy(false);}
  }
  function close(){serial.current++;setOpen(false);setData(null);setBusy(false);setSelected(new Set());}
  function tab(v:"DEFECT"|"NORMAL"){setQC(v);setGroup("main");setQ("");setPage(0);}
  const rows=useMemo(()=>data?rankRows(data):[],[data]);
- const scoped=rows.filter(r=>r.qc===qc);
+ const brands=useMemo(()=>Array.from(new Map(rows.map(r=>[brandKey(r.brand),brandLabel(r.brand)])).entries()).sort((a,b)=>a[1].localeCompare(b[1],"id-ID")),[rows]);
+ const brandScope=brand==="all"?"Semua brand":brands.find(b=>b[0]===brand)?.[1]??"Brand belum diisi";
+ const brandRows=rows.filter(r=>brand==="all"||brandKey(r.brand)===brand);
+ const scoped=brandRows.filter(r=>r.qc===qc);
+ function changeBrand(next:string){if(next===brand)return;if(selected.size&&!confirm("Ganti brand dan kosongkan pilihan sebelumnya?"))return;setBrand(next);setSelected(new Set());setPage(0);}
  const searching=scoped.filter(r=>!q.trim()||[r.sku,r.name,r.color,r.size].some(s=>(s??"").toLowerCase().includes(q.trim().toLowerCase())));
  const filtered=sortCandidates(searching.filter(r=>group==="all"||r.group===group),sort==="hpp"&&!financial?"recommendation":sort),recommended=searching.filter(r=>r.group==="main");
- const picked=rows.filter(r=>selected.has(k(r))),pages=Math.max(1,Math.ceil(filtered.length/40)),at=Math.min(page,pages-1),current=filtered.slice(at*40,at*40+40);
+ const picked=brandRows.filter(r=>selected.has(k(r))),pages=Math.max(1,Math.ceil(filtered.length/40)),at=Math.min(page,pages-1),current=filtered.slice(at*40,at*40+40);
  async function download(scope:"Pilihan"|"DEFECT"|"NORMAL"){
   if(!data||busy||exporting.current)return;
   const list=scope==="Pilihan"?picked:sortCandidates(scoped,sort==="hpp"&&!financial?"recommendation":sort);
   if(!list.length)return;
   const id=serial.current;
   exporting.current=true;setBusy(true);setError("");
-  try{await workbook(list,data,financial,scope);}
+  try{await workbook(list,data,financial,scope,brandScope);}
   catch{if(id===serial.current)setError("Gagal membuat Excel. Coba lagi.");}
   finally{exporting.current=false;if(id===serial.current)setBusy(false);}
  }
@@ -79,20 +86,21 @@ export default function ClearanceCandidates({visible,financial}:{visible:boolean
   {key:"reserve",title:"Cadangan",sub:qc==="DEFECT"?"Demand atau stok signifikan":"Stok cukup 1,5–<3 bulan / 0 jual 30 hari"},
   {key:"review",title:qc==="DEFECT"?"Prioritas akhir":"Perlu Review",sub:qc==="DEFECT"?"Stok sedikit / demand rendah":"Produk baru, data kurang, atau stok relatif cepat"}];
  const label=qc==="DEFECT"?"Potensi unit":"Stok cukup";
- const mini=(r:Ranked)=><><strong className="block text-base break-words">{r.sku}</strong><small className="block text-slate-600 break-words">{r.name} · {r.color??""} {r.size??""}</small></>;
+ const mini=(r:Ranked)=><><strong className="block text-base break-words">{r.sku}</strong><small className="block text-slate-600 break-words">{r.name} · {r.color??""} {r.size??""}</small><small className="block text-slate-600">{brandLabel(r.brand)}</small></>;
  const sale=(r:Ranked)=><><strong>{val(r.sold30)}</strong>{details&&<small className="block text-slate-600">60h {val(r.sold60)} · 90h {val(r.sold90)}</small>}</>;
  const stock=(r:Ranked)=><><strong>{r.qty} pcs</strong><small className="block text-slate-600 break-words">{r.racks.map(i=>i.rack+" ("+i.qty+")").join(", ")}</small></>;
  const priceInfo=(r:Ranked)=><><small className="block text-slate-600">Harga {money(r.master)}</small>{financial&&<><strong className="block text-emerald-800">{hppValue(r)==null?"HPP belum ada":hppMoney(hppValue(r)!)}</strong><small className="block text-slate-600" style={{whiteSpace:"normal",overflowWrap:"anywhere"}}>{hppValue(r)!=null?"Nilai HPP saldo":r.qty+" pcs belum bernilai HPP"}</small>{hppValue(r)!=null&&<small className="block text-slate-600" style={{whiteSpace:"normal",overflowWrap:"anywhere"}}>HPP/pcs {hppMoney(r.hpp!)}</small>}</>}</>;
  const check=(r:Ranked)=><input type="checkbox" className="h-5 w-5 accent-emerald-700" aria-label={"Pilih "+r.sku+" "+r.qc} checked={selected.has(k(r))} onChange={()=>toggle(r)}/>;
  return <>
- <button type="button" className={btn} onClick={()=>{tab("DEFECT");setSort("recommendation");setDetails(false);setOpen(true);void load();}}><ListFilter size={16} className="inline mr-2"/>Kandidat Clearance</button>
+ <button type="button" className={btn} onClick={()=>{tab("DEFECT");setBrand("all");setSort("recommendation");setDetails(false);setOpen(true);void load();}}><ListFilter size={16} className="inline mr-2"/>Kandidat Clearance</button>
  {open&&<div className="fixed inset-0 z-[60] bg-slate-900/50 p-2 sm:p-4 overflow-auto"><section role="dialog" aria-modal="true" aria-label="Kandidat Clearance" className="mx-auto my-3 w-full max-w-7xl rounded-xl bg-white p-3 sm:p-5 space-y-4 min-w-0">
  <div className="flex justify-between gap-3 items-start"><div><h2 className="text-xl font-bold">Rekomendasi Clearance</h2><p className="text-sm text-slate-600">Gudang Utama · Pilih produk untuk diperiksa tim. Tidak mengubah stok atau harga.</p></div><button type="button" className={btn} aria-label="Tutup kandidat" onClick={()=>{if(!selected.size||confirm("Tutup dan kosongkan pilihan kandidat?"))close()}}><X size={20}/></button></div>
  {busy&&<p role="status">Memproses kandidat…</p>}{error&&<p role="alert" className="text-red-800">{error}</p>}
  {!data&&!busy&&<button type="button" className={btn} onClick={()=>void load()}>Coba lagi</button>}
  {data&&<>
+ <div className="flex items-center gap-3 flex-wrap rounded-xl border border-teal-200 bg-teal-50/40 px-3 py-2"><Tag size={18} className="text-teal-700"/><label className="flex items-center gap-3 flex-wrap min-w-0"><span className="font-semibold text-sm">Brand</span><select aria-label="Filter brand kandidat" className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm min-w-[180px]" value={brand} onChange={e=>changeBrand(e.target.value)}><option value="all">Semua brand</option>{brands.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label><span className="text-xs text-slate-600">{brandRows.length} SKU × QC · {brandRows.reduce((a,r)=>a+r.qty,0)} pcs · Ringkasan mengikuti brand</span>{brand!=="all"&&<button type="button" className="text-sm text-teal-800 underline ml-auto" onClick={()=>changeBrand("all")}>Reset brand</button>}</div>
  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" role="group" aria-label="Kondisi stok">
- {(["DEFECT","NORMAL"] as const).map(v=><button type="button" key={v} aria-pressed={qc===v} className={"rounded-lg border text-left p-3 "+(qc===v?"bg-emerald-50 border-emerald-700":"bg-white border-slate-200")} onClick={()=>tab(v)}><strong>{v==="DEFECT"?"DEFECT · Cepat Laku":"NORMAL · Slow Moving"}</strong><small className="block text-slate-600">{v==="DEFECT"?"Prioritaskan demand dan saldo DEFECT":"Prioritaskan stok berlebih dan penjualan rendah"}</small>{financial&&<b className="block mt-1 text-sm text-emerald-800">{summaryText(rows.filter(r=>r.qc===v))}</b>}</button>)}
+ {(["DEFECT","NORMAL"] as const).map(v=><button type="button" key={v} aria-pressed={qc===v} className={"rounded-lg border text-left p-3 "+(qc===v?"bg-emerald-50 border-emerald-700":"bg-white border-slate-200")} onClick={()=>tab(v)}><strong>{v==="DEFECT"?"DEFECT · Cepat Laku":"NORMAL · Slow Moving"}</strong><small className="block text-slate-600">{v==="DEFECT"?"Prioritaskan demand dan saldo DEFECT":"Prioritaskan stok berlebih dan penjualan rendah"}</small>{financial&&<b className="block mt-1 text-sm text-emerald-800">{summaryText(brandRows.filter(r=>r.qc===v))}</b>}</button>)}
  </div>
  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
  {cards.map(c=>{const n=scoped.filter(r=>r.group===c.key);return <button type="button" key={c.key} aria-pressed={group===c.key} className={"rounded-lg border p-3 text-left "+(group===c.key?"bg-emerald-50 border-emerald-700":"bg-white border-slate-200")} onClick={()=>{setGroup(c.key);setPage(0)}}><span className="font-semibold text-sm">{c.title}</span><strong className="text-2xl block">{n.length} SKU</strong><small className="text-slate-600 block">{n.reduce((sum,r)=>sum+r.qty,0)} pcs · {c.sub}</small>{financial&&<b className="block mt-1 text-sm text-emerald-800">{summaryText(n)}</b>}</button>})}
@@ -116,7 +124,7 @@ export default function ClearanceCandidates({visible,financial}:{visible:boolean
  <button type="button" className={btn} disabled={!picked.length||busy} onClick={()=>void download("Pilihan")}><Download size={16} className="inline mr-1"/>Unduh yang dipilih ({picked.length})</button>
  <button type="button" className="rounded-lg bg-emerald-900 text-white px-4 py-2 disabled:opacity-50" disabled={!scoped.length||busy} onClick={()=>void download(qc)}><Download size={16} className="inline mr-1"/>Unduh semua {qc} ({scoped.length})</button>
  </div>
- <small className="block text-slate-600">Unduh semua mencakup semua prioritas {qc}, tanpa mengikuti pencarian atau centang. Kandidat tetap wajib dicek fisik.</small>
+ <small className="block text-slate-600">Unduh semua mencakup semua prioritas {qc} untuk {brandScope}, tanpa mengikuti pencarian atau centang. Kandidat tetap wajib dicek fisik.</small>
  </div></div>
  </>}</section></div>}</>;
 }

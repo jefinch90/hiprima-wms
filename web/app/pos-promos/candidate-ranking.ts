@@ -1,4 +1,4 @@
-export type Candidate={id:string;sku:string;color:string|null;size:string|null;name:string;qc:"NORMAL"|"DEFECT";qty:number;racks:{rack:string;qty:number}[];master:number;hpp:number|null;first_in:string|null;last_in:string|null;max_stock:number|null;sold30:number|null;sold60:number|null;sold90:number|null;potential_units:number|null;priority:string;reason:string};
+export type Candidate={id:string;sku:string;color:string|null;size:string|null;name:string;brand?:string|null;qc:"NORMAL"|"DEFECT";qty:number;racks:{rack:string;qty:number}[];master:number;hpp:number|null;first_in:string|null;last_in:string|null;max_stock:number|null;sold30:number|null;sold60:number|null;sold90:number|null;potential_units:number|null;priority:string;reason:string};
 export type Result={warehouse:"UTAMA";as_of:string;coverage:{days30:number;days60:number;days90:number;end:string;fresh:boolean;unmapped_rows:number};fast_threshold:number;excluded_reject:number;excluded_other:number;rows:Candidate[]};
 export type Group="main"|"reserve"|"review";
 export type Ranked=Candidate&{group:Group;cover:number|null;zero60:boolean;rankReason:string;rankLabel:string};
