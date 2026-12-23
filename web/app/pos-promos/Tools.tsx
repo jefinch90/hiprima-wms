@@ -17,7 +17,7 @@ const secondary="rounded-lg border px-3 py-2 disabled:opacity-50";
 const input="rounded-lg border p-2 w-full";
 type Pick={id:string;label:string};
 type Batch={id:string;name:string;starts:string;ends:string;state:string;mine:boolean;size:number};
-type Props={approval:boolean;visible:boolean;store:string;actor:string;boss:boolean;catalog:Product[]};
+type Props={approval:boolean;visible:boolean;store:string;actor:string;boss:boolean;owner:boolean;catalog:Product[]};
 export function Bulk({catalog,matchIds,choices,apply,amount,special}:{catalog:Product[];matchIds:string[];choices:Pick[];apply:(x:Pick[])=>void;amount:string;special:boolean}){
  const [text,set]=useState(''),[msg,say]=useState('');
  const regular=useMemo(()=>catalog.filter(x=>x.regular),[catalog]);
@@ -42,7 +42,7 @@ export function Bulk({catalog,matchIds,choices,apply,amount,special}:{catalog:Pr
   }
   if(items.length)add(items)
  }
- if(!regular.length)return null;
+ if(!regular.length)return <p className="sm:col-span-2 text-sm text-slate-600">Belum ada SKU yang memenuhi cakupan promo Reguler. Periksa pilihan produk.</p>;
  return <div className="sm:col-span-2 text-sm">
  {groups.length>0&&<div className="max-h-36 overflow-auto">{groups.map(g=><button key={g[0].model} type="button" className={secondary} onClick={()=>add(g)}>+ Semua varian {g[0].name} · {g.length}</button>)}</div>}
  <details><summary>Tempel daftar SKU · {choices.length}/100</summary><textarea aria-label="Daftar SKU" value={text} onChange={e=>set(e.target.value)} className={input}/><button type="button" className={secondary} onClick={paste}>Tambahkan SKU</button></details>
@@ -213,7 +213,7 @@ function ManualEventSku({catalog,existing,onAdd}:{catalog:Product[];existing:Lin
  </section>
 }
 type Supplement={id:string;state:'submitted'|'approved'|'rejected';mine:boolean;lines:Line[]};
-function SupplementPanel({id,store,catalog,existing,onApproved}:{id:string;store:string;catalog:Product[];existing:Line[];onApproved:()=>Promise<void>}){
+function SupplementPanel({id,store,owner,catalog,existing,onApproved}:{id:string;store:string;owner:boolean;catalog:Product[];existing:Line[];onApproved:()=>Promise<void>}){
  const db=useMemo(()=>createClient(),[]);
  const [open,setOpen]=useState(false),[list,setList]=useState<Supplement[]>([]),[text,setText]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
  const guard=useRef(false);
@@ -240,7 +240,7 @@ function SupplementPanel({id,store,catalog,existing,onApproved}:{id:string;store
    <button type="button" className={secondary} disabled={busy} onClick={()=>void run(reload)}>Muat ulang persetujuan susulan</button>
    {pending?<div><b>Menunggu persetujuan · {pending.lines.length} harga</b>
     <ul className="max-h-48 overflow-auto">{pending.lines.map(x=><li key={x.id+x.qc}>{x.sku} · {x.qc} · {money(x.price)}</li>)}</ul>
-    {pending.mine?<p>Perlu ditinjau Owner/Admin lain.</p>:<div className="flex gap-2"><button type="button" className={primary} disabled={busy} onClick={()=>review(pending,'approve')}>Setujui semua susulan</button><button type="button" className={secondary} disabled={busy} onClick={()=>review(pending,'reject')}>Tolak susulan</button></div>}
+    {pending.mine&&!owner?<p>Perlu ditinjau Owner/Admin lain.</p>:<div className="flex flex-wrap items-center gap-2"><button type="button" className={primary} disabled={busy} onClick={()=>review(pending,'approve')}>Setujui semua susulan</button>{!pending.mine&&<button type="button" className={secondary} disabled={busy} onClick={()=>review(pending,'reject')}>Tolak susulan</button>}{pending.mine&&owner&&<small className="text-slate-600">Persetujuan Owner dicatat atas nama Anda.</small>}</div>}
    </div>:<div className="space-y-2">
     <ManualEventSku catalog={catalog} existing={[...existing,...parsed.rows]} onAdd={row=>setText(old=>[old,row].filter(Boolean).join('\n'))}/>
     <label>Excel susulan <input type="file" accept=".xlsx" disabled={busy} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)void run(async()=>{const rows=await readBook(file);setText(old=>[old,rows].filter(Boolean).join('\n'));});}}/></label>
@@ -253,7 +253,7 @@ function SupplementPanel({id,store,catalog,existing,onApproved}:{id:string;store
   </div>}
  </section>;
 }
-export function EventPrices({store,actor,boss,catalog,approval,visible}:Props){
+export function EventPrices({store,actor,boss,owner,catalog,approval,visible}:Props){
  const db=useMemo(()=>createClient(),[]),cache='promo-event:final-v3:'+actor+':'+store;
  const [form,set]=useState({name:'',starts:'',ends:'',text:''}),[ready,init]=useState(false),[list,update]=useState<Batch[]>([]),[msg,say]=useState(''),[busy,lock]=useState(false),[view,show]=useState<{batch:Batch;lines:Line[]}|null>(null),[issue,warn]=useState('');
  const [revision,bump]=useState(0);
@@ -363,10 +363,11 @@ export function EventPrices({store,actor,boss,catalog,approval,visible}:Props){
  {!list.length&&<p>Belum ada daftar.</p>}
  {list.map(b=><button className={"block text-left w-full border rounded-lg px-3 py-3 "+(view?.batch.id===b.id?"bg-emerald-50 border-emerald-700 font-semibold":"border-slate-200")} aria-pressed={view?.batch.id===b.id} key={b.id} onClick={()=>run(async()=>{show(null);const lines=await rpc('detail',{id:b.id});show({batch:b,lines})})}>{b.name} · {b.size} harga · {phase(b,now)} · {b.starts} – {b.ends} WIB</button>)}
  {view&&<div><b>{view.batch.name} · {view.batch.starts} – {view.batch.ends} WIB</b><Preview key={view.batch.id} rows={view.lines} status={phase(view.batch,now)}/>
- {approval&&boss&&view.batch.state==='submitted'&&!view.batch.mine&&['approve','reject'].map(op=><button className={secondary} key={op} onClick={()=>run(async()=>{if(!confirm((op==='approve'?'Setujui':'Tolak')+' seluruh '+view.lines.length+' harga '+view.batch.name+' termasuk kondisi yang ditandai layak jual?'))return;await rpc(op,{id:view.batch.id});show(null);say('Status diperbarui.');await refresh()})}>{op==='approve'?'Setujui semua':'Tolak semua'}</button>)}
+ {approval&&boss&&view.batch.state==='submitted'&&(!view.batch.mine||owner)&&(view.batch.mine?['approve']:['approve','reject']).map(op=><button className={op==='approve'?primary:secondary} key={op} onClick={()=>run(async()=>{if(!confirm((op==='approve'?'Setujui':'Tolak')+' seluruh '+view.lines.length+' harga '+view.batch.name+' termasuk kondisi yang ditandai layak jual?'))return;await rpc(op,{id:view.batch.id});show(null);say('Status diperbarui.');await refresh()})}>{op==='approve'?'Setujui semua':'Tolak semua'}</button>)}
+ {approval&&boss&&view.batch.state==='submitted'&&view.batch.mine&&<p className="text-sm text-slate-600 mt-2">{owner?'Anda dapat menyetujui sebagai Owner. Persetujuan dicatat atas nama Anda.':'Perlu persetujuan Owner/Admin lain.'}</p>}
  {view.batch.state==='approved'&&boss&&approval&&<button className={secondary} onClick={()=>run(async()=>{if(confirm('Nonaktifkan daftar ini?')){await rpc('stop',{id:view.batch.id});show(null);await refresh()}})}>Nonaktifkan</button>}
  {view.batch.state==='approved'&&boss&&<EventPriceCorrection key={'price:'+view.batch.id} store={store} id={view.batch.id} lines={view.lines} onSaved={async()=>{const b=view.batch;const lines=await rpc('detail',{id:b.id});show(s=>s?.batch.id===b.id?{batch:s.batch,lines}:s);bump(x=>x+1);}}/>}
- {view.batch.state==='approved'&&boss&&<SupplementPanel key={'supplement:'+view.batch.id} id={view.batch.id} store={store} catalog={catalog} existing={view.lines} onApproved={async()=>{const b=view.batch;await refresh();const lines=await rpc('detail',{id:b.id});show(s=>s?.batch.id===b.id?{batch:s.batch,lines}:s);bump(x=>x+1);}}/>}
+ {view.batch.state==='approved'&&boss&&<SupplementPanel key={'supplement:'+view.batch.id} id={view.batch.id} store={store} owner={owner} catalog={catalog} existing={view.lines} onApproved={async()=>{const b=view.batch;await refresh();const lines=await rpc('detail',{id:b.id});show(s=>s?.batch.id===b.id?{batch:s.batch,lines}:s);bump(x=>x+1);}}/>}
  {['approved','inactive'].includes(view.batch.state)&&boss&&<EventAdmin key={view.batch.id+':'+revision} store={store} id={view.batch.id} name={view.batch.name} schedule={phase(view.batch,now)} starts={view.batch.starts} ends={view.batch.ends}/>}</div>}
  </fieldset><p role="status">{msg} {issue}</p></section>
 }

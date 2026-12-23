@@ -1,7 +1,7 @@
 "use client";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import "./promo.css";
-import {Tags,Percent,CalendarDays,ClipboardCheck,Save,Send,Calculator,Sparkles} from "lucide-react";
+import {Tags,Percent,CalendarDays,ClipboardCheck,Save,Send,Calculator,Sparkles,RefreshCw} from "lucide-react";
 import FocusEditor from "./FocusEditor";
 import {Bulk,EventPrices} from "./Tools";
 import {format,type Product} from "./pricing";
@@ -42,26 +42,36 @@ function PromoEditor({actor}:{actor:string}){
  function setTab(next:string){changeTab(next);try{sessionStorage.setItem(tabKey,next)}catch{}}
  const db=useMemo(()=>createClient(),[]);
  const [catalog,setCatalog]=useState<Product[]|null>(null);
+ const [catalogState,setCatalogState]=useState<"loading"|"ready"|"error">("loading"),[catalogRetry,setCatalogRetry]=useState(0);
  const [board,setBoard]=useState<Board>(),[editing,setEditing]=useState<Row>(),[terms,setTerms]=useState(empty);
  const [giftKind,setGiftKind]=useState("same"),[gifts,setGifts]=useState<Choice[]>([]),[giftQuery,setGiftQuery]=useState(""),[matches,setMatches]=useState<Choice[]>([]);
+ const [giftSearchState,setGiftSearchState]=useState<"idle"|"loading"|"done"|"error">("idle"),[giftSearchRetry,setGiftSearchRetry]=useState(0);
  const [mixed,setMixed]=useState(false),[parts,setParts]=useState<Record<string,string>>({});
  const [giftPrice,setGiftPrice]=useState(""),[giftQty,setGiftQty]=useState("1"),[prices,setPrices]=useState<Record<string,string>>({});
  useEffect(()=>{
    let current=true;
    setMatches([]);
-   if(!board||!giftQuery.trim()||giftKind==="same")return;
+   if(!board||!giftQuery.trim()||giftKind==="same"){setGiftSearchState("idle");return;}
+   setGiftSearchState("loading");
    const timer=setTimeout(async()=>{
-     const {data,error}=await db.rpc("wms_pos_promo_pilot",{op:"search",p:{store:board.store,kind:giftKind,q:giftQuery.trim()}});
-     if(current&&!error)setMatches(data??[]);
+    for(let attempt=0;attempt<2&&current;attempt++){
+     try{
+      const {data,error}=await db.rpc("wms_pos_promo_pilot",{op:"search",p:{store:board.store,kind:giftKind,q:giftQuery.trim()}});
+      if(!current)return;
+      if(!error&&Array.isArray(data)){setMatches(data);setGiftSearchState("done");return;}
+     }catch{if(!current)return;}
+     if(attempt===0)await new Promise(resolve=>setTimeout(resolve,500));
+    }
+    if(current)setGiftSearchState("error");
    },250);
    return ()=>{current=false;clearTimeout(timer)};
- },[giftKind,giftQuery,board,db]);
+ },[giftKind,giftQuery,board?.store,db,giftSearchRetry]);
  function resetSelectors(){
    setGifts([]);setGiftQuery("");setGiftKind("same");setMixed(false);setParts({});setPrices({});pick([]);search("");
  }
  const [choices,pick]=useState<Choice[]>([]),[query,search]=useState(""),[results,show]=useState<Choice[]>([]);
  const [skuOpen,setSkuOpen]=useState<Record<string,boolean>>({});
- const [searchState,setSearchState]=useState<"idle"|"loading"|"done"|"error">("idle");
+ const [searchState,setSearchState]=useState<"idle"|"loading"|"done"|"error">("idle"),[searchRetry,setSearchRetry]=useState(0);
  const [person,assign]=useState(""),[price,setPrice]=useState(""),[qty,setQty]=useState("1");
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState("");
  const [formError,setFormError]=useState<{key?:keyof Terms;text:string}>();
@@ -73,14 +83,33 @@ function PromoEditor({actor}:{actor:string}){
  const storeId=board?.store;
  useEffect(()=>{
   let current=true;
-  if(storeId)void (async()=>{
-    try{
-     const result=await db.rpc("wms_event_p0",{op:"catalog",p:{store:storeId,actor}});
-     if(current)setCatalog(!result.error&&Array.isArray(result.data)?result.data:[]);
-    }catch{if(current)setCatalog([])}
-  })();
-  return ()=>{current=false};
- },[db,storeId,actor]);
+  let request:AbortController|null=null;
+  let timeout:ReturnType<typeof setTimeout>|undefined;
+  let retryTimer:ReturnType<typeof setTimeout>|undefined;
+  setCatalog(null);setCatalogState("loading");
+  if(!storeId)return ()=>{current=false};
+  async function fetchCatalog(attempt:number){
+   if(!current)return;
+   const controller=new AbortController();request=controller;
+   timeout=setTimeout(()=>controller.abort(),12000);
+   try{
+    const result=await db.rpc("wms_event_p0",{op:"catalog",p:{store:storeId,actor}}).abortSignal(controller.signal);
+    if(!current)return;
+    const valid=!result.error&&Array.isArray(result.data)&&result.data.length>0&&result.data.every((r:unknown)=>{
+     if(!r||typeof r!=="object")return false;const x=r as Product;
+     return typeof x.id==="string"&&typeof x.sku==="string"&&!!x.sku.trim()&&typeof x.name==="string"&&typeof x.model==="string"&&Number.isSafeInteger(x.master)&&x.master>0&&typeof x.regular==="boolean";
+    });
+    if(valid){setCatalog(result.data as Product[]);setCatalogState("ready");return;}
+    console.warn("Event catalog unavailable",result.error?.code??"INVALID_OR_EMPTY");
+   }catch{if(!current)return;console.warn("Event catalog request failed");}
+   finally{clearTimeout(timeout);}
+   if(!current)return;
+   if(attempt<2)retryTimer=setTimeout(()=>void fetchCatalog(attempt+1),attempt===0?800:1800);
+   else setCatalogState("error");
+  }
+  void fetchCatalog(0);
+  return ()=>{current=false;request?.abort();clearTimeout(timeout);clearTimeout(retryTimer)};
+ },[db,storeId,actor,catalogRetry]);
  const seq=useRef(0),store=useRef(""),saving=useRef(false);
  const [reset,setReset]=useState(false);
  const load=useCallback(async()=>{
@@ -155,14 +184,19 @@ function PromoEditor({actor}:{actor:string}){
   setSearchState("loading");
   const timer=setTimeout(async()=>{
    try{
-    const {data,error}=await db.rpc("wms_pos_promo_pilot",{op:"search",p:{store:storeId,kind:terms.kind,q,...(sku?{view:"variants"}:{})}});
-    if(!current)return;
-    if(error||!Array.isArray(data)){setSearchState("error");return;}
-    show(data);setSearchState("done");
+    for(let attempt=0;attempt<2&&current;attempt++){
+     try{
+      const {data,error}=await db.rpc("wms_pos_promo_pilot",{op:"search",p:{store:storeId,kind:terms.kind,q,...(sku?{view:"variants"}:{})}});
+      if(!current)return;
+      if(!error&&Array.isArray(data)){show(data);setSearchState("done");return;}
+     }catch{if(!current)return;}
+     if(attempt===0)await new Promise(resolve=>setTimeout(resolve,500));
+    }
+    if(current)setSearchState("error");
    }catch{if(current)setSearchState("error");}
   },220);
   return ()=>{current=false;clearTimeout(timer)};
- },[query,storeId,terms.kind,db]);
+ },[query,storeId,terms.kind,db,searchRetry]);
  function edit(row?:Row){
   try{if(draftKey)sessionStorage.removeItem(draftKey)}catch{/* warning on next autosave */}
   setFormError(undefined);setFormSuccess("");setPrice("");setQty("1");setGiftPrice("");setGiftQty("1");
@@ -259,7 +293,11 @@ function PromoEditor({actor}:{actor:string}){
  <nav className="flex flex-wrap gap-2 border-b my-4">{[{id:"regular",label:"Promo Reguler",Icon:Percent},{id:"event",label:"Harga Event",Icon:CalendarDays},{id:"approval",label:"Persetujuan",Icon:ClipboardCheck},{id:"focus",label:"Produk Fokus POS",Icon:Sparkles}].map(({id,label,Icon})=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)} className={`flex items-center gap-2 px-4 py-3 ${tab===id?"border-b-2 border-emerald-800 text-emerald-900 font-semibold":"text-slate-600"}`}><Icon size={17}/>{label}</button>)}</nav>
  {tab==="focus"&&<FocusEditor key={actor+board.store} store={board.store}/>}
  <div hidden={tab==="regular"||tab==="focus"}>
- {catalog?<EventPrices approval={tab==="approval"} visible={tab==="event"||tab==="approval"} key={actor+board.store} store={board.store} actor={actor} boss={board.boss} catalog={catalog}/>:catalog&&<p role="status">Katalog event belum tersedia. Promo reguler tetap dapat digunakan.</p>}
+ {catalogState==="ready"&&catalog?<EventPrices approval={tab==="approval"} visible={tab==="event"||tab==="approval"} key={actor+board.store} store={board.store} actor={actor} boss={board.boss} owner={board.owner===true} catalog={catalog}/>:<section className="rounded-xl border border-teal-200 bg-white p-5 space-y-2">
+  <h2 className="text-base font-semibold">{catalogState==="error"?"Katalog harga Event belum tersedia":"Memuat katalog harga Event…"}</h2>
+  <p role={catalogState==="error"?"alert":"status"} className="text-sm text-slate-700">{catalogState==="error"?"Koneksi katalog belum berhasil. Draf sebelumnya tetap tersimpan; tidak perlu mengubah atau mengimpor ulang SKU. Coba muat ulang katalog.":"Tunggu sampai katalog siap agar setiap SKU dapat divalidasi dengan benar."}</p>
+  <button type="button" disabled={catalogState==="loading"} className="rounded-lg border border-teal-300 px-4 py-2 font-semibold text-teal-800 disabled:opacity-50" onClick={()=>setCatalogRetry(n=>n+1)}><RefreshCw size={16} className="inline mr-2"/>Muat ulang katalog</button>
+ </section>}
  </div><div hidden={tab!=="regular"}>
  {board.boss&&<details className="my-4"><summary>Izin khusus Sales Coordinator</summary>
  <p>Hanya promo STORE. Gunakan ID profil akun yang sudah diverifikasi.</p>
@@ -277,7 +315,7 @@ function PromoEditor({actor}:{actor:string}){
  <label>{distinct?"Syarat beli X":"Sasaran"}<select disabled={mixed} value={terms.kind} onChange={e=>{pick([]);search("");setTerms({...terms,kind:e.target.value})}}><option value="sku">SKU</option><option value="category">Kategori</option>{!distinct&&<option value="cart">Seluruh keranjang</option>}</select></label>
  {terms.kind!=="cart"&&<div><label>{terms.kind==="sku"?"Cari produk atau SKU":"Cari kategori"}<WmsSearchField aria-label={terms.kind==="sku"?"Cari produk atau SKU":"Cari kategori"} autoComplete="off" value={query} maxLength={80} placeholder={terms.kind==="sku"?"Contoh: Venisha, T142, atau T142-Black":undefined} onChange={e=>search(e.target.value)} onClear={()=>{search("");show([]);setSearchState("idle");}}/></label>
  {terms.kind==="sku"?<div className="mt-2 max-h-64 overflow-y-auto rounded-lg">
-  {(query.trim().length<2||searchState==="loading"||searchState==="error"||(searchState==="done"&&!matchedProducts.length))&&<small role="status" className="text-slate-600">{query.trim().length<2?"Ketik minimal 2 karakter.":searchState==="loading"?"Mencari produk STORE…":searchState==="error"?"Pencarian gagal. Periksa koneksi dan ketik ulang.":"Produk atau SKU tidak ditemukan di STORE."}</small>}
+  {(query.trim().length<2||searchState==="loading"||searchState==="error"||(searchState==="done"&&!matchedProducts.length))&&<small role="status" className="text-slate-600">{query.trim().length<2?"Ketik minimal 2 karakter.":searchState==="loading"?"Mencari produk STORE…":searchState==="error"?"Pencarian belum berhasil. Coba ulang.":"Produk atau SKU tidak ditemukan di STORE."}</small>}
   {matchedProducts.map(group=>{
    const open=skuOpen[group.id]??group.items.some(v=>v.exact_sku);
    return <div key={group.id} className="mb-1 rounded-lg border border-slate-200 bg-white">
@@ -295,10 +333,13 @@ function PromoEditor({actor}:{actor:string}){
   })}
   {results.length>=80&&<small>Hasil dibatasi. Ketik SKU yang lebih spesifik.</small>}
  </div>:<div className="max-h-40 overflow-auto">{results.filter(x=>!choices.some(y=>y.id===x.id)).map(x=><button className="p-2" type="button" key={x.id} onClick={()=>pick([...choices,x])}>+ {x.label}</button>)}</div>}
+ {searchState==="error"&&<button type="button" className="mt-2 rounded-lg border border-teal-300 px-3 py-1 text-sm" onClick={()=>setSearchRetry(n=>n+1)}><RefreshCw size={14} className="inline mr-1"/>Coba lagi</button>}
  {choices.map(x=><button aria-label={"Lepas "+x.label} className="p-2 bg-emerald-100 rounded m-1" type="button" key={x.id} onClick={()=>pick(choices.filter(y=>y.id!==x.id))}>{x.label} ×</button>)}</div>}
+ {terms.kind==="sku"&&catalogState!=="ready"&&<div className="sm:col-span-2 rounded-lg border border-teal-200 p-3 text-sm"><p role="status">{catalogState==="error"?"Katalog daftar SKU belum tersedia. Pilihan produk tetap tersimpan.":"Memuat katalog untuk tambah beberapa SKU…"}</p>{catalogState==="error"&&<button type="button" className="mt-2 rounded-lg border border-teal-300 px-3 py-2" onClick={()=>setCatalogRetry(n=>n+1)}><RefreshCw size={16} className="inline mr-2"/>Muat ulang katalog</button>}</div>}
  {catalog&&terms.kind==="sku"&&<Bulk catalog={catalog} matchIds={results.some(r=>r.rank===0||r.exact_sku)?[]:results.map(r=>r.product_id??"")} choices={choices} apply={items=>{pick(items);search("");show([])}} amount={terms.amount} special={formula==="special"}/>}
  {mixed&&<div>{choices.map(c=><label key={c.id}>Jumlah {c.label} per paket<input type="number" min="1" max="9999" required value={parts[c.id]??"1"} onChange={e=>setParts({...parts,[c.id]:e.target.value})}/></label>)}<small>Pilih minimal dua SKU. Hanya paket lengkap yang dihitung.</small></div>}
  {distinct&&<div><label>Cari hadiah {giftKind==="sku"?"SKU":"kategori"}<WmsSearchField value={giftQuery} maxLength={80} onChange={e=>setGiftQuery(e.target.value)} onClear={()=>{setGiftQuery("");setMatches([]);}}/></label>
+ <p role="status" className="text-sm text-slate-600">{giftSearchState==="loading"?"Mencari hadiah…":giftSearchState==="error"?"Pencarian hadiah belum berhasil.":giftSearchState==="done"&&!matches.length?"Hadiah tidak ditemukan.":""}</p>{giftSearchState==="error"&&<button type="button" className="rounded-lg border border-teal-300 px-3 py-1 text-sm" onClick={()=>setGiftSearchRetry(n=>n+1)}><RefreshCw size={14} className="inline mr-1"/>Coba lagi</button>}
  <div className="max-h-40 overflow-auto">{matches.filter(x=>!gifts.some(y=>y.id===x.id)).map(x=><button type="button" key={x.id} className="p-2" onClick={()=>setGifts([...gifts,x])}>Hadiah + {x.label}</button>)}</div>
  {gifts.map(x=><button className="p-2 bg-emerald-100 rounded m-1" type="button" key={x.id} onClick={()=>setGifts(gifts.filter(y=>y.id!==x.id))}>{x.label} ×</button>)}
  <p role={overlap?"alert":undefined}>Target pembelian dan hadiah tidak boleh beririsan. Pindai semua hadiah. Prioritas harga hadiah tertinggi.</p></div>}
