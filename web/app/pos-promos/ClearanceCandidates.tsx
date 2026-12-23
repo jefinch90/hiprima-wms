@@ -1,7 +1,7 @@
 "use client";
 import {exportPosFile} from "../pos/exportFile";
 import {useState,useMemo,useEffect,useRef} from "react";
-import {ListFilter,Download,X,RefreshCw,Tag} from "lucide-react";
+import {ListFilter,Download,X,RefreshCw,Tag,ListChecks} from "lucide-react";
 import {createClient} from "@/utils/supabase/client";
 import {money} from "./pricing";
 import {rankRows,coverLabel,hppValue,hppSummary,sortCandidates,type Candidate,type Result,type Ranked,type Group,type CandidateSort} from "./candidate-ranking";
@@ -68,7 +68,7 @@ export default function ClearanceCandidates({visible,financial}:{visible:boolean
  const scoped=brandRows.filter(r=>r.qc===qc);
  function changeBrand(next:string){if(next===brand)return;if(selected.size&&!confirm("Ganti brand dan kosongkan pilihan sebelumnya?"))return;setBrand(next);setSelected(new Set());setPage(0);}
  const searching=scoped.filter(r=>!q.trim()||[r.sku,r.name,r.color,r.size].some(s=>(s??"").toLowerCase().includes(q.trim().toLowerCase())));
- const filtered=sortCandidates(searching.filter(r=>group==="all"||r.group===group),sort==="hpp"&&!financial?"recommendation":sort),recommended=searching.filter(r=>r.group==="main");
+ const filtered=sortCandidates(searching.filter(r=>group==="all"||r.group===group),sort==="hpp"&&!financial?"recommendation":sort);
  const picked=brandRows.filter(r=>selected.has(k(r))),pages=Math.max(1,Math.ceil(filtered.length/40)),at=Math.min(page,pages-1),current=filtered.slice(at*40,at*40+40);
  async function download(scope:"Pilihan"|"DEFECT"|"NORMAL"){
   if(!data||busy||exporting.current)return;
@@ -110,7 +110,7 @@ export default function ClearanceCandidates({visible,financial}:{visible:boolean
  <WmsSearchField aria-label="Cari kandidat" placeholder="Cari SKU atau produk" className="rounded-lg border p-2 w-full sm:flex-1 min-w-0" value={q} onChange={e=>{setQ(e.target.value);setPage(0)}} onClear={()=>{setQ("");setPage(0)}}/>
  <select aria-label="Urutkan kandidat" value={sort==="hpp"&&!financial?"recommendation":sort} onChange={e=>{setSort(e.target.value as CandidateSort);setPage(0)}} className="rounded-lg border p-2 min-w-0"><option value="recommendation">Urut: Rekomendasi</option><option value="qty">Qty terbanyak</option>{financial&&<option value="hpp">Total HPP terbesar</option>}</select>
  <button type="button" aria-pressed={group==="all"} className={btn+(group==="all"?" bg-emerald-50":"")} onClick={()=>{setGroup("all");setPage(0)}}>Semua prioritas</button>
- {group==="main"&&<button type="button" className="rounded-lg bg-emerald-800 text-white px-4 py-2 disabled:opacity-50" disabled={!recommended.length} onClick={()=>setSelected(old=>new Set([...old,...recommended.map(k)]))}>Pilih {recommended.length} rekomendasi utama</button>}
+ <button type="button" className="rounded-lg bg-emerald-800 text-white px-4 py-2 disabled:opacity-50" disabled={!filtered.length||busy} title="Pilih semua hasil pada brand, kondisi, prioritas dan pencarian saat ini, termasuk halaman berikutnya" onClick={()=>setSelected(old=>new Set([...old,...filtered.map(k)]))}><ListChecks size={16} className="inline mr-1" aria-hidden="true"/>Pilih {filtered.length} {group==="main"?"rekomendasi utama":group==="reserve"?"cadangan":group==="review"?(qc==="DEFECT"?"prioritas akhir":"perlu review"):"kandidat"}</button>
  <button type="button" className={btn} disabled={busy} onClick={()=>{if(!selected.size||confirm("Muat ulang akan mengosongkan pilihan. Lanjut?"))void load()}} aria-label="Muat ulang kandidat"><RefreshCw size={16} className="inline"/> Muat ulang</button>
  </div>
  <div className="hidden md:block overflow-auto max-h-[48vh] rounded-lg border border-slate-200"><table className="w-full table-fixed text-left text-sm"><colgroup><col style={{width:"5%"}}/><col style={{width:"24%"}}/><col style={{width:"12%"}}/><col style={{width:"10%"}}/><col style={{width:"12%"}}/><col style={{width:"20%"}}/><col style={{width:"17%"}}/></colgroup><thead className="sticky top-0 bg-slate-100 z-10"><tr>{["Pilih","SKU / Produk","Stok","Jual 30h",label,"Alasan",financial?"Harga / Nilai HPP":"Harga normal"].map(h=><th className="p-3 break-words" key={h}>{h}</th>)}</tr></thead><tbody>{current.map(r=><tr key={k(r)} className="border-t border-slate-200 odd:bg-white even:bg-slate-50"><td className="p-3">{check(r)}</td><td className="p-3">{mini(r)}</td><td className="p-3">{stock(r)}</td><td className="p-3">{sale(r)}</td><td className="p-3 text-emerald-800 font-bold">{coverLabel(r)}</td><td className="p-3 break-words" style={{whiteSpace:"normal",overflowWrap:"anywhere"}}><span className="inline-block rounded bg-emerald-50 px-2 py-1 font-semibold text-emerald-800 text-xs">{r.rankLabel}</span><small className="block mt-1 text-slate-600" style={{whiteSpace:"normal",overflowWrap:"anywhere"}}>{r.rankReason}</small></td><td className="p-3 font-semibold break-words" style={{whiteSpace:"normal",overflowWrap:"anywhere"}}>{financial?priceInfo(r):money(r.master)}</td></tr>)}</tbody></table></div>
