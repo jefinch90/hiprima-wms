@@ -22,8 +22,9 @@ const labels:Record<Status,string>={fill:"Isi dari Lt. 2",main:"Minta stok",tran
 const filters:{id:Filter;label:string}[]=[{id:"tasks",label:"Perlu tindakan"},{id:"fill",label:"Isi Lt. 2"},{id:"main",label:"Minta stok"},{id:"transit",label:"Dalam perjalanan"},{id:"check",label:"Cek fisik"},{id:"ready",label:"Terdisplay"},{id:"all",label:"Semua"}];
 const format=(n:number)=>n.toLocaleString("id-ID");
 const rowKey=(r:Row)=>r.product_id+":"+r.color_group;
-const brandKey=(brand:string|null|undefined)=>brand?.trim()?"brand:"+brand.trim().toLocaleLowerCase("id-ID"):"unassigned";
-const brandLabel=(brand:string|null|undefined)=>brand?.trim()||"Brand belum diisi";
+const brandAlias=(brand:string|null|undefined)=>{const value=brand?.trim()??"";return ["prima hijab outfit","primahijab outfit"].includes(value.toLocaleLowerCase("id-ID").replace(/\s+/g," "))?"Primahijab Outfit":value};
+const brandKey=(brand:string|null|undefined)=>{const value=brandAlias(brand);return value?"brand:"+value.toLocaleLowerCase("id-ID"):"unassigned"};
+const brandLabel=(brand:string|null|undefined)=>brandAlias(brand)||"Brand belum diisi";
 function recommend(r:Row,source:"store"|"main"){return r.variants.flatMap(v=>v.racks.filter(x=>x.bucket===source&&x.qty>0).map(x=>({r,v,x}))).sort((a,b)=>b.x.qty-a.x.qty||a.x.rack.localeCompare(b.x.rack)||a.v.sku.localeCompare(b.v.sku))[0]}
 async function openBatch(db:ReturnType<typeof createClient>,router:ReturnType<typeof useRouter>,source:"store"|"main",items:DisplayPick[]){const u=await db.auth.getUser();if(!u.data.user)throw Error("Login kembali untuk membuka transfer.");const id=crypto.randomUUID(),actor=u.data.user.id,warehouse=source==="store"?"STORE":"UTAMA",mode=source==="store"?"rack":"dispatch";const payload:DisplayBatch={v:1,id,actor,warehouse,mode,created:Date.now(),items};try{sessionStorage.setItem(displayKey(actor),JSON.stringify(payload));}catch{throw Error("Browser tidak dapat menyiapkan draf. Coba kembali.");}router.push("/stock-movement/transfer/?"+new URLSearchParams({displayWarehouse:warehouse,displayMode:mode,displayBatch:id}).toString());}
 const norm=(s:string)=>s.trim().toLowerCase().replace(/[ _-]+/g,"");
