@@ -1,4 +1,6 @@
 "use client";
+import {sameSkuCode} from "@/utils/sku-search";
+
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import Link from "next/link";
 import Sidebar from "@/components/Sidebar";
@@ -34,7 +36,7 @@ export default function EventRefillPage(){
   const lines:DraftLine[]=items.slice(0,200).map(({row,qty})=>({variant_id:row.variant,from_location_id:row.qc,qty,available:row.reserve??0,expected_display:row.display,sku:row.sku,barcode:row.barcode,qc:row.qc,product:row.product,code:"Lt. 3 · "+row.qc,confirmed:false}));if(!lines.length)return;setReserveDraft(true);setDraft(lines);setScan("");setScanQC("");setNotice((items.length>200?(items.length-200)+" SKU belum masuk draf berikutnya. ":"")+"Scan barcode asli, cek QC dan jumlah fisik, lalu pindahkan ke Display Lt. 1.");
  }
  function setup(){if(!data?.event||!data.canSetup||pending||working)return;if(!confirm("Siapkan rak kosong Cadangan Lt. 3 sesuai kondisi? Tidak memindahkan stok atau mengaktifkan Event."))return;void execute({op:"setup",p:{id:data.event,request:crypto.randomUUID()}})}
- function matchScan(){const value=scan.trim().toLowerCase();if(!value)return;const match=draft.filter(r=>[r.sku,r.barcode].some(s=>s?.toLowerCase()===value)&&(!scanQC||r.qc===scanQC)&&!r.confirmed);if(match.length===1){setNotice("SKU ditemukan: "+match[0].sku+" · "+match[0].qc+" · rak "+match[0].code+". Cocokkan qty fisik lalu centang.");document.getElementById("draft-"+match[0].variant_id+"-"+match[0].from_location_id)?.scrollIntoView({block:"center",behavior:"smooth"});}else setNotice(match.length?"Ada beberapa kondisi/rak. Pilih QC dan cocokkan rak asal sebelum centang.":"SKU tidak ditemukan pada draf yang belum diperiksa.");setScan("");}
+ function matchScan(){const value=scan.trim();if(!value)return;const match=draft.filter(r=>[r.sku,r.barcode].some(s=>sameSkuCode(s,value))&&(!scanQC||r.qc===scanQC)&&!r.confirmed);if(match.length===1){setNotice("SKU ditemukan: "+match[0].sku+" · "+match[0].qc+" · rak "+match[0].code+". Cocokkan qty fisik lalu centang.");document.getElementById("draft-"+match[0].variant_id+"-"+match[0].from_location_id)?.scrollIntoView({block:"center",behavior:"smooth"});}else setNotice(match.length?"Ada beberapa kondisi/rak. Pilih QC dan cocokkan rak asal sebelum centang.":"SKU tidak ditemukan pada draf yang belum diperiksa.");setScan("");}
  async function execute(job:Pending){
   if(lock.current||!storage||!navigator.locks)return;lock.current=true;setWorking(true);setError("");setNotice("");try{await navigator.locks.request(storage,async()=>{
    const prior=localStorage.getItem(storage);if(prior&&prior!==JSON.stringify(job))throw Error("Ada permintaan lain yang belum terverifikasi. Muat ulang untuk mengecek status.");

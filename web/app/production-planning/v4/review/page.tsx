@@ -1,4 +1,6 @@
 "use client";
+import {skuCodeContains} from "@/utils/sku-search";
+
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -505,7 +507,7 @@ export default function ProductionReviewV42() {
       if(workspaceImportedOnly&&!edits[r.variant_id])return false;
       if (!q) return true;
 
-      return [
+      return skuCodeContains(r.sku_master,q)||skuCodeContains(r.product_code,q)||[
         r.sku_master,
         r.product_code,
         r.product_name,

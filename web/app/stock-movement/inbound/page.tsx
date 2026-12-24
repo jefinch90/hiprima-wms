@@ -1,4 +1,6 @@
 "use client";
+import {skuCodeContains} from "@/utils/sku-search";
+
 import { PostingProof } from "../PostingProof";
 import {Boxes as UXBoxes,Package as UXPackage,ClipboardCheck as UXCheck,AlertTriangle as UXAlert} from "lucide-react";
 import {normalizeQty661,RackPicker661} from "@/components/StaffUX661";
@@ -305,7 +307,7 @@ function ScopedPage({warehouseId,warehouseName,renderWarehousePicker}:WarehouseP
  const toggleRack=(id:string)=>setExpanded(prev=>prev.includes(id)?prev.filter(x=>x!==id):[...prev,id]);
  const remaining=lines.filter(l=>!parsed(l)?.racksValid).length;
  const completeCount=lines.length-remaining;
- const visibleLines=lines.filter(l=>{const term=listQuery.trim().toLocaleLowerCase();const matches=[l.sku.sku,l.sku.product_name,l.sku.color,l.sku.size].some(v=>String(v??"").toLocaleLowerCase().includes(term));const complete=!!parsed(l)?.racksValid;return matches&&(listFilter==="all"||(listFilter==="complete"?complete:!complete));});
+ const visibleLines=lines.filter(l=>{const term=listQuery.trim().toLocaleLowerCase();const matches=skuCodeContains(l.sku.sku,listQuery)||[l.sku.sku,l.sku.product_name,l.sku.color,l.sku.size].some(v=>String(v??"").toLocaleLowerCase().includes(term));const complete=!!parsed(l)?.racksValid;return matches&&(listFilter==="all"||(listFilter==="complete"?complete:!complete));});
  function advanceQty(current:HTMLInputElement){const inputs=Array.from(gridRef.current?.querySelectorAll<HTMLInputElement>("input[data-inbound-qty]")??[]).filter(x=>!x.matches(":disabled")&&x.getClientRects().length>0);const next=inputs[inputs.indexOf(current)+1];if(next&&next!==current&&next.closest("tr")===current.closest("tr")){next.focus();next.select();}else scan.current?.focus();}
 
  return <div className="min-h-screen w-full overflow-x-clip bg-slate-50 text-slate-900"><div className="flex min-h-screen w-full max-w-full"><Sidebar/><main data-wms-v661="wms-v661-inbound-ready" id="hiprima-inbound-compact" className="min-w-0 flex-1 overflow-x-clip p-3 md:p-5"><style>{`

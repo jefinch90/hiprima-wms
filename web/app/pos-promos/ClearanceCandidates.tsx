@@ -1,4 +1,6 @@
 "use client";
+import {skuCodeContains} from "@/utils/sku-search";
+
 import {exportPosFile} from "../pos/exportFile";
 import {useState,useMemo,useEffect,useRef} from "react";
 import {ListFilter,Download,X,RefreshCw,Tag,ListChecks} from "lucide-react";
@@ -67,7 +69,7 @@ export default function ClearanceCandidates({visible,financial}:{visible:boolean
  const brandRows=rows.filter(r=>brand==="all"||brandKey(r.brand)===brand);
  const scoped=brandRows.filter(r=>r.qc===qc);
  function changeBrand(next:string){if(next===brand)return;if(selected.size&&!confirm("Ganti brand dan kosongkan pilihan sebelumnya?"))return;setBrand(next);setSelected(new Set());setPage(0);}
- const searching=scoped.filter(r=>!q.trim()||[r.sku,r.name,r.color,r.size].some(s=>(s??"").toLowerCase().includes(q.trim().toLowerCase())));
+ const searching=scoped.filter(r=>!q.trim()||(skuCodeContains(r.sku,q)||[r.sku,r.name,r.color,r.size].some(s=>(s??"").toLowerCase().includes(q.trim().toLowerCase()))));
  const filtered=sortCandidates(searching.filter(r=>group==="all"||r.group===group),sort==="hpp"&&!financial?"recommendation":sort);
  const picked=brandRows.filter(r=>selected.has(k(r))),pages=Math.max(1,Math.ceil(filtered.length/40)),at=Math.min(page,pages-1),current=filtered.slice(at*40,at*40+40);
  async function download(scope:"Pilihan"|"DEFECT"|"NORMAL"){

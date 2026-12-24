@@ -1,4 +1,6 @@
 "use client";
+import {skuCodeContains} from "@/utils/sku-search";
+
 
 import Link from "next/link";
 import { Circle, CircleCheck, CircleX, FileSpreadsheet, Upload } from "lucide-react";
@@ -864,7 +866,7 @@ function SalesErrorPanel({
 
     return report.issues.filter(issue =>
       (filter === "all" || issue.kind === filter) &&
-      (!keyword || [
+      (!keyword || skuCodeContains(issue.sku,keyword)||[
         issue.row,
         issue.cell,
         issue.field,

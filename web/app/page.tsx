@@ -1,4 +1,6 @@
 "use client";
+import {skuCodeContains} from "@/utils/sku-search";
+
 
 import {
   useEffect, useMemo, useRef, useState,
@@ -1401,7 +1403,7 @@ function HealthExplorer({
 
     return rows.filter(row=>{
       const value=(row.sku+" "+row.name).toLowerCase();
-      return terms.every(term=>value.includes(term));
+      return skuCodeContains(row.sku,search)||terms.every(term=>value.includes(term));
     });
   },[rows,search]);
 

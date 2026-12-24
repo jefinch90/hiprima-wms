@@ -1,4 +1,6 @@
 "use client";
+import {skuSearchKey} from "@/utils/sku-search";
+
 import {useEffect,useMemo,useRef,useState} from "react";
 import {useRouter} from "next/navigation";
 import {Camera,Search,RotateCcw,PackageSearch,ArrowLeft,RefreshCw,ChevronDown,ZoomIn} from "lucide-react";
@@ -19,7 +21,7 @@ type PhotoRow={id:string;color:string|null;products:ProductPhoto|ProductPhoto[]|
 type Photo={src:string;reference:boolean};
 type Card={row:Row;stocks:{warehouse:Warehouse;row:Row}[];meta?:Meta;photo?:Photo};
 const money=(n:number)=>"Rp"+n.toLocaleString("id-ID");
-const normalize=(s:string)=>s.trim().toUpperCase().replace(/[ -]+/g,"");
+const normalize=skuSearchKey;
 const colorKey=(s:unknown)=>typeof s==="string"&&/^[a-z0-9 _-]+$/i.test(s.trim())?s.trim().toLowerCase().replace(/[ _-]+/g,""):"";
 const pathOf=(s:unknown)=>typeof s==="string"&&s.length<300&&!s.startsWith("/")&&!s.includes(":")&&!s.includes("\\")&&!s.split("/").some(x=>!x||x==="."||x==="..")?s:"";
 const fields=["normal","defect","reject"] as const;

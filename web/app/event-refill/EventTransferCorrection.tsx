@@ -1,4 +1,6 @@
 "use client";
+import {skuCodeContains} from "@/utils/sku-search";
+
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {AlertCircle,ArrowRight,CheckCircle2,ClipboardCheck,Clock,FileText,History,RefreshCw,ScanBarcode,ShieldCheck,Truck,Undo2} from "lucide-react";
 import Link from "next/link";
@@ -28,10 +30,10 @@ export default function EventTransferCorrection({event,actor,onBack}:{event?:str
  });}catch(e){setError(e instanceof Error?e.message:"Status belum pasti");}finally{lock.current=false;setBusy(false)}},[actor,db,load,storage]);
  const run=(op:string,extra:Record<string,unknown>)=>{if(!data?.event||pending||busy||error)return;void jobs({op,p:{id:data.event,request:crypto.randomUUID(),...extra}})};
  const rows=data?.lines||[],cases=data?.cases||[],docs=Array.from(new Map(rows.map(r=>[r.doc,r.transfer])).entries());
- const visible=rows.filter(r=>r.doc===doc&&(!query||[r.sku,r.qc,r.source].join(" ").toLowerCase().includes(query.toLowerCase())));
+ const visible=rows.filter(r=>r.doc===doc&&(!query||(skuCodeContains(r.sku,query)||[r.sku,r.qc,r.source].join(" ").toLowerCase().includes(query.toLowerCase()))));
  const selected=rows.find(r=>r.line===line&&r.doc===doc),max=selected?(bucket==="transit"?selected.transit:bucket==="reserve"?selected.at_reserve??0:selected.at_store):0;
  const current=cases.find(c=>c.id===chosen), active=cases.filter(c=>!["returned","rejected"].includes(c.status)), history=cases.filter(c=>["returned","rejected"].includes(c.status));
- const filtered=(view==="history"?history:active).filter(c=>!caseQuery||[c.sku,c.qc,c.transfer,c.requester,c.reason].join(" ").toLowerCase().includes(caseQuery.toLowerCase()));
+ const filtered=(view==="history"?history:active).filter(c=>!caseQuery||(skuCodeContains(c.sku,caseQuery)||[c.sku,c.qc,c.transfer,c.requester,c.reason].join(" ").toLowerCase().includes(caseQuery.toLowerCase())));
  const canSubmit=!!selected&&integer(qty)>0&&integer(qty)<=max&&physical&&note.trim().length>=5&&(bucket==="transit"||data?.store);
  const canGood=!!selected&&selected.correction_doc&&selected.status==="IN_TRANSIT"&&data?.store&&integer(qty)>0&&integer(qty)<=selected.transit&&physical;
  const choose=(r:Row)=>{setLine(r.line);setBucket(r.transit>0?"transit":r.at_store>0?(r.displayed?"sell":"stage"):"reserve");setQty("1");setPhysical(false);setNote("");setFound("")};

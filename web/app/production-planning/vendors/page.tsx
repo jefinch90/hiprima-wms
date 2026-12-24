@@ -1,4 +1,6 @@
 "use client";
+import {skuCodeContains} from "@/utils/sku-search";
+
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -137,7 +139,7 @@ export default function VendorManagementPage() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return rows.filter(x => (
-      (!q || [x.source_product_name, x.product_code ?? "", x.vendor_name].join(" ").toLowerCase().includes(q)) &&
+      (!q || (skuCodeContains(x.product_code,q)||[x.source_product_name, x.product_code ?? "", x.vendor_name].join(" ").toLowerCase().includes(q))) &&
       (vendorFilter === "ALL" || x.vendor_name === vendorFilter) &&
       (lifeFilter === "ALL" || x.lifecycle_status === lifeFilter) &&
       (reviewFilter === "ALL" || x.review_status === reviewFilter) &&

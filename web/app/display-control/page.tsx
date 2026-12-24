@@ -1,4 +1,6 @@
 "use client";
+import {skuCodeContains} from "@/utils/sku-search";
+
 import {useEffect,useMemo,useRef,useState} from "react";
 import Link from "next/link";
 import {useRouter} from "next/navigation";
@@ -37,7 +39,7 @@ function choosePhoto(r:Row){const key=colorKey(r.color),dict=r.color_images;
  return {path:variant||cover,reference:!variant||variant===cover||duplicate};
 }
 const fmtRack=(r:Rack)=>r.name&&r.name!==r.rack?r.name+" · "+r.rack:r.rack;
-function searchMatches(r:Row,q:string){const t=norm(q);return !t||[r.code,r.name,r.color??"",...r.variants.flatMap(v=>[v.sku,v.barcode??"",v.size??""])].some(x=>norm(x).includes(t));}
+function searchMatches(r:Row,q:string){const t=norm(q);return !t||skuCodeContains(r.code,q)||r.variants.some(v=>skuCodeContains(v.sku,q)||skuCodeContains(v.barcode,q))||[r.name,r.color??"",...r.variants.map(v=>v.size??"")].some(x=>norm(x).includes(t));}
 function rackSummary(r:Row,b:Bucket){const list=[...new Set(r.variants.flatMap(v=>v.racks.filter(x=>x.bucket===b&&x.qty>0).map(x=>x.rack)))];return list.length?list.slice(0,2).join(", ")+(list.length>2?" +"+(list.length-2):""):"";}
 function validSnap(x:unknown):x is Snapshot{if(!x||typeof x!=="object")return false;const a=x as Snapshot;return typeof a.as_of==="string"&&a.scope?.allowed===true&&Array.isArray(a.rows)&&a.rows.every(r=>typeof r.product_id==="string"&&typeof r.color_group==="string"&&["fill","main","transit","check","ready"].includes(r.status)&&[r.display,r.store,r.main,r.incoming].every(n=>Number.isSafeInteger(n)&&n>=0)&&Array.isArray(r.variants)&&r.variants.every(v=>typeof v.sku==="string"&&Array.isArray(v.racks)&&v.racks.every(r=>typeof r.rack==="string"&&Number.isSafeInteger(r.qty))));}
 function Photo({row,db}:{row:Row;db:ReturnType<typeof createClient>}){const {path,reference}=choosePhoto(row);const [failed,setFailed]=useState(false);

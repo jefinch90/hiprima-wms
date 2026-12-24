@@ -1,4 +1,6 @@
 "use client";
+import {skuCodeContains} from "@/utils/sku-search";
+
 import {useEffect,useState} from "react";
 import {AlertCircle,ArrowRight,CheckCircle2,ClipboardList,Layers,ListChecks,Package,PackageCheck,RefreshCw,Truck,Undo2} from "lucide-react";
 import {WmsSearchField} from "@/components/wms/SearchControls";
@@ -38,7 +40,7 @@ export function EventRefillBoard({rows,incoming,phase,updated,working,onRefresh,
  const sourceFor=(r:RefillRow)=>source==="buffer"?"main":reserve(r)>0?"l3":"main";
  const qtyFor=(r:RefillRow)=>source==="buffer"?(!r.blocked&&!r.shipping&&!r.receiving?Math.min(Math.max(0,reserveTarget-reserve(r)),r.main):0):suggested(r,targetFor(r),phase,waveFor(r));
  const allowed=(r:RefillRow)=>sourceFor(r)==="l3"?canMove&&reserveReady:canDraft;
- const visible=scope.filter(r=>(source==="buffer"||status==="all"||status===refillStatus(r,targetFor(r),phase))&&(source==="auto"||source==="buffer"||sourceFor(r)===source)&&(!search.trim()||[r.sku,r.product,...r.racks.map(x=>x.code)].join(" ").toLowerCase().includes(search.trim().toLowerCase()))).sort((a,b)=>Number(a.display>0)-Number(b.display>0)||a.display-b.display||Math.max(b.today_sold??0,b.daily_avg??0)-Math.max(a.today_sold??0,a.daily_avg??0)||b.sold-a.sold||a.sku.localeCompare(b.sku));
+ const visible=scope.filter(r=>(source==="buffer"||status==="all"||status===refillStatus(r,targetFor(r),phase))&&(source==="auto"||source==="buffer"||sourceFor(r)===source)&&(!search.trim()||(skuCodeContains(r.sku,search)||skuCodeContains(r.barcode,search)||[r.sku,r.product,...r.racks.map(x=>x.code)].join(" ").toLowerCase().includes(search.trim().toLowerCase())))).sort((a,b)=>Number(a.display>0)-Number(b.display>0)||a.display-b.display||Math.max(b.today_sold??0,b.daily_avg??0)-Math.max(a.today_sold??0,a.daily_avg??0)||b.sold-a.sold||a.sku.localeCompare(b.sku));
  const eligible=visible.filter(r=>qtyFor(r)>0&&allowed(r));
  const selection=eligible.filter(r=>picked.has(key(r)));
  const fromLt3=selection.filter(r=>sourceFor(r)==="l3"),fromMain=selection.filter(r=>sourceFor(r)==="main");

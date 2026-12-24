@@ -1,4 +1,6 @@
 "use client";
+import {skuCodeContains} from "@/utils/sku-search";
+
 import { PostingProof, type PostingProofData } from "../PostingProof";
 import {normalizeQty661,printDraft661,RackPicker661} from "@/components/StaffUX661";
 import {eventRackLabel} from "@/utils/eventRackLabel";
@@ -127,7 +129,7 @@ function ScopedPage({warehouseId,warehouseName,renderWarehousePicker}:WarehouseP
  const delivered=shipments.filter(s=>s.status==="RECEIVED");
  const total=mode==="receive"?receiveRows.reduce((a,r)=>a+Number(r.qty||0),0):lines.reduce((a,l)=>a+qtyValue(l.qty),0);
  const unique=mode==="receive"?new Set(receiveRows.map(r=>r.variant_id)).size:new Set(lines.map(l=>l.item.variant_id)).size;
- const visible=lines.filter(l=>(filter==="all"||(filter==="ready"?!errors[l.id]:!!errors[l.id]))&&`${l.item.sku} ${l.item.product_name}`.toLowerCase().includes(gridQuery.toLowerCase().trim()));
+ const visible=lines.filter(l=>(filter==="all"||(filter==="ready"?!errors[l.id]:!!errors[l.id]))&&(skuCodeContains(l.item.sku,gridQuery)||`${l.item.sku} ${l.item.product_name}`.toLowerCase().includes(gridQuery.toLowerCase().trim())));
  const [displayHandoff,setDisplayHandoff]=useState("");
  const displayHandoffChecked=useRef(false);
  useEffect(()=>{

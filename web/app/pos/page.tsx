@@ -1,4 +1,6 @@
 "use client";
+import {sameSkuCode} from "@/utils/sku-search";
+
 import {useEffect,useMemo,useRef,useState} from "react";
 import Clearance from "./Clearance";
 import {Camera, ScanLine, ShoppingBag} from "lucide-react";
@@ -350,8 +352,8 @@ export default function Store(){
    const rows:Row[]=await rpc("search",{q});
    if(token!==serial.current)return;
    if(!Array.isArray(rows))throw Error("Hasil pencarian tidak valid");
-   const barcodeRows=rows.filter(r=>r.barcode?.trim().toUpperCase()===q.toUpperCase());
-   const skuRows=rows.filter(r=>r.sku?.trim().toUpperCase()===q.toUpperCase());
+   const barcodeRows=rows.filter(r=>sameSkuCode(r.barcode,q));
+   const skuRows=rows.filter(r=>sameSkuCode(r.sku,q));
    let exactRows=[...new Map([...barcodeRows,...skuRows].map(r=>[key(r),r])).values()];
    let mappedLegacy=false;
    // Legacy labels can contain spaces/hyphens unlike the canonical SKU.
@@ -388,7 +390,7 @@ export default function Store(){
    }));
    // Enter (HID scanner) or camera is an explicit scan action. Cari remains browse-only.
    // The server resolves the entire master including ambiguity before the search limit.
-   if(!eventId&&(fromCamera||scanEnter)&&exactRows.length){
+   if(!eventId&&(fromCamera||scanEnter)&&exactRows.length&&!mappedLegacy){
      const complete=mappedLegacy||(rows.length<60&&rows.every(r=>r.variant===exactRows[0].variant));
      const chosen=complete?pickAutoAddRack(matches,cart):undefined;
      if(chosen&&change(chosen,1)){
@@ -397,6 +399,8 @@ export default function Store(){
      }else if(!chosen){
        setScanStatus("SKU ditemukan. Periksa rak dan pilih manual; display tidak ditambahkan otomatis.");
      }
+   }else if(mappedLegacy){
+     setScanStatus("Label lama berbeda tanda baca. Periksa SKU fisik dan pilih manual.");
    }else if(!eventId&&scanEnter&&!exactRows.length&&matches.length){
      setScanStatus("Belum ada kecocokan SKU persis. Pilih manual setelah memeriksa label.");
    }

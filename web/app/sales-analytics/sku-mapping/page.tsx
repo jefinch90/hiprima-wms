@@ -1,4 +1,6 @@
 "use client";
+import {skuCodeContains} from "@/utils/sku-search";
+
 import {findRankedVariants} from "@/utils/product-search";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -161,7 +163,7 @@ export default function SkuMappingPage() {
 
       if (!keyword) return true;
 
-      return [
+      return skuCodeContains(row.iseller_sku,keyword)||[
         row.iseller_sku,
         row.source_product_name ?? "",
         row.source_product_type ?? "",

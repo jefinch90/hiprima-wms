@@ -1,4 +1,6 @@
 "use client";
+import {skuCodeContains} from "@/utils/sku-search";
+
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -287,7 +289,7 @@ export default function ProductionPlanningPage() {
       ].join(" ").toLowerCase();
 
       return (
-        (!q || keyword.includes(q)) &&
+        (!q || skuCodeContains(item.sku_master,q)||skuCodeContains(item.product_code,q)||keyword.includes(q)) &&
         (abcFilter === "ALL" ||
           item.abc_class === abcFilter) &&
         (trendFilter === "ALL" ||

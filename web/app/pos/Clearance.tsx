@@ -1,4 +1,6 @@
 "use client";
+import {sameSkuCode,skuSearchKey} from "@/utils/sku-search";
+
 import {useEffect,useMemo,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import {createClient} from "@/utils/supabase/client";
@@ -78,7 +80,7 @@ export default function Clearance({id,store,identity,cashierName,style,toggle,fu
  useEffect(()=>{void run(async()=>{const saved=localStorage.getItem(storage);if(saved)setUncertain(saved);const d=await refresh();if(!saved&&!d.attempt){try{const last=sessionStorage.getItem(storage+":panel")??"";if(["Lainnya","Shift","Riwayat","Struk"].includes(last)||d.boss&&["Laporan penjualan","Persetujuan","Pembatalan tertunda"].includes(last))setPanel(last);}catch{}}if(saved&&!d.attempt){const r=await call("status",{request:saved});if(r.unknown){setMsg("Request belum tercatat. Hubungi PIC; pastikan tidak ada pembayaran.");}else accept(r);}});},[storage]);
  function search(raw:string,auto=false){
   if(!raw.trim()||blocked||gate.current||!desk?.active||!desk.shift||panel||step!==0&&auto)return;
-  const q=raw.trim().toUpperCase(),token=++serial.current;setRows([]);setQuery(raw);setScanNotice("");
+  const q=skuSearchKey(raw).toUpperCase(),token=++serial.current;setRows([]);setQuery(raw);setScanNotice("");
   void run(async()=>{if(!/^EV-[A-F0-9]{18}$/.test(q)){
    const result=await call("original",{q:raw.trim()}) as {status:string;rows:Item[]};
    if(token!==serial.current)return;
@@ -87,7 +89,7 @@ export default function Clearance({id,store,identity,cashierName,style,toggle,fu
    return;
   }
    const items=await call("search",{q}) as Item[];if(token!==serial.current)return;
-   const exact=items.filter(i=>i.barcode===q&&["NORMAL","DEFECT"].includes(i.qc)&&Number.isSafeInteger(i.qty)&&i.qty>0&&Number.isSafeInteger(i.price)&&i.price>0);
+   const exact=items.filter(i=>sameSkuCode(i.barcode,q)&&["NORMAL","DEFECT"].includes(i.qc)&&Number.isSafeInteger(i.qty)&&i.qty>0&&Number.isSafeInteger(i.price)&&i.price>0);
    if(exact.length!==1||items.length!==1){setRows([]);throw Error(items.length?"Barcode EVENT ambigu atau tidak sesuai. Hubungi PIC; barang tidak ditambahkan.":"Barang tidak tersedia di rak EVENT.");}
    const item=exact[0];setRows(exact);
    if(auto){const old=cart.find(i=>key(i)===key(item));if((old?.count??0)>=item.qty)throw Error("Stok tidak cukup; cek keranjang.");

@@ -1,4 +1,6 @@
 "use client";
+import {validSkuInput} from "@/utils/sku-search";
+
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {Camera,ScanLine,Layers,Undo2,CheckCircle2,Package,Box,AlertTriangle,X,Search} from "lucide-react";
 import CameraScanner,{validCameraCode} from "../../pos/CameraScanner";
@@ -47,7 +49,7 @@ export default function SmartCycleScan(p:Props){
  }
  async function scan(raw:string){
    if(bulk||(p.disabled&&!lock.current))return;
-   const q=raw.trim();if(!validCameraCode(q)){tell("Barcode tidak valid. Scan atau ketik SKU lengkap.",true);return;}
+   const q=raw.trim();if(!validSkuInput(q)){tell("Barcode tidak valid. Scan atau ketik SKU lengkap.",true);return;}
    if(lock.current){
      if(mode!=="piece"||pending.current.length>=100){tell("Tunggu sampai proses sebelumnya selesai. Barcode ini belum dihitung.",true);return;}
      pending.current.push(q);setQueueCount(pending.current.length);setCode("");return;

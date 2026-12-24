@@ -1,4 +1,6 @@
 "use client";
+import {skuCodeContains} from "@/utils/sku-search";
+
 
 import { useMemo, useState, useCallback, useEffect, useRef } from "react";
 import Link from "next/link";
@@ -278,7 +280,7 @@ export default function SmartPlanningV4Page() {
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
     const rank = { NEED: 0, REVIEW: 1, INCOMING: 2, NO_NEED: 3 };
-    return rows.filter(r => (!q || [r.sku_master, r.product_name, r.vendor_name].some(v => String(v || "").toLowerCase().includes(q))) && (filter === "ALL" || planningStatus(r) === filter)).sort((a,b) => {
+    return rows.filter(r => (!q || (skuCodeContains(r.sku_master,q)||[r.sku_master, r.product_name, r.vendor_name].some(v => String(v || "").toLowerCase().includes(q)))) && (filter === "ALL" || planningStatus(r) === filter)).sort((a,b) => {
       const status = rank[planningStatus(a)] - rank[planningStatus(b)];
       if (status) return status;
       if (planningStatus(a) === "NEED") {

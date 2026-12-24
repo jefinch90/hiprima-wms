@@ -1,4 +1,6 @@
 "use client";
+import {skuCodeContains} from "@/utils/sku-search";
+
 
 import { useState } from "react";
 import Rev62Converter, { rackCodeOK } from "./Rev62Converter";
@@ -781,7 +783,7 @@ export default function IntegratedOpeningImport({
 
   const filteredChanges = (master?.price_changes ?? [])
     .filter(c =>
-      c.sku.toLowerCase().includes(search.toLowerCase())
+      skuCodeContains(c.sku,search)||c.sku.toLowerCase().includes(search.toLowerCase())
     );
 
   const oldProducts = master

@@ -1,4 +1,6 @@
 "use client";
+import {skuCodeContains} from "@/utils/sku-search";
+
 import {findRankedVariants} from "@/utils/product-search";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -78,7 +80,7 @@ function R10TrackingPanel({orders,lines,busy,onOpen}:{orders:Order[];lines:Line[
   const records=useMemo(()=>{const headers=new Map(orders.map(o=>[o.id,o]));const counts=new Map<string,number>();for(const l of lines)counts.set(l.id,(counts.get(l.id)??0)+1);return lines.map((l,i)=>{const o=headers.get(l.po_id);const info=r10Tracking(l,o,today);if((counts.get(l.id)??0)>1){if(!info.flags.includes("CHECK"))info.flags.push("CHECK");info.issue="ID item ganda; periksa sumber";}return {l,o,info,i};});},[orders,lines,today]);
   const vendorNames=[...new Set(records.map(x=>x.l.vendor_name).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"id"));
   const opts:{key:R10Filter;label:string}[]=[{key:"ALL",label:"Semua item"},{key:"ACTIVE",label:"PO Final tersisa"},{key:"LATE",label:"Terlambat"},{key:"DUE",label:"ETA ≤ 7 hari"},{key:"NO_ETA",label:"ETA belum valid"},{key:"PARTIAL",label:"Diterima sebagian"},{key:"DONE",label:"Selesai diterima"},{key:"DRAFT",label:"Draf"},{key:"CANCELLED",label:"Dibatalkan"},{key:"CHECK",label:"Periksa data"},{key:"UNCONFIRMED",label:"Belum dikonfirmasi"},{key:"IN_PRODUCTION",label:"Dalam produksi"},{key:"READY_AT_VENDOR",label:"Siap di vendor"},{key:"IN_TRANSIT",label:"Dalam pengiriman"}];
-  const visible=records.filter(({l,info})=>info.flags.includes(filter)&&(!vendor||l.vendor_name===vendor)&&(!query.trim()||[l.po_number,l.source_sku,l.source_product_name,l.vendor_name].join(" ").toLocaleLowerCase("id").includes(query.trim().toLocaleLowerCase("id")))).sort((a,b)=>{const x=a.info,y=b.info;return (sort==="eta"?(x.delta??Infinity)-(y.delta??Infinity):sort==="remaining"?(y.remaining??-1)-(x.remaining??-1):sort==="vendor"?String(a.l.vendor_name).localeCompare(String(b.l.vendor_name),"id"):x.rank-y.rank||(x.delta??Infinity)-(y.delta??Infinity))||String(a.l.po_number).localeCompare(String(b.l.po_number),"id")||String(a.l.source_sku).localeCompare(String(b.l.source_sku),"id")||a.i-b.i;});
+  const visible=records.filter(({l,info})=>info.flags.includes(filter)&&(!vendor||l.vendor_name===vendor)&&(!query.trim()||(skuCodeContains(l.source_sku,query)||[l.po_number,l.source_sku,l.source_product_name,l.vendor_name].join(" ").toLocaleLowerCase("id").includes(query.trim().toLocaleLowerCase("id"))))).sort((a,b)=>{const x=a.info,y=b.info;return (sort==="eta"?(x.delta??Infinity)-(y.delta??Infinity):sort==="remaining"?(y.remaining??-1)-(x.remaining??-1):sort==="vendor"?String(a.l.vendor_name).localeCompare(String(b.l.vendor_name),"id"):x.rank-y.rank||(x.delta??Infinity)-(y.delta??Infinity))||String(a.l.po_number).localeCompare(String(b.l.po_number),"id")||String(a.l.source_sku).localeCompare(String(b.l.source_sku),"id")||a.i-b.i;});
   const pageCount=Math.max(1,Math.ceil(visible.length/25)),safePage=Math.min(page,pageCount);
   const number=(n:number|null)=>n===null?"—":n.toLocaleString("id-ID");
   const stageLabel=(s:string)=>({UNCONFIRMED:"Belum dikonfirmasi",IN_PRODUCTION:"Dalam produksi",READY_AT_VENDOR:"Ready di vendor",IN_TRANSIT:"Dalam pengiriman"} as Record<string,string>)[s]||s||"—";
@@ -330,7 +332,7 @@ const poVendorName=(vendorId:string)=>vendors.find(v=>v.id===vendorId)?.vendor_n
   const filteredPoLines=selectedLines.filter(l=>{
     const query=poSkuQuery.trim().toLocaleLowerCase("id");
     const matchProduct=poProductFilter==="ALL"||poProductName(l)===poProductFilter;
-    const matchQuery=!query||[l.source_sku,l.source_product_name,l.progress,l.tracking_status].join(" ").toLocaleLowerCase("id").includes(query);
+    const matchQuery=!query||(skuCodeContains(l.source_sku,query)||[l.source_sku,l.source_product_name,l.progress,l.tracking_status].join(" ").toLocaleLowerCase("id").includes(query));
     return matchProduct&&matchQuery;
   }).sort((a,b)=>poProductName(a).localeCompare(poProductName(b),"id")||String(a.source_sku||"").localeCompare(String(b.source_sku||""),"id"));
   const skuPageSize=12;

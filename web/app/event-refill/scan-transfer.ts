@@ -1,9 +1,10 @@
+import {skuSearchKey} from "@/utils/sku-search";
 import type {RefillRow} from "../pos-promos/EventRefillBoard";
 export type DraftLine={variant_id:string;from_location_id:string;qty:number;available:number;expected_display:number;sku:string;barcode?:string|null;qc:string;code:string;product:string;confirmed:boolean};
 export type ScanChoice={row:RefillRow;rack:RefillRow["racks"][number]|null;remaining:number;reason:string};
 export const lineKey=(v:Pick<DraftLine,"variant_id"|"from_location_id">)=>v.variant_id+"|"+v.from_location_id;
 // Only ignore whitespace and letter case; preserve all digits and punctuation.
-const normalize=(s:string|null|undefined)=>(s??"").replace(/\s+/gu,"").toLowerCase();
+const normalize=skuSearchKey;
 export function scanChoices(code:string,rows:RefillRow[],draft:DraftLine[]):ScanChoice[]{
  const value=normalize(code);if(!value)return [];
  const matched=rows.filter(r=>normalize(r.sku)===value||normalize(r.barcode)===value);

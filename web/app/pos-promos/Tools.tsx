@@ -1,4 +1,6 @@
 "use client";
+import {skuCodeContains} from "@/utils/sku-search";
+
 import {exportPosFile} from "../pos/exportFile";
 import EventAdmin from "./EventAdmin";
 import ClearanceCandidates from "./ClearanceCandidates";
@@ -137,7 +139,7 @@ function phase(b:Batch,now:number){
 function Preview({rows,status="Draf",searchable=false,catalog=[]}:{rows:Line[];status?:string;searchable?:boolean;catalog?:Product[]}){
  const [page,go]=useState(0),[query,setQuery]=useState(""),[qc,setQc]=useState("");
  const names=useMemo(()=>new Map(catalog.map(x=>[x.id,x.name])),[catalog]);
- const filtered=useMemo(()=>rows.filter(r=>(!qc||r.qc===qc)&&(!query.trim()||[r.sku,names.get(r.id)??""].some(t=>t.toLowerCase().includes(query.trim().toLowerCase())))),[rows,query,qc,names]);
+ const filtered=useMemo(()=>rows.filter(r=>(!qc||r.qc===qc)&&(!query.trim()||(skuCodeContains(r.sku,query)||[r.sku,names.get(r.id)??""].some(t=>t.toLowerCase().includes(query.trim().toLowerCase()))))),[rows,query,qc,names]);
  const n=Math.max(1,Math.ceil(filtered.length/40)),at=Math.min(page,n-1);
  if(!rows.length)return null;
  return <section className="cePriceList text-sm">

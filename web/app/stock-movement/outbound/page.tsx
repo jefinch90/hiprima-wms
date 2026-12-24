@@ -1,4 +1,6 @@
 "use client";
+import {skuCodeContains,sameSkuCode} from "@/utils/sku-search";
+
 import {Boxes as UXBoxes,Package as UXPackage,ClipboardCheck as UXCheck,AlertTriangle as UXAlert} from "lucide-react";
 import {normalizeQty661} from "@/components/StaffUX661";
 
@@ -196,7 +198,7 @@ export default function SmartOutbound(){
    const hits=await find(type,type==="sale"?channel:null,scope,search);const groups=new Map<string,Catalog[]>();for(const x of hits){const g=groups.get(x.variant_id)??[];g.push(x);groups.set(x.variant_id,g);}const rs=[...groups.values()].flatMap(g=>g.sort((a,b)=>Number(b.available)-Number(a.available)||a.rack.localeCompare(b.rack,undefined,{numeric:true})));setCatalog(rs);
    if(!rs.length)throw Error("Tidak ada stok "+qcLabel(searchQc)+" sesuai gudang/channel");
    if(scan){
-    const exact=rs.filter(x=>norm(x.sku)===norm(search)||x.barcode===search.trim());
+    const exact=rs.filter(x=>sameSkuCode(x.sku,search)||sameSkuCode(x.barcode,search));
     if(exact.length===1&&exact[0].qc==="NORMAL"){add(exact[0],true);}
     else if(exact.length===1&&exact[0].qc==="DEFECT")setSearchMessage("Stok Defect tersedia. Cocokkan kondisi fisik dan rak, lalu klik Tambah.");
     else if(exact.length>1)setSearchMessage("SKU tersedia dalam beberapa kondisi atau rak. Pilih QC dan rak sesuai barang fisik.");
@@ -233,7 +235,7 @@ export default function SmartOutbound(){
  }
  const invalid=lines.length===0||lines.some(l=>!!lineError(l));
  const issueCount=lines.filter(l=>!!lineError(l)).length;
- const visibleLines=lines.filter(l=>[l.sku,l.product_name,l.rack,l.order_ref,l.color,l.size,qcLabel(l.qc)].some(v=>String(v??"").toLowerCase().includes(cartQuery.trim().toLowerCase()))&&(cartFilter==="all"||(cartFilter==="issue"?!!lineError(l):!lineError(l))));
+ const visibleLines=lines.filter(l=>(skuCodeContains(l.sku,cartQuery)||[l.sku,l.product_name,l.rack,l.order_ref,l.color,l.size,qcLabel(l.qc)].some(v=>String(v??"").toLowerCase().includes(cartQuery.trim().toLowerCase())))&&(cartFilter==="all"||(cartFilter==="issue"?!!lineError(l):!lineError(l))));
  useEffect(()=>{if(!lines.length){setCartQuery("");setCartFilter("all");}},[lines.length]);
  const [pickedKeys,setPickedKeys]=useState<string[]>([]);
  const pickingScope=JSON.stringify(lines.map(l=>[l.key,l.qty,l.location_id,l.order_ref]));

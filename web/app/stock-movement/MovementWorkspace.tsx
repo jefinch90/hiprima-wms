@@ -1,4 +1,6 @@
 "use client";
+import {skuCodeContains} from "@/utils/sku-search";
+
 
 import {
   FormEvent,
@@ -465,7 +467,7 @@ function ScopedPage({
       const date = (effectiveFilters.dateFrom || effectiveFilters.dateTo) ? localDate(movement.created_at) : "";
 
       return (
-        (!searchTerm || searchableText.includes(searchTerm)) &&
+        (!searchTerm || skuCodeContains(movement.sku,searchTerm)||skuCodeContains(movement.product_code,searchTerm)||searchableText.includes(searchTerm)) &&
         (!effectiveFilters.type ||
           (effectiveFilters.type==="adjustment" && movement.movement_type.startsWith("adjustment_")) || movement.movement_type === effectiveFilters.type) &&
         (!referenceTerm ||

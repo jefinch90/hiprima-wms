@@ -1,4 +1,6 @@
 "use client";
+import {skuCodeContains} from "@/utils/sku-search";
+
 
 // HP_SALES_INTELLIGENCE_V3
 // HP_SALES_INTELLIGENCE_V4
@@ -762,7 +764,7 @@ export default function HistoricalSalesAudit({
 
     return (audit?.findings ?? []).filter(item =>
       (filter==="all" || item.status===filter) &&
-      (!keyword || norm([
+      (!keyword || skuCodeContains(item.row.sku,keyword)||norm([
         item.row.source_row_no,
         item.row.sale_date,
         item.row.sku,
