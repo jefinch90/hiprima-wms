@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
-import {ArrowLeft,ScanLine,Camera,MapPin,Layers,RefreshCw,CheckCircle2,Undo2,Trash2,AlertTriangle} from "lucide-react";
+import {ArrowLeft,ScanLine,Camera,MapPin,Layers,RefreshCw,CheckCircle2,Undo2,Trash2,AlertTriangle,Search,X} from "lucide-react";
 import CameraScanner from "../pos/CameraScanner";
 import {skuSearchKey} from "@/utils/sku-search";
 import type {RefillRow} from "../pos-promos/EventRefillBoard";
@@ -13,24 +13,36 @@ const btn="inline-flex items-center justify-center gap-2 rounded-lg border px-3 
 const primary="inline-flex items-center justify-center gap-2 rounded-lg bg-teal-800 text-white px-4 py-2.5 text-sm font-semibold disabled:opacity-40";
 const key=(r:RefillRow)=>r.variant+"|"+r.qc;
 export function findBarcode(rows:RefillRow[],raw:string,qc:string){const k=skuSearchKey(raw);if(!k)return [];const found=rows.filter(r=>[r.sku,r.barcode].some(x=>skuSearchKey(x)===k));return new Set(found.map(r=>r.variant)).size>1?[]:found.filter(r=>r.qc===qc)}
+export function findManual(rows:RefillRow[],raw:string,qc:string){
+ const words=raw.trim().split(/\s+/u).filter(Boolean).map(skuSearchKey);if(!words.length||!qc)return [];
+ const exact=skuSearchKey(raw);
+ return rows.filter(r=>r.qc===qc&&([r.sku,r.barcode,r.product].some(v=>skuSearchKey(v).includes(exact))||words.every(w=>[r.sku,r.barcode,r.product].some(v=>skuSearchKey(v).includes(w))))).sort((a,b)=>Number([b.sku,b.barcode].some(v=>skuSearchKey(v)===exact))-Number([a.sku,a.barcode].some(v=>skuSearchKey(v)===exact))||a.sku.localeCompare(b.sku));
+}
 export default function EventDisplayScan({rows,locations,positions,working,canWork,onBack,onRefresh,onPost}:{rows:RefillRow[];locations:DisplayLocation[];positions:DisplayPosition[];working:boolean;canWork:boolean;onBack:()=>void;onRefresh:()=>void;onPost:(a:DisplayAction)=>void}){
  const [location,setLocation]=useState(""),[qc,setQC]=useState(""),[query,setQuery]=useState(""),[draft,setDraft]=useState<Line[]>([]),[camera,setCamera]=useState(false),[review,setReview]=useState(false),[confirm,setConfirm]=useState(false),[message,setMessage]=useState("Pilih satu tiang dan kondisi barang sebelum mulai scan."),[bad,setBad]=useState(false),[last,setLast]=useState(""),[mode,setMode]=useState<"scan"|"position">("scan"),[positionRow,setPositionRow]=useState<RefillRow|null>(null),[positionBefore,setPositionBefore]=useState<string|null>(null);
+ const [manual,setManual]=useState(false),[manualQuery,setManualQuery]=useState("");
+ const manualInput=useRef<HTMLInputElement>(null);
  const input=useRef<HTMLInputElement>(null),current=useRef(draft);current.current=draft;
  const map=new Map(positions.map(p=>[p.variant+"|"+p.qc,p]));
  const total=draft.reduce((n,d)=>n+d.qty,0);
  const selected=locations.find(l=>l.id===location);
  const canScan=canWork&&!working&&!!qc&&!!selected;
+ const manualMatches=manual?findManual(rows,manualQuery,qc):[];
  function say(s:string,e=false){setMessage(s);setBad(e)}
  function focus(){requestAnimationFrame(()=>input.current?.focus())}
  function changed(next:Line[]){current.current=next;setDraft(next);setReview(false);setConfirm(false)}
  useEffect(()=>{if(!draft.length)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=""};window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn)},[draft.length]);
  function scan(raw:string){
   if(!canScan)return;const matches=findBarcode(rows,raw,qc);setQuery("");
-  if(matches.length!==1){say("SKU tidak ditemukan untuk QC ini atau barcode ambigu. Periksa tag dan barcode.",true);focus();return}
-  const r=matches[0],p=map.get(key(r)),old=current.current.find(d=>key(d.row)===key(r));
+  if(matches.length!==1){say("Barcode tidak cocok atau memiliki beberapa varian. Coba Cari manual dan cocokkan tag fisik.",true);focus();return}
+  selectRow(matches[0])
+ }
+ function selectRow(r:RefillRow){
+  if(!canScan||r.qc!==qc)return;
+  const p=map.get(key(r)),old=current.current.find(d=>key(d.row)===key(r));
   if(mode==="position"){
    if(r.display===0&&!p){say("SKU belum ada di display; gunakan mode Scan Display.",true);return}
-   setPositionRow(r);setPositionBefore(p?.location??null);setConfirm(false);say("Periksa seluruh "+r.display+" pcs display aktual di "+selected!.code+".");return
+   setManual(false);setManualQuery("");setPositionRow(r);setPositionBefore(p?.location??null);setConfirm(false);say("Periksa seluruh "+r.display+" pcs display aktual di "+selected!.code+".");return
   }
   if(p&&p.location!==location){say(r.sku+" sudah berada di "+p.code+". Refill ke posisi yang sama atau ubah posisi dulu.",true);focus();return}
   if(!p&&r.display>0){say("SKU sudah terpajang. Catat posisi barang yang sudah ada terlebih dahulu.",true);focus();return}
@@ -38,7 +50,7 @@ export default function EventDisplayScan({rows,locations,positions,working,canWo
   if((r.reserve??0)<(old?.qty??0)+1){say("Saldo Cadangan Lt. 3 tidak cukup.",true);focus();return}
   if(!old&&current.current.length>=200){say("Maksimal 200 SKU × QC per sesi. Review lalu posting dulu.",true);return}
   if(old&&r.display>old.expected_display){say("Saldo display bertambah. Periksa ulang draf.",true);return}
-  changed(old?current.current.map(d=>key(d.row)===key(r)?{...d,qty:d.qty+1}:d):[{row:r,qty:1,expected_display:r.display},...current.current]);setLast(key(r));say(r.sku+" · "+r.qc+" · +1 pcs · "+selected!.code);focus()
+  changed(old?current.current.map(d=>key(d.row)===key(r)?{...d,qty:d.qty+1}:d):[{row:r,qty:1,expected_display:r.display},...current.current]);setLast(key(r));setManual(false);setManualQuery("");say(r.sku+" · "+r.qc+" · +1 pcs · "+selected!.code);focus()
  }
  function undo(){if(!last)return;changed(current.current.flatMap(d=>key(d.row)!==last?[d]:d.qty>1?[{...d,qty:d.qty-1}]:[]));setLast("");say("Scan terakhir dibatalkan.");focus()}
  function issue(d:Line){const r=rows.find(x=>key(x)===key(d.row)),p=map.get(key(d.row));if(!r||(r.reserve??0)<d.qty||r.display>d.expected_display||r.blocked||r.receiving||r.shipping||(!p&&r.display>0)||(p&&p.location!==location))return true;return false}
@@ -54,6 +66,14 @@ export default function EventDisplayScan({rows,locations,positions,working,canWo
  <div className="rounded-xl border bg-white p-4 space-y-4"><div className="flex items-center gap-2 font-bold text-teal-900"><MapPin size={20}/> Tiang display</div><label className="block text-sm font-semibold">Lokasi tujuan<select aria-label="Tiang display" className="block w-full rounded-lg border p-3 mt-1" value={location} disabled={working||draft.length>0} onChange={e=>{setLocation(e.target.value);setPositionRow(null);setConfirm(false);focus()}}><option value="">Pilih tiang display Lt. 1</option>{locations.map(l=><option key={l.id} value={l.id}>{l.code}</option>)}</select></label>
  <div><p className="text-sm font-semibold mb-2">Kondisi fisik barang</p><div className="flex gap-2">{["NORMAL","DEFECT"].map(q=><button key={q} className={btn+" "+(qc===q?(q==="DEFECT"?"bg-amber-50 border-amber-500 text-amber-900":"bg-teal-50 border-teal-700 text-teal-900"):"")} disabled={working} onClick={()=>{setQC(q);setPositionRow(null);setConfirm(false);focus()}}>{q==="NORMAL"?"Normal":"Defect"} {qc===q?"✓":""}</button>)}</div><p className="text-xs text-slate-500 mt-2">Barcode asli sama; pilih QC sesuai tag fisik.</p></div>
  <form className="flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();scan(query)}}><input ref={input} aria-label="Scan barcode produk display" autoComplete="off" className="border rounded-lg p-3 min-w-[160px] flex-1" placeholder="Scan atau ketik barcode SKU" disabled={!canScan} value={query} onChange={e=>setQuery(e.target.value)}/><button type="submit" className={btn} disabled={!canScan}><ScanLine size={16}/> Scan</button><button type="button" className={primary} disabled={!canScan} onClick={()=>setCamera(true)}><Camera size={17}/> Kamera</button></form>
+ <div className="flex flex-wrap items-center justify-between gap-2"><button type="button" className={btn+" "+(manual?"bg-teal-50 border-teal-700 text-teal-900":"")} disabled={!canScan} aria-expanded={manual} onClick={()=>{setManual(!manual);setManualQuery("");if(!manual)requestAnimationFrame(()=>manualInput.current?.focus());else focus()}}><Search size={16}/> Cari manual</button><span className="text-xs text-slate-500">Jika barcode sulit terbaca atau berbeda dari SKU.</span></div>
+ {manual&&<section className="rounded-xl border border-teal-200 bg-teal-50/40 p-3 space-y-2" aria-label="Pencarian manual produk">
+ <div className="flex items-center gap-2"><Search size={17} className="text-teal-800"/><b>Cari SKU / nama produk</b><span className="ml-auto rounded bg-white border px-2 py-1 text-xs font-semibold">{qc}</span></div>
+ <div className="flex gap-2"><input ref={manualInput} className="flex-1 min-w-0 rounded-lg border bg-white p-3" aria-label="Cari SKU atau nama produk" autoComplete="off" placeholder="Contoh: BZ16 Ash atau Eve Long Blazer" value={manualQuery} onChange={e=>setManualQuery(e.target.value)} /><button type="button" className={btn} aria-label="Reset pencarian manual" disabled={!manualQuery} onClick={()=>{setManualQuery("");manualInput.current?.focus()}}><X size={16}/></button></div>
+ <p className="text-xs text-slate-600">Pilih varian sesuai warna, ukuran, dan QC pada barang. Tidak ada penambahan otomatis.</p>
+ {manualQuery.trim()?<><p className="text-xs font-semibold text-teal-900">{manualMatches.length} hasil {manualMatches.length>30?"· persempit pencarian untuk hasil lain":""}</p>
+ <div className="max-h-72 overflow-y-auto space-y-2">{manualMatches.slice(0,30).map(r=><button key={key(r)} type="button" className="w-full text-left rounded-lg border bg-white p-3 hover:border-teal-700 focus-visible:ring-2 focus-visible:ring-teal-600 flex flex-wrap items-center gap-2" disabled={!canScan} onClick={()=>selectRow(r)}><span className="flex-1 min-w-[130px]"><b className="block break-words">{r.sku}</b><small className="block text-slate-600">{r.product} · {r.qc}</small></span><span className="text-right text-xs text-slate-600">Cadangan <b className="text-teal-900 block">{r.reserve??0} pcs</b></span><span className="font-semibold text-sm text-teal-800">{mode==="position"?"Pilih":"+1 pcs"}</span></button>)}</div>
+ {!manualMatches.length&&<div className="rounded-lg bg-white p-3 text-sm text-slate-600">Belum ditemukan untuk QC {qc}. Coba kode model, warna, atau nama yang lebih pendek.</div>}</>:<p className="text-sm text-slate-500">Ketik sebagian kode atau nama produk.</p>}</section>}
  {camera&&<div className={styles.camera}><CameraScanner onClose={()=>{setCamera(false);focus()}} onScan={raw=>{setCamera(false);scan(raw)}}/></div>}
  <div role="status" className={"rounded-lg p-3 text-sm "+(bad?"bg-amber-50 text-amber-900":"bg-teal-50 text-teal-900")}>{message}</div>
  {mode==="scan"?<><div className="flex flex-wrap justify-between items-center gap-2"><h2 className="font-bold">Barang yang dipajang · {selected?.code??"Pilih tiang"}</h2><button className={btn} disabled={!last||working} onClick={undo}><Undo2 size={16}/> Batalkan scan terakhir</button></div>{draft.length?<div className="divide-y border rounded-lg">{draft.map(d=><div key={key(d.row)} className="p-3 flex flex-wrap gap-2 items-center"><div className="flex-1 min-w-[140px]"><b>{d.row.sku}</b><small className="block text-slate-500">{d.row.product} · {d.row.qc}</small>{issue(d)&&<small className="text-amber-800">Saldo atau posisi berubah</small>}</div><span className="text-xs text-slate-500">Cadangan {rows.find(r=>key(r)===key(d.row))?.reserve??0}</span><b className="text-teal-800 min-w-[55px] text-right">{d.qty} pcs</b><button className={btn} disabled={working} aria-label={"Kurangi "+d.row.sku} onClick={()=>{changed(current.current.flatMap(x=>key(x.row)!==key(d.row)?[x]:x.qty>1?[{...x,qty:x.qty-1}]:[]));setLast("")}}>−1</button><button className={btn} disabled={working} aria-label={"Hapus "+d.row.sku} onClick={()=>{changed(current.current.filter(x=>key(x.row)!==key(d.row)));setLast("")}}><Trash2 size={15}/></button></div>)}</div>:<div className="text-center p-7 bg-slate-50 rounded-lg text-sm text-slate-500">Belum ada barang discan.</div>}
