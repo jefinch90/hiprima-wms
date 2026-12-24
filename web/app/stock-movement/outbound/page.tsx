@@ -198,7 +198,8 @@ export default function SmartOutbound(){
    const hits=await find(type,type==="sale"?channel:null,scope,search);const groups=new Map<string,Catalog[]>();for(const x of hits){const g=groups.get(x.variant_id)??[];g.push(x);groups.set(x.variant_id,g);}const rs=[...groups.values()].flatMap(g=>g.sort((a,b)=>Number(b.available)-Number(a.available)||a.rack.localeCompare(b.rack,undefined,{numeric:true})));setCatalog(rs);
    if(!rs.length)throw Error("Tidak ada stok "+qcLabel(searchQc)+" sesuai gudang/channel");
    if(scan){
-    const exact=rs.filter(x=>sameSkuCode(x.sku,search)||sameSkuCode(x.barcode,search));
+    let exact=rs.filter(x=>sameSkuCode(x.sku,search)||sameSkuCode(x.barcode,search));
+    if(!exact.length){const a=await db.rpc("wms_barcode_alias_resolve_v1",{p_code:search});if(!a.error&&typeof a.data==="string"&&!sameSkuCode(a.data,search))exact=rs.filter(x=>sameSkuCode(x.sku,a.data));}
     if(exact.length===1&&exact[0].qc==="NORMAL"){add(exact[0],true);}
     else if(exact.length===1&&exact[0].qc==="DEFECT")setSearchMessage("Stok Defect tersedia. Cocokkan kondisi fisik dan rak, lalu klik Tambah.");
     else if(exact.length>1)setSearchMessage("SKU tersedia dalam beberapa kondisi atau rak. Pilih QC dan rak sesuai barang fisik.");

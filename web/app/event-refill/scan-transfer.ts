@@ -1,13 +1,13 @@
-import {skuSearchKey} from "@/utils/sku-search";
+import {skuSearchKey,rowSkuMatches} from "@/utils/sku-search";
 import type {RefillRow} from "../pos-promos/EventRefillBoard";
-export type DraftLine={variant_id:string;from_location_id:string;qty:number;available:number;expected_display:number;sku:string;barcode?:string|null;qc:string;code:string;product:string;confirmed:boolean};
+export type DraftLine={variant_id:string;from_location_id:string;qty:number;available:number;expected_display:number;sku:string;barcode?:string|null;aliases?:string[];qc:string;code:string;product:string;confirmed:boolean};
 export type ScanChoice={row:RefillRow;rack:RefillRow["racks"][number]|null;remaining:number;reason:string};
 export const lineKey=(v:Pick<DraftLine,"variant_id"|"from_location_id">)=>v.variant_id+"|"+v.from_location_id;
 // Only ignore whitespace and letter case; preserve all digits and punctuation.
 const normalize=skuSearchKey;
 export function scanChoices(code:string,rows:RefillRow[],draft:DraftLine[]):ScanChoice[]{
  const value=normalize(code);if(!value)return [];
- const matched=rows.filter(r=>normalize(r.sku)===value||normalize(r.barcode)===value);
+ const matched=rows.filter(r=>rowSkuMatches(r,code));
  const unique=new Map<string,ScanChoice>();
  for(const row of matched){
   const racks=row.racks.length?row.racks:[null];
@@ -28,7 +28,7 @@ export function appendScan(draft:DraftLine[],choice:ScanChoice):DraftLine[]|null
   return draft.map((d,j)=>j===i?{...d,qty:d.qty+1,available:rack.qty}:d);
  }
  if(draft.length>=200)return null;
- return [{variant_id:row.variant,from_location_id:rack.id,qty:1,available:rack.qty,expected_display:row.display,sku:row.sku,barcode:row.barcode,qc:row.qc,code:rack.code,product:row.product,confirmed:true},...draft];
+ return [{variant_id:row.variant,from_location_id:rack.id,qty:1,available:rack.qty,expected_display:row.display,sku:row.sku,barcode:row.barcode,aliases:row.aliases,qc:row.qc,code:rack.code,product:row.product,confirmed:true},...draft];
 }
 export function scanLineIssue(d:DraftLine,rows:RefillRow[]):string{
  const row=rows.find(r=>r.variant===d.variant_id&&r.qc===d.qc);

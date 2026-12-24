@@ -1,4 +1,4 @@
-import {skuSearchKey,validSkuInput} from "@/utils/sku-search";
+import {rowSkuCodes,skuSearchKey,validSkuInput} from "@/utils/sku-search";
 import type {RefillRow} from "../pos-promos/EventRefillBoard";
 import type {DraftLine} from "./scan-transfer";
 export type QC="NORMAL"|"DEFECT";
@@ -42,7 +42,7 @@ export function parseImportSheets(sheets:{data:unknown[][]}[]):Imported{
 }
 const makeLine=(r:RefillRow,rack:RefillRow["racks"][number],qty:number):DraftLine=>({variant_id:r.variant,from_location_id:rack.id,qty,available:rack.qty,expected_display:r.display,sku:r.sku,barcode:r.barcode,qc:r.qc,product:r.product,code:rack.code,confirmed:false});
 export function importPlan(stage:ImportSession,rows:RefillRow[]):ImportGroup[]{
- const index=new Map<string,RefillRow[]>();for(const row of rows)for(const code of new Set([skuSearchKey(row.sku),skuSearchKey(row.barcode)])){if(!code)continue;index.set(code,[...(index.get(code)??[]),row]);}
+ const index=new Map<string,RefillRow[]>();for(const row of rows)for(const code of new Set(rowSkuCodes(row).map(skuSearchKey))){if(!code)continue;index.set(code,[...(index.get(code)??[]),row]);}
  const groups=stage.rows.map((input):ImportGroup=>{
   const qc=input.qc||stage.defaultQC;
   if(stage.posted[input.id])return {input,qc,posted:stage.posted[input.id],lines:[],issue:""};

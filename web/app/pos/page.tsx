@@ -356,6 +356,10 @@ export default function Store(){
    const skuRows=rows.filter(r=>sameSkuCode(r.sku,q));
    let exactRows=[...new Map([...barcodeRows,...skuRows].map(r=>[key(r),r])).values()];
    let mappedLegacy=false;
+   if(!exactRows.length&&rows.length&&(fromCamera||scanEnter||/[/-]/.test(q))){
+     const a=await db.rpc("wms_barcode_alias_resolve_v1",{p_code:q});if(token!==serial.current)return;
+     if(!a.error&&typeof a.data==="string"&&!sameSkuCode(a.data,q)){exactRows=rows.filter(r=>sameSkuCode(r.sku,a.data));mappedLegacy=exactRows.length>0;}
+   }
    // Legacy labels can contain spaces/hyphens unlike the canonical SKU.
    // The server checks uniqueness against the entire master, not the currently available search rows.
    if(!eventId&&!exactRows.length

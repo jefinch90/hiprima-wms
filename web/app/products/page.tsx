@@ -22,6 +22,7 @@ import {
 
 import { useRouter } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
+import BarcodeAliasEditor from "./BarcodeAliasEditor";
 import PriceStrategyV675 from "./PriceStrategyV675";
 import PriceApprovalV675 from "./PriceApprovalV675";
 import SmartLocationSettings from "../locations/SmartLocationSettings";
@@ -2288,6 +2289,7 @@ export default function ProductsPage() {
               <div className="grid gap-4 md:grid-cols-2"><label className="block"><span className="mb-2 block text-sm font-medium">Lifecycle Variant</span><select value={variantForm.lifecycle_status} onChange={(event) => setVariantForm((current) => { const lifecycle = event.target.value; return { ...current, lifecycle_status: lifecycle, is_active: lifecycle === "discontinued" ? false : current.is_active }; })} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm">{lifecycleOptionsForValue(variantForm.lifecycle_status).filter(option=>canManageMaster||option!=="discontinued").map((option) => <option key={option} value={option}>{VARIANT_LIFECYCLE_OPTIONS.includes(option) ? lifecycleLabel(option) : `Legacy: ${lifecycleLabel(option)}`}</option>)}</select><span className="mt-1 block text-xs text-slate-500">Draft = belum siap • Active = digunakan • Discontinued = dihentikan.</span></label><label className="flex items-center gap-3 rounded-xl border border-slate-200 p-4"><input type="checkbox" disabled={!canManageMaster||savingVariant} checked={variantForm.is_active} onChange={(event) => setVariantForm((current) => ({ ...current, is_active: event.target.checked }))} /><span><span className="block text-sm font-medium">Variant aktif</span><span className="block text-xs text-slate-500">ON = boleh dipakai transaksi baru. OFF = tidak dipakai transaksi baru; history tetap ada.</span></span></label></div>
 
               {role==="warehouse_manager"&&(variantForm.hpp.trim()||variantForm.selling_price.trim())&&<label className="block text-sm">Alasan pengajuan (nilai resmi tetap 0 sampai disetujui)<textarea required minLength={3} maxLength={500} className="mt-1 w-full rounded border p-2" value={priceProposalReason} onChange={e=>setPriceProposalReason(e.target.value)}/></label>}
+              {editingVariant && canManageMaster && <BarcodeAliasEditor key={editingVariant.variant_id} variant={editingVariant.variant_id} sku={editingVariant.sku} />}
               {editingVariant && canManageMaster && <SmartLocationSettings key={editingVariant.variant_id} initialSku={editingVariant.sku} initialVariantId={editingVariant.variant_id} />}
 
               <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end"><button type="button" disabled={savingVariant} onClick={() => setShowVariantEditor(false)} className="rounded-xl border border-slate-300 px-5 py-3 text-sm font-medium"><WmsActionIcon name="close"/>Batal</button><button type="submit" disabled={savingVariant} className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{savingVariant ? "Menyimpan..." : "Simpan Variant"}</button></div>

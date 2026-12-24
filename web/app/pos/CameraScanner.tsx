@@ -1,7 +1,7 @@
 "use client";
 import {ActionLabel} from "./ActionLabel";
 import {useEffect,useRef,useState} from "react";
-export function validCameraCode(value:string){return /^[A-Za-z0-9][A-Za-z0-9._ -]{0,79}$/.test(value.trim());}
+export function validCameraCode(value:string){return /^[A-Za-z0-9][A-Za-z0-9._ /-]{0,79}$/.test(value.trim());}
 type Caps=MediaTrackCapabilities & {focusMode?:string[];torch?:boolean;zoom?:{min:number;max:number;step?:number}};
 type Constraint=MediaTrackConstraintSet & {focusMode?:string;torch?:boolean;zoom?:number};
 type Settings=MediaTrackSettings & {zoom?:number;torch?:boolean};

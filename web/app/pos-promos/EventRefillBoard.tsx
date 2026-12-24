@@ -5,7 +5,7 @@ import {useEffect,useState} from "react";
 import {AlertCircle,ArrowRight,CheckCircle2,ClipboardList,Layers,ListChecks,Package,PackageCheck,RefreshCw,Truck,Undo2} from "lucide-react";
 import {WmsSearchField} from "@/components/wms/SearchControls";
 
-export type RefillRow={variant:string;sku:string;barcode?:string|null;product:string;brand:string;qc:"NORMAL"|"DEFECT";display:number;reserve?:number;main:number;shipping:number;receiving:number;blocked:number;sold:number;today_sold?:number;daily_avg?:number|null;display_position?:string;racks:{id:string;code:string;qty:number}[]};
+export type RefillRow={variant:string;sku:string;barcode?:string|null;aliases?:string[];product:string;brand:string;qc:"NORMAL"|"DEFECT";display:number;reserve?:number;main:number;shipping:number;receiving:number;blocked:number;sold:number;today_sold?:number;daily_avg?:number|null;display_position?:string;racks:{id:string;code:string;qty:number}[]};
 export type ReceiptReady={line:string;transfer:string;sku:string;qc:"NORMAL"|"DEFECT";qty:number;rack:string;displayQty?:number;reserveQty?:number};
 type Status="empty"|"low"|"incoming"|"ready"|"out"|"check";
 const labels:Record<Status,string>={empty:"Perlu display",low:"Perlu tambah",incoming:"Dalam proses",ready:"Cukup",out:"Habis total",check:"Periksa transfer"};

@@ -2,10 +2,10 @@
 import {useEffect,useRef,useState} from "react";
 import {ScanBarcode,Camera,Check,Undo2,AlertTriangle,ArrowLeft,RefreshCw,Search} from "lucide-react";
 import CameraScanner from "../../pos/CameraScanner";
-import {sameSkuCode,skuSearchKey,validSkuInput,skuCodeContains} from "@/utils/sku-search";
+import {rowSkuMatches,skuSearchKey,validSkuInput,skuCodeContains} from "@/utils/sku-search";
 import {eventRackLabel} from "@/utils/eventRackLabel";
 type Rack={id:string;code:string};
-type Line={id:string;variant:string;sku:string;barcode:string|null;qc:string;sent:number;received:number;remaining:number;from_rack:string;racks:Rack[]};
+type Line={id:string;variant:string;sku:string;barcode:string|null;aliases?:string[];qc:string;sent:number;received:number;remaining:number;from_rack:string;racks:Rack[]};
 type Data={status:string;can_act:boolean;reason:string|null;event:boolean;remaining:number;lines:Line[];ambiguous_codes?:string[]};
 type Row={qty:number;rack:string};
 type Draft={basis:number;rows:Record<string,Row>};
@@ -52,7 +52,7 @@ export default function SmartReceive({db,account,id,no,source,target,seed,enable
  }
  function pick(l:Line){if(blocked)return;setChoice([]);const row=draftRef.current?.rows[l.id];if(!row||l.remaining===0||row.qty>=l.remaining){setError("Baris ini sudah lengkap atau diterima. Jangan scan ulang.");focus();return;} if(mode==="group"){setGroup(l);setQty("");return;}change(l,{qty:row.qty+1},true);focus();}
  function scan(raw:string){if(blocked||choice.length||group)return;setText("");setError("");if(!validSkuInput(raw)){setError("Barcode tidak valid.");focus();return;}if(data?.ambiguous_codes?.includes(skuSearchKey(raw))){setError("Kode cocok dengan beberapa produk di master. Cek SKU dan barcode sebelum menerima.");focus();return;}
-  const matches=lines.filter(l=>sameSkuCode(l.sku,raw)||sameSkuCode(l.barcode,raw));if(!matches.length){setError("SKU tidak ada dalam dokumen kiriman ini.");focus();return;}
+  const matches=lines.filter(l=>rowSkuMatches(l,raw));if(!matches.length){setError("SKU tidak ada dalam dokumen kiriman ini.");focus();return;}
   if(new Set(matches.map(l=>l.variant)).size!==1){setError("Barcode ambigu. Gunakan SKU unik setelah cek label.");focus();return;}
   if(matches.length>1){setChoice(matches);return;}pick(matches[0]);}
  function undo(){if(blocked||!last||!draftRef.current)return;const l=lines.find(x=>x.id===last.id);if(l)change(l,last.previous);setLast(null);focus();}
