@@ -7,7 +7,7 @@ export type ActionItem={id:string;module:string;title:string;detail:string;scope
 type Snapshot={rows:ActionItem[];failures:string[];checked:string[];as_of:string;role:string;pos_store?:string|null;adjustment_warehouses?:{id:string;name:string}[]};
 type Model={data:Snapshot|null;items:ActionItem[];loading:boolean;error:boolean;refresh:()=>void};
 const Context=createContext<Model>({data:null,items:[],loading:true,error:false,refresh:()=>{}});
-const allowedLinks=new Set(["/pos/","/pos/?tindakan=koreksi","/pos/?persetujuan=1","/pos/?tindakan=pembatalan","/stock-movement/transfer/","/stock-movement/pantau-retur-vendor/","/stock-opname/","/products/","/event-refill/","/event-refill/?koreksi=1","/event-refill/?koreksiDisplay=1","/pos-promos/","/kelola-event/","/stock-movement/adjustment/"]);
+const allowedLinks=new Set(["/pos/","/pos/?tindakan=koreksi","/pos/?persetujuan=1","/pos/?tindakan=pembatalan","/stock-movement/transfer/","/stock-movement/pantau-retur-vendor/","/stock-opname/","/products/","/event-refill/","/event-refill/?koreksi=1","/event-refill/?koreksiDisplay=1","/event-refill/?koreksiCepat=1","/pos-promos/","/kelola-event/","/stock-movement/adjustment/"]);
 function validRow(a:ActionItem){return a&&typeof a.id==="string"&&["Segera","Terlambat","Menunggu"].includes(a.state)&&(allowedLinks.has(a.href)||/^\/pos\/\?event=[0-9a-f-]{36}$/i.test(a.href));}
 export function ActionCenterProvider({children}:{children:ReactNode}){
  const db=useMemo(()=>createClient(),[]);const [data,setData]=useState<Snapshot|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(false),[local,setLocal]=useState<ActionItem[]>([]);
