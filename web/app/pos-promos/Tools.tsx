@@ -153,42 +153,59 @@ function Preview({rows,status="Draf",searchable=false,catalog=[]}:{rows:Line[];s
 }
 function EventPriceCorrection({store,id,lines,onSaved}:{store:string;id:string;lines:Line[];onSaved:()=>Promise<void>}){
  const db=useMemo(()=>createClient(),[]),gate=useRef(false);
- const [q,setQ]=useState(''),[selected,choose]=useState(''),[amount,setAmount]=useState(''),[reason,setReason]=useState(''),[busy,setBusy]=useState(false),[notice,say]=useState('');
- const exact=lines.find(x=>x.id+'|'+x.qc===selected);
+ const [q,setQ]=useState(''),[qc,setQc]=useState(''),[picked,choose]=useState<Record<string,Line>>({}),[amount,setAmount]=useState(''),[reason,setReason]=useState(''),[busy,setBusy]=useState(false),[notice,say]=useState('');
+ const keyOf=(x:Line)=>x.id+'|'+x.qc;
  const searchKey=compactEventSku(q);
- const matches=searchKey.length>=2?lines.filter(x=>compactEventSku(x.sku).includes(searchKey)).sort((a,b)=>Number(compactEventSku(b.sku)===searchKey)-Number(compactEventSku(a.sku)===searchKey)||a.sku.localeCompare(b.sku)||a.qc.localeCompare(b.qc)):[];
- const rows=matches.slice(0,30);
- const price=Number(wholeRupiahInput(amount)??'NaN');
- const valid=!!exact&&Number.isSafeInteger(price)&&price>0&&price<exact.master&&price!==exact.price&&reason.trim().length>=3;
+ const matches=useMemo(()=>searchKey.length>=2?lines.filter(x=>(!qc||x.qc===qc)&&compactEventSku(x.sku).includes(searchKey)).sort((a,b)=>Number(compactEventSku(b.sku)===searchKey)-Number(compactEventSku(a.sku)===searchKey)||a.sku.localeCompare(b.sku)||a.qc.localeCompare(b.qc)):[],[searchKey,qc,lines]);
+ const selected=Object.values(picked),selectedCount=selected.length;
+ const unselected=matches.filter(x=>!picked[keyOf(x)]),allPicked=!!matches.length&&!unselected.length;
+ const price=Number(wholeRupiahInput(amount)??'NaN'),priceOK=Number.isSafeInteger(price)&&price>0&&price<=1000000000;
+ const active=new Map(lines.map(x=>[keyOf(x),x]));
+ const check=(x:Line)=>{const now=active.get(keyOf(x));if(!now||now.price!==x.price||now.master!==x.master)return 'Harga berubah · pilih ulang';if(!priceOK)return '';if(price>=x.master)return 'Harus di bawah harga master';if(price===x.price)return 'Sudah sama';return '';};
+ const invalid=selected.filter(x=>check(x)&&check(x)!=='Sudah sama'),unchanged=selected.filter(x=>check(x)==='Sudah sama');
+ const changed=selected.filter(x=>!check(x)),ready=priceOK&&changed.length>0&&!invalid.length&&reason.trim().length>=3&&reason.trim().length<=200;
+ const range=selected.length?(Math.min(...selected.map(x=>x.price))===Math.max(...selected.map(x=>x.price))?money(selected[0].price):money(Math.min(...selected.map(x=>x.price)))+' – '+money(Math.max(...selected.map(x=>x.price)))):'—';
+ useEffect(()=>{choose({});setQ('');setQc('');setAmount('');setReason('');say('');},[id,store]);
+ function toggle(x:Line){choose(old=>{const next={...old},k=keyOf(x);if(next[k])delete next[k];else if(Object.keys(next).length<100)next[k]=x;return next;});}
+ function toggleAll(){if(!matches.length||(!allPicked&&selectedCount+unselected.length>100))return;choose(old=>{const next={...old};matches.forEach(x=>{const k=keyOf(x);if(allPicked)delete next[k];else if(!next[k])next[k]=x;});return next;});}
  async function save(){
-  if(!exact||!valid||gate.current||!confirm(exact.sku+' · '+exact.qc+': '+money(exact.price)+' → '+money(price)+'. Tag fisik harus sesuai sebelum barang dijual. Lanjutkan?'))return;
+  if(!ready||gate.current||!confirm('Ubah '+changed.length+' harga Event menjadi '+money(price)+' per pcs? '+(unchanged.length?unchanged.length+' harga sudah sama, dilewati. ':'')+'Hanya SKU × QC terpilih berubah. Perbarui tag fisik sebelum dijual.'))return;
   gate.current=true;setBusy(true);say('');
   try{
-   const r=await db.rpc('wms_clearance_reprice_v1',{op:'change',p:{id,store,variant:exact.id,qc:exact.qc,previous:exact.price,price,reason:reason.trim()}});
+   const r=await db.rpc('wms_clearance_batch_reprice_v1',{p:{id,store,price,reason:reason.trim(),rows:changed.map(x=>({variant:x.id,qc:x.qc,previous:x.price}))}});
    if(r.error)throw Error(r.error.message);
-   setAmount('');setReason('');choose('');say('Harga Event tersimpan. Cocokkan tag fisik sebelum barang dijual.');
+   if(r.data?.count!==changed.length||r.data?.price!==price)throw Error('Status simpan belum terverifikasi. Muat ulang daftar sebelum mencoba lagi.');
+   say(changed.length+' harga Event berhasil disimpan. '+(unchanged.length?unchanged.length+' harga sama dilewati. ':'')+'Cocokkan tag fisik sebelum dijual.');
+   choose({});setAmount('');setReason('');
    await onSaved();
-  }catch(e){say(e instanceof Error?e.message:'Harga belum bisa dikoreksi. Muat ulang daftar sebelum mencoba lagi.');}
+  }catch(e){say(e instanceof Error?e.message:'Status simpan belum terverifikasi. Muat ulang daftar sebelum mencoba lagi.');}
   finally{gate.current=false;setBusy(false);}
  }
  return <div className="ceManageGrid">
   <section className="ceManageCard">
    <h3>1. Pilih SKU dan kondisi</h3>
-   <label className="ceManageLabel">Cari SKU<WmsSearchField aria-label="Cari SKU koreksi harga" disabled={busy} value={q} placeholder="Contoh: T142 atau T142-Coffee" onChange={e=>{setQ(e.target.value);choose('');setAmount('');setReason('');}} onClear={()=>{setQ('');choose('');setAmount('');setReason('');}}/></label>
-   <p className="ceManageSub" role="status">{searchKey.length<2?'Ketik minimal 2 karakter untuk mencari harga yang telah disetujui.':matches.length?matches.length+' harga ditemukan · pilih SKU dan kondisi yang sesuai.':'Tidak ada SKU dalam daftar harga Event. Cek kode atau Tambah SKU Susulan.'}</p>
-   {rows.length>0&&<div className="ceManageResults">{rows.map(x=>{const k=x.id+'|'+x.qc;return <button type="button" aria-pressed={selected===k} key={k} disabled={busy} className={'ceManageResult '+(selected===k?'chosen':'')} onClick={()=>{choose(k);setAmount('');setReason('');}}><span className="flex flex-wrap items-center gap-2"><b>{x.sku}</b><QcBadge qc={x.qc}/></span><span>{money(x.price)} · {selected===k?'Dipilih':'Pilih'}</span></button>})}</div>}
-   {matches.length>rows.length&&<small>Menampilkan 30 hasil pertama, ketik SKU lebih lengkap.</small>}
-   {exact&&<><div className="ceManageSelected"><span><b>{exact.sku}</b><QcBadge qc={exact.qc}/></span><span className="text-right"><small>Harga Event saat ini</small><b className="block text-lg">{money(exact.price)}</b></span></div><h3 className="mt-4">2. Masukkan perubahan</h3>
-    <label className="ceManageLabel">Harga akhir baru per pcs<RupiahInput className={input} aria-label="Harga akhir baru" value={amount} disabled={busy} onValue={setAmount}/></label>
+   <div className="mt-3 flex flex-wrap gap-2 items-end"><label className="ceManageLabel flex-1 min-w-[180px]">Cari SKU<WmsSearchField aria-label="Cari SKU koreksi harga" disabled={busy} value={q} placeholder="Contoh: T298 atau T298Black" onChange={e=>setQ(e.target.value)} onClear={()=>setQ('')}/></label><label className="ceManageLabel">Kondisi<select aria-label="Filter kondisi koreksi harga" className={input} disabled={busy} value={qc} onChange={e=>setQc(e.target.value)}><option value="">Semua kondisi</option><option value="NORMAL">Normal</option><option value="DEFECT">Defect</option></select></label></div>
+   <p className="ceManageSub" role="status">{searchKey.length<2?'Ketik minimal 2 karakter untuk mencari harga yang telah disetujui.':matches.length?matches.length+' harga ditemukan · pilih beberapa atau semua hasil.':'Tidak ada SKU dalam daftar harga Event. Cek kode atau Tambah SKU Susulan.'}</p>
+   <div className="mt-3 flex flex-wrap justify-between items-center gap-2">
+     <button type="button" className={secondary} disabled={busy||!matches.length||(!allPicked&&selectedCount+unselected.length>100)} onClick={toggleAll}><CheckCircle2 className="inline mr-1" size={16}/>{allPicked?'Lepas semua hasil':'Pilih semua '+matches.length+' hasil'}</button>
+     <span className="font-semibold text-teal-800">{selectedCount}/100 dipilih</span>
+     <button type="button" disabled={busy||!selectedCount} className={secondary} onClick={()=>choose({})}>Kosongkan pilihan</button>
+   </div>
+   {!allPicked&&selectedCount+unselected.length>100&&<p className="ceManageWarn">Maksimal 100 harga per batch. Persempit pencarian atau kurangi pilihan.</p>}
+   {matches.length>0&&<div className="ceManageResults" aria-label="Hasil pencarian harga">{matches.map(x=>{const k=keyOf(x);return <label key={k} className={'ceManageResult cursor-pointer '+(picked[k]?'chosen':'')}><span className="flex flex-wrap items-center gap-2"><input type="checkbox" aria-label={'Pilih '+x.sku+' '+x.qc} checked={!!picked[k]} disabled={busy||(!picked[k]&&selectedCount>=100)} onChange={()=>toggle(x)}/><b>{x.sku}</b><QcBadge qc={x.qc}/></span><span>{money(x.price)}</span></label>})}</div>}
+   {selectedCount>0&&<><h3 className="mt-4">2. Atur harga baru</h3>
+    <label className="ceManageLabel">Harga akhir baru untuk semua pilihan<RupiahInput className={input} aria-label="Harga akhir baru" value={amount} disabled={busy} onValue={setAmount}/></label>
     <label className="ceManageLabel">Alasan koreksi<input className={input} disabled={busy} value={reason} maxLength={200} onChange={e=>setReason(e.target.value)} placeholder="Alasan perubahan harga"/></label>
-    <p className="ceManageWarn"><ShieldCheck size={17}/> Pastikan tag fisik diperbarui sebelum barang dijual. Struk lama tidak ikut berubah.</p></>}
+    <h3 className="mt-4">3. Periksa pilihan ({selectedCount})</h3>
+    <div className="ceManageScroll" style={{maxHeight:230}}><table className="w-full text-sm text-left"><thead className="sticky top-0 bg-white"><tr>{['SKU × QC','Lama','Baru','Status',''].map((t,i)=><th key={i}>{t}</th>)}</tr></thead><tbody>{selected.map(x=><tr key={keyOf(x)}><td><b>{x.sku}</b><br/><QcBadge qc={x.qc}/></td><td>{money(x.price)}</td><td>{priceOK?money(price):'—'}</td><td className={check(x)&&check(x)!=='Sudah sama'?'text-red-700':'text-teal-800'}>{check(x)||(priceOK?'Siap':'Isi harga')}</td><td><button className="text-slate-600" type="button" aria-label={'Hapus pilihan '+x.sku+' '+x.qc} disabled={busy} onClick={()=>toggle(x)}><X size={16}/></button></td></tr>)}</tbody></table></div>
+    <p className="ceManageWarn"><ShieldCheck size={17}/> Perbarui tag fisik sebelum barang dijual. Struk lama tidak ikut berubah.</p></>}
    {notice&&<p className="ceManageNotice" role="status">{notice}</p>}
   </section>
-  <section className="ceManageCard ceManageSummary"><h3>Ringkasan perubahan</h3><div className="ceManageHero"><small>Harga akhir baru</small><strong>{exact&&price>0?money(price):'—'}</strong><small>{exact?exact.sku+' · '+exact.qc:'Pilih SKU dan kondisi'}</small></div>
-   {exact&&<div className="ceManageDiff"><span>Harga sebelumnya</span><b>{money(exact.price)}</b><span>Selisih</span><b>{price>0?(price-exact.price<0?'−':'+')+money(Math.abs(price-exact.price)):'—'}</b></div>}
-   <div className="ceManageRules"><p><ShieldCheck size={16}/>Harga master tetap</p><p><CheckCircle2 size={16}/>Hanya SKU × QC terpilih</p><p><CheckCircle2 size={16}/>Perubahan tercatat di histori</p></div>
+  <section className="ceManageCard ceManageSummary"><h3>Ringkasan perubahan</h3><div className="ceManageHero"><small>Harga akhir baru per pcs</small><strong>{priceOK&&selectedCount?money(price):'—'}</strong><small>{selectedCount} SKU × QC dipilih</small></div>
+   <div className="ceManageDiff"><span>Harga sebelumnya</span><b>{range}</b><span>Normal</span><b>{selected.filter(x=>x.qc==='NORMAL').length}</b><span>Defect</span><b>{selected.filter(x=>x.qc==='DEFECT').length}</b><span>Siap diubah</span><b>{priceOK?changed.length:0}</b><span>Sudah sama · dilewati</span><b>{unchanged.length}</b><span>Perlu diperiksa</span><b className={invalid.length?'text-red-700':''}>{invalid.length}</b></div>
+   <div className="ceManageRules"><p><ShieldCheck size={16}/>Harga master tetap</p><p><CheckCircle2 size={16}/>Hanya SKU × QC terpilih</p><p><CheckCircle2 size={16}/>Satu batch: semua valid atau tidak ada perubahan</p><p><CheckCircle2 size={16}/>Histori masing-masing SKU tersimpan</p></div>
   </section>
-  {exact&&<div className="ceManageFooter"><div><b>Periksa harga baru dan alasan</b><small>Hanya mengubah SKU × QC ini.</small></div><button type="button" className={primary+' ceManageAction'} disabled={!valid||busy} onClick={()=>void save()}><CheckCircle2 size={18}/>Simpan koreksi harga</button></div>}
+  {selectedCount>0&&<div className="ceManageFooter"><div><b>{invalid.length?'Periksa '+invalid.length+' harga bermasalah':priceOK&&changed.length?changed.length+' harga akan dikoreksi':'Periksa harga baru dan alasan'}</b><small>Pilihan tetap tersimpan saat pencarian berubah.</small></div><button type="button" className={primary+' ceManageAction'} disabled={!ready||busy} onClick={()=>void save()}><CheckCircle2 size={18}/>{busy?'Memeriksa…':'Simpan '+(priceOK?changed.length:selectedCount)+' koreksi harga'}</button></div>}
  </div>;
 }
 function QcBadge({qc}:{qc:string}){return <span className={'ceManageQC '+(qc==='NORMAL'?'normal':'defect')}>{qc}</span>}
