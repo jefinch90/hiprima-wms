@@ -71,11 +71,11 @@ export default function EventDisplayScan({rows,locations,positions,working,canWo
   }
   if(p&&p.location!==location){say(r.sku+" sudah berada di "+p.code+". Refill ke posisi yang sama atau ubah posisi dulu.",true);focus();return}
   if(!p&&r.display>0){say("SKU sudah terpajang. Catat posisi barang yang sudah ada terlebih dahulu.",true);focus();return}
-  if(r.blocked||r.shipping||r.receiving){say("SKU masih dalam proses atau koreksi. Periksa status dahulu.",true);focus();return}
+  if(r.blocked){say("SKU memiliki stok tertahan/koreksi. Periksa status dahulu.",true);focus();return}
   if((r.reserve??0)<(old?.qty??0)+1){setShortage(r);say("Saldo Cadangan Lt. 3 tidak cukup. Jika fisik berbeda, gunakan Koreksi Qty.",true);focus();return}
   if(!old&&current.current.length>=200){say("Maksimal 200 SKU × QC per sesi. Review lalu posting dulu.",true);return}
   if(old&&r.display>old.expected_display){say("Saldo display bertambah. Periksa ulang draf.",true);return}
-  changed(old?current.current.map(d=>key(d.row)===key(r)?{...d,qty:d.qty+1}:d):[{row:r,qty:1,expected_display:r.display},...current.current]);setLast(key(r));setQuery("");setManual(false);setManualQuery("");say(r.sku+" · "+r.qc+" · +1 pcs · "+selected!.code);focus()
+  changed(old?current.current.map(d=>key(d.row)===key(r)?{...d,qty:d.qty+1}:d):[{row:r,qty:1,expected_display:r.display},...current.current]);setLast(key(r));setQuery("");setManual(false);setManualQuery("");say(r.sku+" · "+r.qc+" · +1 pcs · "+selected!.code+(r.shipping||r.receiving?" · Hanya saldo Lt.3; kiriman belum dihitung":""));focus()
  }
  function adjustQty(d:Line,n:number){
   if(working||!canWork)return false;const live=rows.find(r=>key(r)===key(d.row));
@@ -90,7 +90,7 @@ export default function EventDisplayScan({rows,locations,positions,working,canWo
   if(!r)return "SKU / QC tidak tersedia di Event";
   if(p&&p.location!==location)return "Sudah tercatat di "+p.code+" · tujuan "+selected.code;
   if(!p&&r.display>0)return "Sudah ada di display, posisi belum tercatat";
-  if(r.blocked||r.receiving||r.shipping)return "Masih ada proses stok atau koreksi";
+  if(r.blocked)return "Ada stok tertahan/koreksi. Periksa status terlebih dahulu";
   if((r.reserve??0)<d.qty)return "Cadangan tersisa "+(r.reserve??0)+" pcs, draf "+d.qty+" pcs";
   if(r.display>d.expected_display)return "Saldo display bertambah · cek fisik sebelum lanjut";
   return "";

@@ -40,7 +40,7 @@ export default function EventAutoRefill({storage,rows,locations,positions,workin
   if((p?.location??null)!==d.expected_position)return "Posisi berubah"+(p?" ke "+p.code:"")+". Hapus baris ini lalu scan ulang setelah cek fisik.";
   if(p&&p.location!==d.position)return "Tujuan berbeda dari posisi "+p.code;
   if(!p&&r.display>0)return "Sudah dipajang tetapi posisi belum tercatat. Gunakan Catat / ubah posisi.";
-  if(r.blocked||r.receiving||r.shipping)return "Masih ada proses stok atau koreksi";
+  if(r.blocked)return "Ada stok tertahan/koreksi. Periksa status terlebih dahulu";
   if((r.reserve??0)<d.qty)return "Cadangan tersisa "+fmt(r.reserve??0)+" pcs";
   if(r.display>d.expected_display)return "Saldo display bertambah. Periksa ulang";
   if(!d.position)return allowMissing?"":"Pilih tiang untuk display pertama";
@@ -54,7 +54,7 @@ export default function EventAutoRefill({storage,rows,locations,positions,workin
   const error=issue(d,true);if(error){say(r.sku+" · "+error,true);setChoose([]);setManual(false);setQuery("");focus();return}
   if(!old&&cur.current.length>=200){say("Maksimal 200 SKU × kondisi per draf.",true);return}
   changed(old?cur.current.map(x=>key(x)===key(r)?d:x):[d,...cur.current]);setLast(key(d));setChoose([]);setManual(false);setQuery("");
-  say(r.sku+" · +1 pcs · "+(loc.get(d.position)?.code??"Pilih tiang pertama"));focus()
+  say(r.sku+" · +1 pcs · "+(loc.get(d.position)?.code??"Pilih tiang pertama")+(r.shipping||r.receiving?" · Hanya saldo Lt.3; kiriman belum dihitung":""));focus()
  }
  function scan(raw:string){
   if(!enabled||choose.length)return;const found=rows.filter(r=>rowSkuMatches(r,raw));
