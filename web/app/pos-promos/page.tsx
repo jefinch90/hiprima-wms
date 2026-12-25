@@ -118,7 +118,7 @@ function PromoEditor({actor,eventOnly}:{actor:string;eventOnly:boolean}){
  const load=useCallback(async()=>{
   const ticket=++seq.current;
   try{
-   const {data,error}=await db.rpc("wms_pos_promo_pilot",{op:"list",p:{}});
+   const {data,error}=await db.rpc(eventOnly?"wms_event_price_access_v1":"wms_pos_promo_pilot",{op:"list",p:{}});
    if(ticket!==seq.current)return;
    if(error||!data?.store||!Array.isArray(data.rows))throw Error();
    if(store.current&&store.current!==data.store){
@@ -128,7 +128,7 @@ function PromoEditor({actor,eventOnly}:{actor:string;eventOnly:boolean}){
    setBoard(data);
    setNotice(old=>old===unavailable?"":old);
   }catch{if(ticket===seq.current){setBoard(undefined);setNotice(unavailable)}}
- },[db]);
+ },[db,eventOnly]);
  useEffect(()=>{
   void load();
   const timer=setInterval(()=>{if(!saving.current)void load()},30000);
