@@ -1,4 +1,4 @@
-const displayPattern=/^D1-(?:T(?:0[1-9]|1[0-8])|DINDING|RAK-HITAM|P0[1-5])$/i;
+const displayPattern=/^D1-(?:T(?:0[1-9]|[1-9][0-9]+)|DINDING|RAK-HITAM|P0[1-5])$/i;
 export type RackRow={variant:string;location:string;rack:string;source:string;qty:number;price:number};
 export type RackLine=RackRow&{count:number};
 export const rackKey=(r:RackRow)=>r.variant+":"+r.location;
