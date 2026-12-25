@@ -8,6 +8,7 @@ type Snapshot={rows:ActionItem[];failures:string[];checked:string[];as_of:string
 type Model={data:Snapshot|null;items:ActionItem[];loading:boolean;error:boolean;refresh:()=>void};
 const Context=createContext<Model>({data:null,items:[],loading:true,error:false,refresh:()=>{}});
 const allowedLinks=new Set(["/pos/","/pos/?tindakan=koreksi","/pos/?persetujuan=1","/pos/?tindakan=pembatalan","/stock-movement/transfer/","/stock-movement/pantau-retur-vendor/","/stock-opname/","/products/","/event-refill/","/event-refill/?koreksi=1","/event-refill/?koreksiDisplay=1","/event-refill/?koreksiCepat=1","/pos-promos/","/kelola-event/","/stock-movement/adjustment/"]);
+const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function validRow(a:ActionItem){return a&&typeof a.id==="string"&&["Segera","Terlambat","Menunggu"].includes(a.state)&&(allowedLinks.has(a.href)||/^\/pos\/\?event=[0-9a-f-]{36}$/i.test(a.href));}
 export function ActionCenterProvider({children}:{children:ReactNode}){
  const db=useMemo(()=>createClient(),[]);const [data,setData]=useState<Snapshot|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(false),[local,setLocal]=useState<ActionItem[]>([]);
@@ -29,11 +30,12 @@ export function ActionCenterProvider({children}:{children:ReactNode}){
     }}catch{/* No usable local entry. */}
    }
    for(const w of snapshot.adjustment_warehouses||[]){
+    if(!uuidPattern.test(w.id))continue;
     try{const draft=JSON.parse(localStorage.getItem("wms-adjustment-v64:"+actor.current+":"+w.id)||"null");
-     if(draft?.pending?.p_warehouse_id===w.id&&typeof draft.pending.p_request_id==="string"){
-      own.push({id:"adjustment:"+draft.pending.p_request_id,module:"Penyesuaian Stok",title:"Penyesuaian tertunda di perangkat ini",detail:"Periksa status permintaan yang sama. Jangan membuat pengajuan ulang.",scope:w.name,state:"Segera",at:"",pic:"Anda",mine:true,action:"Buka penyesuaian",href:"/stock-movement/adjustment/",kind:"adjustment"});
+     if(draft?.pending?.p_warehouse_id===w.id&&typeof draft.pending.p_request_id==="string"&&uuidPattern.test(draft.pending.p_request_id)){
+      own.push({id:"adjustment:"+draft.pending.p_request_id,module:"Penyesuaian Stok",title:"Penyesuaian tertunda di perangkat ini",detail:"Periksa status permintaan yang sama. Jangan membuat pengajuan ulang.",scope:w.name,state:"Segera",at:"",pic:"Anda",mine:true,action:"Buka penyesuaian",href:"/stock-movement/adjustment/?adjustmentWarehouse="+encodeURIComponent(w.id)+"&adjustmentRequest="+encodeURIComponent(draft.pending.p_request_id),kind:"adjustment"});
      }else if(Array.isArray(draft?.rows)&&draft.rows.length&&typeof draft.date==="string"&&draft.date<new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())){
-      own.push({id:"adjustment-draft:"+w.id,module:"Penyesuaian Stok",title:"Draf penyesuaian perlu dicek ulang",detail:"Saldo bisa berubah. Perbarui saldo dan cocokkan fisik.",scope:w.name,state:"Menunggu",at:"",pic:"Anda",mine:true,action:"Buka draf",href:"/stock-movement/adjustment/",kind:"adjustment"});
+      own.push({id:"adjustment-draft:"+w.id,module:"Penyesuaian Stok",title:"Draf penyesuaian perlu dicek ulang",detail:"Saldo bisa berubah. Perbarui saldo dan cocokkan fisik.",scope:w.name,state:"Menunggu",at:"",pic:"Anda",mine:true,action:"Buka draf",href:"/stock-movement/adjustment/?adjustmentWarehouse="+encodeURIComponent(w.id)+"&adjustmentDraft=1",kind:"adjustment"});
      }
     }catch{/* No usable local draft. */}
    }
