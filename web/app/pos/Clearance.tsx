@@ -64,7 +64,7 @@ export default function Clearance({id,store,identity,cashierName,style,toggle,fu
  async function call(op:string,more:object={}){
   const u=await db.auth.getUser();if(u.data.user?.id+":"+store!==identity)throw Error("Sesi berubah. Muat ulang.");
   const p={id,store,shift:desk?.shift,...more};
-  const r=op==="original"?await db.rpc("wms_clearance_original_v1",{p}):op==="price_review"?await db.rpc("wms_clearance_reprice_v1",{op:"cart",p}):await db.rpc("wms_clearance_v3",{op,p});
+  const r=op==="original"?await db.rpc("wms_clearance_original_v1",{p}):op==="manual_search"?await db.rpc("wms_clearance_manual_search_v1",{p}):op==="price_review"?await db.rpc("wms_clearance_reprice_v1",{op:"cart",p}):await db.rpc("wms_clearance_v3",{op,p});
   if(r.error||!r.data)throw Error(r.error?.message||"Status belum pasti. Jangan terima pembayaran ulang.");return r.data;
  }
  function remember(req:string){try{localStorage.setItem(storage,req);if(localStorage.getItem(storage)!==req)throw Error()}catch{throw Error("Penyimpanan transaksi tidak tersedia. Jangan terima pembayaran.")}}
@@ -78,14 +78,14 @@ export default function Clearance({id,store,identity,cashierName,style,toggle,fu
  async function refresh(){const d=await call("desk") as Desk;setDesk(d);if(d.attempt)accept({attempt:d.attempt});return d;}
  async function run(job:()=>Promise<unknown>){if(gate.current)return;gate.current=true;setBusy(true);setMsg("");try{await job()}catch(e){setMsg(e instanceof Error?e.message:"Periksa status bersama PIC.")}finally{setBusy(false);gate.current=false;}}
  useEffect(()=>{void run(async()=>{const saved=localStorage.getItem(storage);if(saved)setUncertain(saved);const d=await refresh();if(!saved&&!d.attempt){try{const last=sessionStorage.getItem(storage+":panel")??"";if(["Lainnya","Shift","Riwayat","Struk"].includes(last)||d.boss&&["Laporan penjualan","Persetujuan","Pembatalan tertunda"].includes(last))setPanel(last);}catch{}}if(saved&&!d.attempt){const r=await call("status",{request:saved});if(r.unknown){setMsg("Request belum tercatat. Hubungi PIC; pastikan tidak ada pembayaran.");}else accept(r);}});},[storage]);
- function search(raw:string,auto=false){
+ function search(raw:string,auto=false,fromCamera=false){
   if(!raw.trim()||blocked||gate.current||!desk?.active||!desk.shift||panel||step!==0&&auto)return;
   const q=skuSearchKey(raw).toUpperCase(),token=++serial.current;setRows([]);setQuery(raw);setScanNotice("");
   void run(async()=>{if(!/^EV-[A-F0-9]{18}$/.test(q)){
-   const result=await call("original",{q:raw.trim()}) as {status:string;rows:Item[]};
+   const result=await call(fromCamera?"original":"manual_search",{q:raw.trim()}) as {status:string;rows:Item[]};
    if(token!==serial.current)return;
-   if(result.status!=="match")throw Error(result.status==="ambiguous"?"Barcode cocok ke beberapa SKU. Minta PIC cek label.":result.status==="unknown"?"Barcode atau SKU tidak ditemukan.":"SKU tidak terdaftar di Event.");
-   setRows(result.rows);setScanNotice("Baca kondisi di tag fisik sebelum memilih.");
+   if(result.status!=="match"&&result.status!=="partial")throw Error(result.status==="ambiguous"?"Barcode cocok ke beberapa SKU. Minta PIC cek label.":result.status==="too_many"?"Hasil terlalu banyak. Tambahkan kode, nama, atau warna produk.":result.status==="too_short"?"Ketik minimal 2 karakter kode atau nama produk.":result.status==="unknown"?(fromCamera?"Barcode atau SKU tidak ditemukan.":"Produk Event tidak ditemukan. Coba kode atau nama lain."):"SKU tidak terdaftar di Event.");
+   setRows(result.rows);setScanNotice(result.status==="partial"?"Pencarian manual · pilih varian dan kondisi sesuai tag fisik.":"Baca kondisi di tag fisik sebelum memilih.");
    return;
   }
    const items=await call("search",{q}) as Item[];if(token!==serial.current)return;
@@ -158,8 +158,8 @@ export default function Clearance({id,store,identity,cashierName,style,toggle,fu
  {!desk?.shift&&<div className="banner shiftStart"><div><b>{slotsFull?"Dua POS Event sedang digunakan":"Shift belum dibuka"}</b><p>{slotsFull?"Tunggu kasir sebelumnya menutup shift. Cek ketersediaan sebelum buka shift.":"Buka shift Event dengan modal awal aktual sebelum menerima pembayaran."}</p></div>{slotsFull?<button type="button" disabled={busy} onClick={()=>void run(refresh)}><ActionLabel icon="refresh">Cek ketersediaan POS</ActionLabel></button>:<button type="button" disabled={busy||!desk?.active} onClick={()=>openPanel("Shift")}><ActionLabel icon="open">Buka shift</ActionLabel></button>}</div>}
  <CashierSteps step={step} go={navigate} disabled={i=>busy||i===2&&!cart.length}/>
  <div className="panels"><section>{!cart.length&&<div className="eventWelcome"><WelcomeReminder/></div>}<div className="row scanHeading"><h2>Scan barcode produk</h2><button type="button" className="light cameraTrigger" aria-haspopup="dialog" disabled={blocked||!desk?.active||!desk.shift} onClick={()=>{setStep(0);setCamera(true);}}><Camera size={17} aria-hidden="true"/> Scan kamera</button></div>
- {camera&&<CameraScanner onClose={()=>{setCamera(false);requestAnimationFrame(()=>scan.current?.focus());}} onScan={v=>{setCamera(false);search(v,true);}}/>}
- <form onSubmit={e=>{e.preventDefault();search(query);}}><WmsSearchField ref={scan} autoFocus aria-label="Barcode atau SKU produk" placeholder="Scan barcode asli atau ketik SKU" enterKeyHint="search" value={query} maxLength={80} disabled={blocked||!desk?.active||!desk?.shift} onKeyDown={e=>{if(e.key==="Enter"&&!e.nativeEvent.isComposing){e.preventDefault();if(!e.repeat)search(query,true);}}} onChange={e=>{serial.current++;setQuery(e.target.value);setRows([]);setScanNotice("");}} onClear={()=>{serial.current++;setQuery("");setRows([]);setScanNotice("");}}/><button disabled={blocked||!desk?.shift||!query.trim()}><ActionLabel icon="search">Cari</ActionLabel></button><button type="button" className="light resetSearch" disabled={blocked} onClick={()=>{serial.current++;setQuery("");setRows([]);setScanNotice("");scan.current?.focus();}}><ActionLabel icon="reset">Reset</ActionLabel></button></form>
+ {camera&&<CameraScanner onClose={()=>{setCamera(false);requestAnimationFrame(()=>scan.current?.focus());}} onScan={v=>{setCamera(false);search(v,true,true);}}/>}
+ <form onSubmit={e=>{e.preventDefault();search(query);}}><WmsSearchField ref={scan} autoFocus aria-label="Barcode atau SKU produk" placeholder="Barcode, SKU, kode atau nama produk" enterKeyHint="search" value={query} maxLength={80} disabled={blocked||!desk?.active||!desk?.shift} onKeyDown={e=>{if(e.key==="Enter"&&!e.nativeEvent.isComposing){e.preventDefault();if(!e.repeat)search(query,true);}}} onChange={e=>{serial.current++;setQuery(e.target.value);setRows([]);setScanNotice("");}} onClear={()=>{serial.current++;setQuery("");setRows([]);setScanNotice("");}}/><button disabled={blocked||!desk?.shift||!query.trim()}><ActionLabel icon="search">Cari</ActionLabel></button><button type="button" className="light resetSearch" disabled={blocked} onClick={()=>{serial.current++;setQuery("");setRows([]);setScanNotice("");scan.current?.focus();}}><ActionLabel icon="reset">Reset</ActionLabel></button></form>
  {scanNotice&&<p role="status" className="rounded-lg bg-teal-50 p-2 font-semibold text-teal-900">{scanNotice}</p>}
  <p>Barcode asli: pilih kondisi sesuai tag. Barcode khusus Event tetap bisa dipakai.</p>
  {!rows.length&&<div className="empty productEmpty"><ScanLine size={32} aria-hidden="true"/><b>Siap scan produk</b><span>Scan barcode asli pada label produk.</span></div>}
