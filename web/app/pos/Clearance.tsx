@@ -5,6 +5,7 @@ import {useEffect,useMemo,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import {createClient} from "@/utils/supabase/client";
 import CameraScanner from "./CameraScanner";
+import {autoAddSingleEventQc} from "./event-auto-add";
 import {Camera,ScanLine,ShoppingBag} from "lucide-react";
 import {CashierHeader,CashierSteps,WelcomeReminder,CashierTool} from "./CashierChrome";
 import {ActionLabel,paymentIcon} from "./ActionLabel";
@@ -85,7 +86,16 @@ export default function Clearance({id,store,identity,cashierName,style,toggle,fu
    const result=await call(fromCamera?"original":"manual_search",{q:raw.trim()}) as {status:string;rows:Item[]};
    if(token!==serial.current)return;
    if(result.status!=="match"&&result.status!=="partial")throw Error(result.status==="ambiguous"?"Barcode cocok ke beberapa SKU. Minta PIC cek label.":result.status==="too_many"?"Hasil terlalu banyak. Tambahkan kode, nama, atau warna produk.":result.status==="too_short"?"Ketik minimal 2 karakter kode atau nama produk.":result.status==="unknown"?(fromCamera?"Barcode atau SKU tidak ditemukan.":"Produk Event tidak ditemukan. Coba kode atau nama lain."):"SKU tidak terdaftar di Event.");
-   setRows(result.rows);setScanNotice(result.status==="partial"?"Pencarian manual · pilih varian dan kondisi sesuai tag fisik.":"Baca kondisi di tag fisik sebelum memilih.");
+   // Exact code from scanner/Enter can add one unit only when precisely one QC exists.
+   // Cari button and partial matches remain manual; zero-stock alternate QC never disappears.
+   const addition=auto?autoAddSingleEventQc(result.status,result.rows,cart):undefined;
+   if(addition){
+     setCart(prev=>autoAddSingleEventQc(result.status,result.rows,prev)?.next??prev);
+     setRows([]);setQuery("");setChecked(false);setBill(undefined);
+     setScanNotice(addition.item.sku+" · "+addition.item.qc+" · +1 pcs masuk keranjang");
+     return;
+   }
+   setRows(result.rows);setScanNotice(result.status==="partial"?"Pencarian manual · pilih varian dan kondisi sesuai tag fisik.":result.rows.length>1?"Pilih kondisi Normal / Defect sesuai tag fisik.":"Baca kondisi di tag fisik sebelum memilih.");
    return;
   }
    const items=await call("search",{q}) as Item[];if(token!==serial.current)return;
@@ -161,7 +171,7 @@ export default function Clearance({id,store,identity,cashierName,style,toggle,fu
  {camera&&<CameraScanner onClose={()=>{setCamera(false);requestAnimationFrame(()=>scan.current?.focus());}} onScan={v=>{setCamera(false);search(v,true,true);}}/>}
  <form onSubmit={e=>{e.preventDefault();search(query);}}><WmsSearchField ref={scan} autoFocus aria-label="Barcode atau SKU produk" placeholder="Barcode, SKU, kode atau nama produk" enterKeyHint="search" value={query} maxLength={80} disabled={blocked||!desk?.active||!desk?.shift} onKeyDown={e=>{if(e.key==="Enter"&&!e.nativeEvent.isComposing){e.preventDefault();if(!e.repeat)search(query,true);}}} onChange={e=>{serial.current++;setQuery(e.target.value);setRows([]);setScanNotice("");}} onClear={()=>{serial.current++;setQuery("");setRows([]);setScanNotice("");}}/><button disabled={blocked||!desk?.shift||!query.trim()}><ActionLabel icon="search">Cari</ActionLabel></button><button type="button" className="light resetSearch" disabled={blocked} onClick={()=>{serial.current++;setQuery("");setRows([]);setScanNotice("");scan.current?.focus();}}><ActionLabel icon="reset">Reset</ActionLabel></button></form>
  {scanNotice&&<p role="status" className="rounded-lg bg-teal-50 p-2 font-semibold text-teal-900">{scanNotice}</p>}
- <p>Barcode asli: pilih kondisi sesuai tag. Barcode khusus Event tetap bisa dipakai.</p>
+ <p>Scan barcode asli: satu QC langsung masuk; jika dua QC, pilih sesuai tag fisik. Tombol Cari untuk pilihan manual.</p>
  {!rows.length&&<div className="empty productEmpty"><ScanLine size={32} aria-hidden="true"/><b>Siap scan produk</b><span>Scan barcode asli pada label produk.</span></div>}
  {rows.map(i=><article className="match" key={key(i)}><SearchPhoto key={JSON.stringify(photos[i.variant]||null)} photo={photos[i.variant]} label={i.sku+" · "+i.color}/><div><b>{i.product}</b><p>{[i.color,i.size,i.sku].filter(Boolean).join(" · ")}</p><small><strong>{i.qc}</strong> · {i.rack} · {Math.max(0,i.qty-(cart.find(x=>key(x)===key(i))?.count??0))} pcs tersedia untuk ditambah</small></div><div><b>{money(i.price)}</b><button disabled={blocked||i.blocked||(cart.find(x=>key(x)===key(i))?.count??0)>=i.qty} onClick={()=>{add(i,1);setRows([]);setQuery("");setScanNotice(i.sku+" · "+i.qc+" · +1 pcs masuk keranjang");scan.current?.focus();}}><ActionLabel icon="cart">{i.blocked?"Cek ke PIC":(cart.find(x=>key(x)===key(i))?.count??0)>=i.qty?`${i.qc} · Habis`:`Tambah ${i.qc}`}</ActionLabel></button></div></article>)}
  </section><div className="rail"><div className="billTop eventBillTop"><div><small>Total tagihan</small><b>{money(total)}</b></div><button className="reviewOrder" disabled={blocked||!cart.length} onClick={()=>navigate(2)}><ActionLabel icon="review">Tinjau pesanan</ActionLabel></button></div>
