@@ -1,10 +1,11 @@
 "use client";
 import {skuCodeContains} from "@/utils/sku-search";
 
-import {useEffect,useRef,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import {AlertCircle,ArrowRight,CheckCircle2,ClipboardList,Layers,ListChecks,Package,PackageCheck,RefreshCw,Truck,SlidersHorizontal,FileSpreadsheet} from "lucide-react";
 import {refillPriority,compareRefillPriority} from "./event-refill-priority";
 import {exportPosFile} from "../pos/exportFile";
+import EventPotentialRestock from "./EventPotentialRestock";
 import {WmsSearchField} from "@/components/wms/SearchControls";
 
 export type RefillRow={variant:string;sku:string;barcode?:string|null;aliases?:string[];product:string;brand:string;qc:"NORMAL"|"DEFECT";display:number;reserve?:number;main:number;shipping:number;receiving:number;blocked:number;sold:number;today_sold?:number;daily_avg?:number|null;display_position?:string;racks:{id:string;code:string;qty:number}[]};
@@ -29,8 +30,8 @@ export function suggested(r:RefillRow,target:number,phase:"prepared"|"active",wa
  const s=refillStatus(r,target,phase);if(s!=="empty"&&s!=="low")return 0;
  return Math.min(Math.max(0,wave-r.display),reserve(r)||r.main);
 }
-export function EventRefillBoard({rows,incoming,phase,updated,working,onRefresh,onDraft,onReceive,view,onDisplay,onReserveDraft,onSetup,onEditing,reserveReady=false,canSetup=false,canMove=false,canDraft=true,canReceive=true}:{rows:RefillRow[];incoming:ReceiptReady[];phase:"prepared"|"active";updated:string;working:boolean;onRefresh:()=>void;onDraft:(rows:{row:RefillRow;qty:number}[],target:number)=>void;onReceive:(rows:ReceiptReady[])=>void;view:"refill"|"receive";onDisplay:()=>void;onReserveDraft:(rows:{row:RefillRow;qty:number}[])=>void;onSetup:()=>void;onEditing:(editing:boolean)=>void;reserveReady?:boolean;canSetup?:boolean;canMove?:boolean;canDraft?:boolean;canReceive?:boolean}){
- const [target,setTarget]=useState(3),[fill,setFill]=useState<"direct"|"staged">("direct"),[brand,setBrand]=useState(""),[qc,setQc]=useState(""),[search,setSearch]=useState(""),[positionFilter,setPositionFilter]=useState(""),[status,setStatus]=useState<Status|"all">("empty"),[picked,setPicked]=useState<Set<string>>(new Set()),[checked,setChecked]=useState<Set<string>>(new Set()),[page,setPage]=useState(0),[source,setSource]=useState<"auto"|"l3"|"main"|"buffer">("auto"),[reserveTarget,setReserveTarget]=useState(3),[allocation,setAllocation]=useState<Record<string,number>>({});
+function LegacyRefillBoard({initialBuffer=false,rows,incoming,phase,updated,working,onRefresh,onDraft,onReceive,view,onDisplay,onReserveDraft,onSetup,onEditing,reserveReady=false,canSetup=false,canMove=false,canDraft=true,canReceive=true}:{initialBuffer?:boolean;rows:RefillRow[];incoming:ReceiptReady[];phase:"prepared"|"active";updated:string;working:boolean;onRefresh:()=>void;onDraft:(rows:{row:RefillRow;qty:number}[],target:number)=>void;onReceive:(rows:ReceiptReady[])=>void;view:"refill"|"receive";onDisplay:()=>void;onReserveDraft:(rows:{row:RefillRow;qty:number}[])=>void;onSetup:()=>void;onEditing:(editing:boolean)=>void;reserveReady?:boolean;canSetup?:boolean;canMove?:boolean;canDraft?:boolean;canReceive?:boolean}){
+ const [target,setTarget]=useState(3),[fill,setFill]=useState<"direct"|"staged">("direct"),[brand,setBrand]=useState(""),[qc,setQc]=useState(""),[search,setSearch]=useState(""),[positionFilter,setPositionFilter]=useState(""),[status,setStatus]=useState<Status|"all">(initialBuffer?"all":"empty"),[picked,setPicked]=useState<Set<string>>(new Set()),[checked,setChecked]=useState<Set<string>>(new Set()),[page,setPage]=useState(0),[source,setSource]=useState<"auto"|"l3"|"main"|"buffer">(initialBuffer?"buffer":"auto"),[reserveTarget,setReserveTarget]=useState(3),[allocation,setAllocation]=useState<Record<string,number>>({});
  useEffect(()=>{onEditing(picked.size>0||checked.size>0||Object.keys(allocation).length>0);return()=>onEditing(false);},[picked.size,checked.size,allocation,onEditing]);
  const scope=rows.filter(r=>(!positionFilter||r.display_position===positionFilter)&&(!brand||r.brand===brand)&&(!qc||r.qc===qc));
  const availableScope=scope.filter(r=>r.display+reserve(r)+r.main+r.shipping+r.receiving+r.blocked>0);
@@ -100,4 +101,16 @@ export function EventRefillBoard({rows,incoming,phase,updated,working,onRefresh,
  <div className={"flex justify-between items-center flex-wrap gap-2 border-t pt-3 "+(!incoming.length?"hidden":"")}><b>{receiveSelection.length} baris diperiksa · {receiveSelection.reduce((n,r)=>n+(r.displayQty??0),0)} pcs display + {receiveSelection.reduce((n,r)=>n+(r.reserveQty??0),0)} pcs cadangan</b><button type="button" className={primary} disabled={!receiveSelection.length||working||!canReceive||!reserveReady||receiveSelection.some(r=>!goodAllocation(r))} onClick={()=>onReceive(receiveSelection)}><PackageCheck size={16}/> Konfirmasi alokasi Event</button></div></section>}
  <p className="text-xs text-slate-500">Diperbarui {updated} · Data stok WMS; hanya stok rak jual yang dihitung sebagai display.</p>
  </div>
+}
+
+type BoardProps=Parameters<typeof LegacyRefillBoard>[0]&{asOf:string};
+export function EventRefillBoard(props:BoardProps){
+ const [mode,setMode]=useState<"display"|"buffer"|"potential">("display");
+ const editing=useRef(false);
+ const onEditing=useCallback((value:boolean)=>{editing.current=value;props.onEditing(value)},[props.onEditing]);
+ if(props.view==="receive")return <LegacyRefillBoard {...props} onEditing={onEditing}/>;
+ function change(next:typeof mode){if(next===mode)return;if(editing.current&&!confirm("Ganti jenis refill dan lepas pilihan yang belum dibuat draf?"))return;setMode(next)}
+ return <div className="space-y-3"><nav aria-label="Jenis refill" className="grid grid-cols-3 gap-2">
+ {([{id:"display",title:"Refill display",sub:"Lt. 3 → Lt. 1",icon:Layers},{id:"buffer",title:"Isi cadangan",sub:"Target qty tetap",icon:Package},{id:"potential",title:"Restok potensial",sub:"Berdasarkan penjualan",icon:Truck}] as const).map(({id,title,sub,icon:Icon})=><button key={id} type="button" aria-pressed={mode===id} disabled={props.working} onClick={()=>change(id)} className={"rounded-xl border p-2 md:p-3 flex items-center gap-2 text-left min-w-0 "+(mode===id?"border-teal-600 bg-teal-50 ring-1 ring-teal-600 text-teal-900":"bg-white text-slate-700")}><Icon size={20} className="hidden sm:block shrink-0 text-teal-700"/><span className="min-w-0"><b className="block text-xs md:text-sm">{title}</b><small className="block text-[10px] md:text-xs font-normal">{sub}</small></span></button>)}
+ </nav>{mode==="potential"?<EventPotentialRestock {...props} onEditing={onEditing}/>:<LegacyRefillBoard key={mode} {...props} initialBuffer={mode==="buffer"} onEditing={onEditing}/>}</div>
 }
