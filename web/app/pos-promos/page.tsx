@@ -2,8 +2,9 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {usePathname} from "next/navigation";
 import "./promo.css";
-import {Tags,Percent,CalendarDays,ClipboardCheck,Save,Send,Calculator,Sparkles,RefreshCw} from "lucide-react";
+import {Tags,Percent,CalendarDays,ClipboardCheck,Save,Send,Calculator,Sparkles,RefreshCw,BarChart3} from "lucide-react";
 import FocusEditor from "./FocusEditor";
+import EventSalesAnalysis from "./EventSalesAnalysis";
 import {Bulk,EventPrices} from "./Tools";
 import {format,type Product} from "./pricing";
 import RupiahInput from "@/components/RupiahInput";
@@ -41,7 +42,7 @@ export default function Promotions(){
 function PromoEditor({actor,eventOnly}:{actor:string;eventOnly:boolean}){
  const [tab,changeTab]=useState(eventOnly?"approval":"regular");
  const tabKey=(eventOnly?"event:tab:":"promo:tab:")+actor;
- useEffect(()=>{try{const v=sessionStorage.getItem(tabKey);if(eventOnly?(v==="approval"||v==="event"):(v==="regular"||v==="regularApproval"||v==="focus"))changeTab(v!)}catch{}},[tabKey,eventOnly]);
+ useEffect(()=>{try{const v=sessionStorage.getItem(tabKey);if(eventOnly?(v==="approval"||v==="event"||v==="analysis"):(v==="regular"||v==="regularApproval"||v==="focus"))changeTab(v!)}catch{}},[tabKey,eventOnly]);
  function setTab(next:string){changeTab(next);try{sessionStorage.setItem(tabKey,next)}catch{}}
  const db=useMemo(()=>createClient(),[]);
  const [catalog,setCatalog]=useState<Product[]|null>(null);
@@ -293,9 +294,10 @@ function PromoEditor({actor,eventOnly}:{actor:string;eventOnly:boolean}){
  <p>{eventOnly?"Kelola harga, stok, kasir, penjualan, dan penutupan Event.":board?.regular_sales?(board.regular_promo_live?"POS Reguler aktif. Hanya promo disetujui yang bisa dipakai.":"Penjualan reguler aktif. Promo masih OFF; draf tetap bisa disiapkan."):"Mode uji coba. Satu promo dengan penghematan terbesar."}{!eventOnly&&" Harga master tidak berubah."}</p>
  <p role="status" className="my-3 font-semibold">{notice||(!board?"Memeriksa akses STORE…":"")}</p>
  {board&&<>
- <nav className="flex flex-wrap gap-2 border-b my-4">{(eventOnly?[{id:"approval",label:"Ringkasan & Operasional",Icon:ClipboardCheck},{id:"event",label:"Harga & SKU",Icon:CalendarDays}]:[{id:"regular",label:"Promo Reguler",Icon:Percent},{id:"regularApproval",label:"Persetujuan Promo",Icon:ClipboardCheck},{id:"focus",label:"Produk Fokus POS",Icon:Sparkles}]).map(({id,label,Icon})=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)} className={`flex items-center gap-2 px-4 py-3 ${tab===id?"border-b-2 border-emerald-800 text-emerald-900 font-semibold":"text-slate-600"}`}><Icon size={17}/>{label}</button>)}{!eventOnly&&<a href="/kelola-event/" className="ml-auto inline-flex items-center gap-2 rounded-lg border border-teal-200 px-3 py-2 text-sm font-semibold text-teal-800"><CalendarDays size={17}/>Kelola Event</a>}</nav>
+ <nav className="flex flex-wrap gap-2 border-b my-4">{(eventOnly?[{id:"approval",label:"Ringkasan & Operasional",Icon:ClipboardCheck},{id:"event",label:"Harga & SKU",Icon:CalendarDays},...(board.boss?[{id:"analysis",label:"Analisis Penjualan",Icon:BarChart3}]:[])]:[{id:"regular",label:"Promo Reguler",Icon:Percent},{id:"regularApproval",label:"Persetujuan Promo",Icon:ClipboardCheck},{id:"focus",label:"Produk Fokus POS",Icon:Sparkles}]).map(({id,label,Icon})=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)} className={`flex items-center gap-2 px-4 py-3 ${tab===id?"border-b-2 border-emerald-800 text-emerald-900 font-semibold":"text-slate-600"}`}><Icon size={17}/>{label}</button>)}{!eventOnly&&<a href="/kelola-event/" className="ml-auto inline-flex items-center gap-2 rounded-lg border border-teal-200 px-3 py-2 text-sm font-semibold text-teal-800"><CalendarDays size={17}/>Kelola Event</a>}</nav>
  {tab==="focus"&&<FocusEditor key={actor+board.store} store={board.store}/>}
- {eventOnly&&<div>
+ {eventOnly&&tab==="analysis"&&(board.boss?<EventSalesAnalysis key={actor+board.store} store={board.store}/>:<p>Analisis khusus Owner/Admin STORE.</p>)}
+ {eventOnly&&<div hidden={tab==="analysis"}>
  {catalogState==="ready"&&catalog?<EventPrices approval={tab==="approval"} visible={tab==="event"||tab==="approval"} key={actor+board.store} store={board.store} actor={actor} boss={board.boss} owner={board.owner===true} catalog={catalog} dedicated onPrices={()=>setTab("event")} onOverview={()=>setTab("approval")}/>:<section className="rounded-xl border border-teal-200 bg-white p-5 space-y-2">
   <h2 className="text-base font-semibold">{catalogState==="error"?"Katalog harga Event belum tersedia":"Memuat katalog harga Event…"}</h2>
   <p role={catalogState==="error"?"alert":"status"} className="text-sm text-slate-700">{catalogState==="error"?"Koneksi katalog belum berhasil. Draf sebelumnya tetap tersimpan; tidak perlu mengubah atau mengimpor ulang SKU. Coba muat ulang katalog.":"Tunggu sampai katalog siap agar setiap SKU dapat divalidasi dengan benar."}</p>
