@@ -35,7 +35,7 @@ function readPanel(id:string,desk:Desk){
 type CancelRow={request_id:string;method:string;edc:string|null;amount:number;reason:string;cashier:string;submitted_at:string};
 type Customer={id:string;name:string;balance:number|null};
 type Choice="best"|"none"|{id:string;rev:number};
-type Option={id:string;rev:number;title:string;saving:number;scope:"sku"|"receipt"};
+type Option={id:string;rev:number;title:string;saving:number;manual_only?:boolean;scope:"sku"|"receipt"};
 type Allocation={variant:string;location:string;discount:number;net:number};
 type Order={choice?:Choice;promo?:object;shift:string|null;payment_source?:"staff"|"staff_confirmed";edc_bank?:"BCA"|"BNI";redeem:number;earn_step:number|null;redeem_value:number|null;request:string;store:string;lines:{variant:string;location:string;qty:number;price:number}[];total:number;method:string;paid:number;confirmed:boolean;evidence:string|null;customer:string|null};
 const money=(n:number)=>"Rp"+n.toLocaleString("id-ID");
@@ -882,7 +882,7 @@ export default function Store(){
    }}>
    {stale&&<option disabled value="stale">Pilih ulang promo</option>}
    <option value="none">Tanpa promo</option>
-   {response.options.map((x,i)=><option key={x.id} value={x.id}>{i===0?"Rekomendasi · ":""}{x.scope==="sku"?"SKU":"Nota"} · {x.title} −{money(x.saving)}</option>)}
+   {response.options.map((x,i)=><option key={x.id} value={x.id}>{x.manual_only?"Manual · ":i===0?"Rekomendasi · ":""}{x.scope==="sku"?"SKU":"Nota"} · {x.title} −{money(x.saving)}</option>)}
  </select></label></div>}
  {canSimulate&&!quote&&<p role="alert">{promoIssue} {!response&&<button className="light" onClick={()=>{requireChoice(false);choose("none");reload(v=>v+1);}}><ActionLabel icon="refresh">Cek ulang</ActionLabel></button>}
  {hppLocked&&<button className="light" disabled={frozen} onClick={()=>{resetQuote();requireChoice(false);choose("none");}}><ActionLabel icon="next">Lanjut tanpa promo</ActionLabel></button>}</p>}
