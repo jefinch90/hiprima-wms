@@ -477,3 +477,15 @@ html[data-hiprima-native-printer="ready"] .hp-pos .tools .nativePrinterSettings{
 .hp-pos-workspace :is(.steps,.methods,[aria-label="Mesin EDC Debit"]) button[aria-pressed]{transition:none!important}
 .hp-event.hp-pos-workspace .eventPriceNote{display:block;margin:7px 0}
 }
+
+/* REGULER: equal direct actions for each physical source, no priority or hidden rack. */
+.hp-pos article.match.freeSource{grid-template-columns:min(144px,38%) minmax(0,1fr)}
+.hp-pos article.match.freeSource>.posSourceChoices{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(142px,100%),1fr));align-items:stretch;gap:6px;text-align:left}
+.hp-pos .sourceHeading{grid-column:1/-1;color:#45695b;font-weight:700}
+.hp-pos .sourcePrice{margin-top:6px;font-size:18px;color:var(--ink)}
+.hp-pos button.posSourceChoice{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;padding:8px 9px;min-height:66px;margin:0;border-radius:10px;min-width:0}
+.hp-pos .posSourceChoice small{font-weight:400;font-size:12px;line-height:1.4;color:#e1f6ee}
+.hp-pos .posSourceChoice .sourceQuantity{font-weight:700;color:white}
+.hp-pos .posSourceChoice:disabled small,.hp-pos .posSourceChoice:disabled .sourceQuantity{color:#446151}
+.hp-pos .posSourceChoice b{font-size:14px;line-height:1.2}
+.hp-pos .sourcePlus{font-size:23px;font-weight:650;flex-shrink:0}

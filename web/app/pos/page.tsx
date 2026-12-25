@@ -319,7 +319,7 @@ export default function Store(){
      for(const group of variantGroups(cart).filter(group=>group.some(isDisplayRack))){
        const rows=await exactRackRows(group[0]);
        if(!validateDisplay(rows,group)){
-         backToCart();throw Error("Stok atau harga berubah. Periksa rak barang display dan prioritaskan kembali stok Lt. 2. Jangan terima pembayaran dulu.");
+         backToCart();throw Error("Stok atau harga berubah. Periksa stok pada lokasi yang dipilih. Jangan terima pembayaran dulu.");
        }
      }
      if(needsQuote&&(!quote||quote.expires<=performance.now())){
@@ -401,7 +401,7 @@ export default function Store(){
        setScanStatus("Ditambahkan 1 pcs · "+chosen.sku+" · "+source(chosen));
        setQuery("");setItems([]);setPhotos({});setSearched(false);refocus.current=true;
      }else if(!chosen){
-       setScanStatus("SKU ditemukan. Periksa rak dan pilih manual; display tidak ditambahkan otomatis.");
+       setScanStatus("Pilih lokasi barang yang diambil. Gudang Lt. 2 dan Display sama-sama dapat dijual.");
      }
    }else if(mappedLegacy){
      setScanStatus("Label lama berbeda tanda baca. Periksa SKU fisik dan pilih manual.");
@@ -429,17 +429,7 @@ export default function Store(){
  function focusSearch(){scan.current?.focus();scan.current?.select();}
  function addRack(r:Row){
    if(frozen)return;
-   if(eventId||!isDisplayRack(r)){change(r,1);focusSearch();return;}
-   void run(async()=>{
-     const rows=await exactRackRows(r);
-     const chosen=pickRack(rows,cart).primary;
-     setItems(prev=>[...prev.filter(x=>x.variant!==r.variant),...rows]);
-     if(!chosen||key(chosen)!==key(r)||chosen.price!==r.price){
-       throw Error("Sumber stok berubah. Periksa rak yang tampil sebelum menambah barang.");
-     }
-     if(!window.confirm("Pakai 1 pcs dari "+source(chosen)+"? Stok Lt. 2 sudah habis atau seluruhnya masuk keranjang ini."))return;
-     change(chosen,1);refocus.current=true;
-   });
+   if(change(r,1))focusSearch();
  }
  function undo(){
    if(!removed||frozen)return;
@@ -450,10 +440,6 @@ export default function Store(){
      if(!fresh||fresh.price!==removed.price||current&&current.price!==fresh.price||
        (current?.count??0)+removed.count>Math.min(fresh.qty,9999)||!current&&cart.length>=100)
        throw Error("Tidak bisa urungkan. Periksa stok, rak atau harga.");
-     if(!eventId&&isDisplayRack(fresh)){
-       if(rows.some(r=>!isDisplayRack(r)&&available(r,cart)>0))throw Error("Stok Lt. 2 tersedia. Tambahkan dari rak tersebut.");
-       if(!window.confirm("Kembalikan "+removed.count+" pcs ke keranjang dari "+source(fresh)+"?"))return;
-     }
      change(fresh,removed.count);setRemoved(undefined);
    });
  }
@@ -839,20 +825,24 @@ export default function Store(){
    serial.current++;setSearchMessage("");setScanStatus("");setItems([]);setPhotos({});setSearched(false);setQuery("");
    refocus.current=true;scan.current?.focus();
  }}><ActionLabel icon="reset">Reset</ActionLabel></button></form>{searchMessage&&<p role="alert">{searchMessage}</p>}{scanStatus&&<p role="status" className="rounded-lg bg-teal-50 p-2 font-semibold text-teal-900">{scanStatus}</p>}
- <p>{eventId?"Simulasi harga event · Pilih QC dan rak fisik. Tanpa diskon tambahan.":"Scan kode persis untuk tambah 1 pcs dari Lt. 2. Klik Cari untuk lihat saja. Display perlu konfirmasi."}</p>
+ <p>{eventId?"Simulasi harga event · Pilih QC dan rak fisik. Tanpa diskon tambahan.":"Scan kode persis: satu lokasi langsung masuk; beberapa lokasi, pilih barang yang diambil. Klik Cari untuk lihat saja."}</p>
  {items.length>=60&&<p role="status">Hasil dibatasi. Ketik SKU lebih lengkap untuk mencari varian lain.</p>}
  {!items.length&&(!eventId&&access.sales&&!frozen&&!searched&&!query.trim()?<FocusProducts store={access.store} disabled={frozen} onPick={openFocusProduct} fallback={<div className="empty productEmpty"><ScanLine size={32} aria-hidden="true"/><b>Siap scan produk</b><span>Scan barcode atau ketik SKU/nama produk di atas.</span></div>}/>:<div className="empty productEmpty"><ScanLine size={32} aria-hidden="true"/><b>{searched?"Tidak ada varian siap jual":"Siap scan produk"}</b><span>{searched?"Cek SKU, stok dan harga.":"Scan barcode atau ketik SKU/nama produk di atas."}</span></div>)}
  {matchGroups.map(group=>{
-   const {primary,display}=pickRack(group,cart);
-   const r=primary??group[0];
+   const {primary}=pickRack(group,cart);
+   const r=eventId?(primary??group[0]):group[0];
    const inCart=cart.find(x=>key(x)===key(r))?.count??0;
-   const displayNow=!eventId&&isDisplayRack(r)&&!!primary;
-   return <article key={eventId?key(r):r.variant} className="match">
+   return <article key={eventId?key(r):r.variant} className={"match"+(!eventId?" freeSource":"")}>
      <SearchPhoto key={JSON.stringify(photos[r.variant]||null)} photo={photos[r.variant]} label={r.sku+" · "+r.color}/>
-     <div><b>{r.product}</b><p>{details(r)}</p><small><b>{source(r,!eventId)}</b>{stockText(r.qty,inCart)}</small>
-     {!eventId&&display&&primary&&!displayNow&&<small className="stockHint">Display cadangan · {source(display).replace("Display Lt. 1 · ","")} · {available(display,cart)} pcs</small>}
-     {displayNow&&<small className="stockHint">Cadangan · stok Lt. 2 akan dicek ulang</small>}</div>
-     <div><b>{money(r.price)}</b><button className={displayNow?"light":undefined} disabled={frozen||!primary} onClick={()=>addRack(r)}><ActionLabel icon="cart">{displayNow?"Pakai display":"+ Keranjang"}</ActionLabel></button></div>
+     <div><b>{r.product}</b><p>{details(r)}</p>{!eventId&&<b className="sourcePrice">{money(r.price)}</b>}
+       {eventId&&<small><b>{source(r,false)}</b>{stockText(r.qty,inCart)}</small>}</div>
+     {eventId?<div><b>{money(r.price)}</b><button disabled={frozen||!primary} onClick={()=>addRack(r)}><ActionLabel icon="cart">+ Keranjang</ActionLabel></button></div>:
+      <div className="posSourceChoices" aria-label={"Pilih sumber stok "+r.sku}>
+       <small className="sourceHeading">Ambil barang dari</small>
+       {group.map(x=><button type="button" key={key(x)} className="posSourceChoice" disabled={frozen||available(x,cart)<=0} aria-label={"Tambah "+x.sku+" dari "+source(x)} onClick={()=>addRack(x)}>
+         <span><b>{source(x).split(" · ")[0]}</b>{source(x).includes(" · ")&&<small>{source(x).split(" · ").slice(1).join(" · ")}</small>}<small className="sourceQuantity">{available(x,cart)} pcs tersedia{cart.some(y=>key(y)===key(x))?" · "+(cart.find(y=>key(y)===key(x))?.count??0)+" di keranjang":""}</small>{x.price!==r.price&&<small>{money(x.price)}</small>}</span><span className="sourcePlus" aria-hidden="true">+</span>
+       </button>)}
+      </div>}
    </article>;
  })}
  </section><div className="rail">
@@ -869,7 +859,7 @@ export default function Store(){
        <div><small><b>{source(r,!eventId)}</b>{stockText(r.qty,r.count)}</small><br/>{money(r.price*r.count)}
        {allocation(r)>0&&<small> · Diskon SKU −{money(allocation(r))} · Neto {money(r.price*r.count-allocation(r))}</small>}</div>
        <div><div className="row"><button disabled={frozen} aria-label={"Kurangi "+r.sku+" dari "+source(r,!eventId)} onClick={()=>change(r,-1)}>−</button>{r.count}
-       {(eventId||!isDisplayRack(r))&&<button disabled={frozen||r.count>=r.qty} aria-label={"Tambah "+r.sku+" dari "+source(r,!eventId)} onClick={()=>change(r,1)}>+</button>}</div>
+       {<button disabled={frozen||r.count>=Math.min(r.qty,9999)} aria-label={"Tambah "+r.sku+" dari "+source(r,!eventId)} onClick={()=>change(r,1)}>+</button>}</div>
        <button className="remove" disabled={frozen} onClick={()=>{setRemoved(r);change(r,-r.count);if(window.matchMedia("(min-width:961px)").matches)document.querySelector(".hp-pos .rail")?.scrollTo(0,0);}}><ActionLabel icon="trash">Hapus</ActionLabel></button></div>
      </div>)}
    </article>;

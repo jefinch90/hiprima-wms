@@ -28,18 +28,19 @@ export function pickRack<T extends RackRow>(rows:T[],cart:RackLine[]){
 }
 export function validateDisplay<T extends RackRow>(rows:T[],lines:RackLine[]){
  if(!lines.some(isDisplayRack))return true;
- if(rows.some(r=>!isDisplayRack(r)&&available(r,lines)>0))return false;
  return lines.every(x=>rows.some(r=>rackKey(r)===rackKey(x)&&r.price===x.price&&r.qty>=x.count));
 }
 
-// Auto-add requires a recognized STORE warehouse rack, never an unknown or display rack.
+// Exact scan may auto-add only when one physical eligible source remains. Unknown racks require a manual choice.
 export function pickAutoAddRack<T extends RackRow>(rows:T[],cart:RackLine[]):T|undefined{
  if(!rows.length||rows.length>=60||new Set(rows.map(r=>r.variant)).size!==1||!rows[0]?.variant)return;
  const variant=rows[0].variant;
- if(cart.some(r=>r.variant===variant&&(isDisplayRack(r)||r.price!==rows[0].price)))return;
+ if(cart.some(r=>r.variant===variant&&r.price!==rows[0].price))return;
  if(rows.some(r=>r.price!==rows[0].price||!r.location||!r.rack?.trim()))return;
- const r=pickRack(rows,cart).primary;
- if(!r||isDisplayRack(r))return;
+ const choices=rows.filter(r=>available(r,cart)>0);
+ if(choices.length!==1)return;
+ const r=choices[0];
+ if(isDisplayRack(r))return r;
  const code=r.rack.trim(),label=r.source?.trim().split(" / ",1)[0]??"";
  return /^S2-R\d{2}-[A-Z]$/i.test(code)||/^S2-R\d{2}-[A-Z]$/i.test(label)||/^(?:[1-9]|1[0-8])[A-E]$/i.test(code)?r:undefined;
 }
