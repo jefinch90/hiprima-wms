@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import {ScanBarcode,Camera,Check,Undo2,AlertTriangle,ArrowLeft,RefreshCw,Search} from "lucide-react";
+import EventReceiveAllocation,{type AllocationConfirm} from "./EventReceiveAllocation";
 import CameraScanner from "../../pos/CameraScanner";
 import {rowSkuMatches,skuSearchKey,validSkuInput,skuCodeContains} from "@/utils/sku-search";
 import {eventRackLabel} from "@/utils/eventRackLabel";
@@ -9,8 +10,8 @@ type Line={id:string;variant:string;sku:string;barcode:string|null;aliases?:stri
 type Data={status:string;can_act:boolean;reason:string|null;event:boolean;remaining:number;lines:Line[];ambiguous_codes?:string[]};
 type Row={qty:number;rack:string};
 type Draft={basis:number;rows:Record<string,Row>};
-type Payload={p_request_id:string;p_transfer_id:string;p_expected_remaining:number;p_lines:{line_id:string;qty:number;location:string;confirmed:true}[]};
-type Result={request_id:string;transfer_no:string;status:string;received_now:number;remaining:number};
+type Payload={p_request_id:string;p_transfer_id:string;p_expected_remaining:number;p_lines:{line_id:string;qty:number;location:string;confirmed:true}[];allocation?:{existing:{line_id:string;qty:number}[];slow:boolean}};
+type Result={request_id:string;transfer_no:string;status:string;received_now:number;remaining:number;allocated_qty?:number};
 type Api={rpc(name:string,args:Record<string,unknown>):PromiseLike<{data:unknown;error:{message:string;code?:string}|null}>};
 const button="inline-flex items-center justify-center gap-2 rounded-lg border border-teal-200 bg-white px-3 py-2 font-semibold text-teal-800 disabled:opacity-50";
 const primary=button+" !bg-teal-700 !text-white !border-teal-700";
@@ -18,9 +19,10 @@ const card="rounded-xl border border-teal-100 bg-white p-3 sm:p-4";
 const field="min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm";
 const fmt=(n:number)=>n.toLocaleString("id-ID");
 const rackName=(r:Rack)=>eventRackLabel(r.code)??r.code;
-export default function SmartReceive({db,account,id,no,source,target,seed,enabled,onClose,onPosted}:{db:Api;account:string;id:string;no:string;source:string;target:string;seed:Record<string,Row>;enabled:boolean;onClose:()=>void;onPosted:(result:Result)=>void}){
+export default function SmartReceive({db,account,id,no,source,target,seed,enabled,approver,onClose,onPosted}:{db:Api;account:string;id:string;no:string;source:string;target:string;seed:Record<string,Row>;enabled:boolean;approver:boolean;onClose:()=>void;onPosted:(result:Result)=>void}){
  const key="hiprima:smart-receive:v1:"+account+":"+id, pendingKey=key+":pending";
  const [data,setData]=useState<Data>(),[draft,setDraft]=useState<Draft>(),[pending,setPending]=useState<Payload>(),[busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState(""),[mode,setMode]=useState<"pcs"|"group">("pcs"),[text,setText]=useState(""),[camera,setCamera]=useState(false),[choice,setChoice]=useState<Line[]>([]),[group,setGroup]=useState<Line>(),[qty,setQty]=useState(""),[last,setLast]=useState<{id:string;previous:Row}|null>(null),[filter,setFilter]=useState<"ready"|"waiting"|"received"|"all">("waiting"),[search,setSearch]=useState("");
+ const [allocationVersion,setAllocationVersion]=useState(0);
  const input=useRef<HTMLInputElement>(null),draftRef=useRef<Draft|undefined>(undefined),lock=useRef(false),seedRef=useRef(seed);
  const focus=()=>requestAnimationFrame(()=>input.current?.focus({preventScroll:true}));
  function save(next:Draft){try{localStorage.setItem(key,JSON.stringify(next));draftRef.current=next;setDraft(next);return true;}catch{setError("Draf tidak dapat disimpan. Hentikan scan dan hubungi admin.");return false;}}
@@ -56,20 +58,20 @@ export default function SmartReceive({db,account,id,no,source,target,seed,enable
   if(new Set(matches.map(l=>l.variant)).size!==1){setError("Barcode ambigu. Gunakan SKU unik setelah cek label.");focus();return;}
   if(matches.length>1){setChoice(matches);return;}pick(matches[0]);}
  function undo(){if(blocked||!last||!draftRef.current)return;const l=lines.find(x=>x.id===last.id);if(l)change(l,last.previous);setLast(null);focus();}
- async function post(replay?:Payload){
-  if(lock.current||!enabled||!replay&&(blocked||!total||!!group||!!choice.length)||!navigator.locks){if(!navigator.locks)setError("Browser tidak mendukung pengaman transaksi.");return;}
-  if(!window.confirm(replay?"Periksa ulang request yang sama?":"Terima "+fmt(total)+" pcs yang sudah dicek SKU, kondisi dan jumlahnya? Sisanya tetap menunggu QC."))return;
+ async function post(replay?:Payload,allocation?:AllocationConfirm){
+  if(lock.current||!enabled||!replay&&(allocation?(busy||!!pending||!!group||!!choice.length||!data?.event||!approver):blocked||!total||!!group||!!choice.length)||!navigator.locks){if(!navigator.locks)setError("Browser tidak mendukung pengaman transaksi.");return;}
+  if(!allocation&&!window.confirm(replay?"Periksa ulang request yang sama?":"Terima "+fmt(total)+" pcs yang sudah dicek SKU, kondisi dan jumlahnya? Sisanya tetap menunggu QC."))return;
   lock.current=true;setBusy(true);setError("");
   try{await navigator.locks.request(pendingKey,async()=>{
    const stored=localStorage.getItem(pendingKey);if(stored!==(replay?JSON.stringify(replay):null))throw Error("Ada request lain. Muat ulang sebelum melanjutkan.");
-   const args:Payload=replay??{p_request_id:crypto.randomUUID(),p_transfer_id:id,p_expected_remaining:data!.remaining,p_lines:ready.map(l=>({line_id:l.id,qty:l.remaining,location:rows[l.id].rack,confirmed:true}))};
+   const args:Payload=replay??{p_request_id:crypto.randomUUID(),p_transfer_id:id,p_expected_remaining:data!.remaining,p_lines:ready.filter(l=>!allocation||allocation.newIds.includes(l.id)).map(l=>({line_id:l.id,qty:l.remaining,location:rows[l.id].rack,confirmed:true})),...(allocation?{allocation:{existing:allocation.existing,slow:allocation.slow}}:{})};
    localStorage.setItem(pendingKey,JSON.stringify(args));setPending(args);
-   const res=await db.rpc("wms_post_smart_receive_v1",args);
-   if(res.error){if(["P0001","22P02","22003","23514","42501","23503","23505"].includes(res.error.code??"")){localStorage.removeItem(pendingKey);setPending(undefined);}throw Error(res.error.message);}
-   const result=res.data as Result;if(result?.request_id!==args.p_request_id||result.transfer_no!==no||!["PARTIAL","RECEIVED"].includes(result.status)||result.received_now!==args.p_lines.reduce((n,l)=>n+l.qty,0)||result.remaining!==args.p_expected_remaining-result.received_now)throw Error("Status belum pasti. Periksa request yang sama; jangan posting ulang.");
+   const res=args.allocation?await db.rpc("wms_event_receive_allocate_v1",{p_request:args.p_request_id,p_docs:[args.p_transfer_id],p_mode:"single",p_receive:{p_lines:args.p_lines,p_expected_remaining:args.p_expected_remaining},p_existing:args.allocation.existing,p_confirmed:true,p_slow:args.allocation.slow}):await db.rpc("wms_post_smart_receive_v1",args);
+   if(res.error){if(["P0001","22P02","22003","23514","42501","23503","23505","P0002","55P03","40P01"].includes(res.error.code??"")){localStorage.removeItem(pendingKey);setPending(undefined);}throw Error(res.error.message);}
+   const result=res.data as Result;if(result?.request_id!==args.p_request_id||result.transfer_no!==no||!["PARTIAL","RECEIVED"].includes(result.status)||result.received_now!==args.p_lines.reduce((n,l)=>n+l.qty,0)||(args.p_lines.length>0&&result.remaining!==args.p_expected_remaining-result.received_now)|| (args.allocation&&result.allocated_qty!==args.p_lines.reduce((n,l)=>n+l.qty,0)+args.allocation.existing.reduce((n,l)=>n+l.qty,0)))throw Error("Status belum pasti. Periksa request yang sama; jangan posting ulang.");
    // Never retain scan quantities that have already been posted.
    const rest={...(draftRef.current?.rows??{})};for(const l of args.p_lines)delete rest[l.line_id];
-   localStorage.removeItem(pendingKey);setPending(undefined);setMessage(fmt(result.received_now)+" pcs berhasil diterima. Sisa "+fmt(result.remaining)+" pcs.");onPosted(result);await load(rest);
+   localStorage.removeItem(pendingKey);setPending(undefined);setMessage(result.allocated_qty?fmt(result.allocated_qty)+" pcs telah masuk Cadangan Lt.3, siap Smart Refill.":fmt(result.received_now)+" pcs berhasil diterima. Sisa "+fmt(result.remaining)+" pcs.");if(result.received_now>0)onPosted(result);setAllocationVersion(v=>v+1);await load(rest);
   });}catch(e){setError(e instanceof Error?e.message:"Status belum pasti.");}finally{lock.current=false;setBusy(false);}
  }
  const displayed=lines.filter(l=>(filter==="all"||filter==="ready"&&isReady(l)||filter==="waiting"&&l.remaining>0&&!isReady(l)||filter==="received"&&l.received>0)&&(!search||skuCodeContains(l.sku,search)||skuCodeContains(l.barcode,search)));
@@ -78,6 +80,7 @@ export default function SmartReceive({db,account,id,no,source,target,seed,enable
   {error&&<p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
   {message&&<p role="status" className="rounded-lg bg-teal-50 p-2 text-sm text-teal-800">{message}</p>}
   {pending&&<div className="rounded-lg bg-amber-50 p-3 text-amber-900"><b>Request belum pasti</b><p>Jangan membuat posting baru.</p><button type="button" className={button} disabled={busy||!enabled} onClick={()=>void post(pending)}>Cek request yang sama</button></div>}
+  {data?.event&&<EventReceiveAllocation key={allocationVersion} db={db} docs={[id]} newLines={ready.map(l=>({line_id:l.id,sku:l.sku,qc:l.qc,qty:l.remaining,no}))} received={received} remaining={data.remaining} approver={approver} disabled={busy||!!pending||!enabled||!!group||!!choice.length} onConfirm={p=>void post(undefined,p)}/>}
   {!data?<p>Memuat rincian…</p>:!data.can_act?<p className={card}>{data.reason??"Dokumen tidak dapat diterima."}</p>:<>
    <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">{[["Jumlah kiriman",sent],["Sudah diterima",received],["Siap terima",total],["Menunggu QC / belum lengkap",data.remaining-total]].map(([label,n],i)=><div key={label} className={card+(i===2?" !bg-teal-700 !text-white":"")}><p className="text-xs font-medium">{label}</p><b className="block text-2xl">{fmt(Number(n))} pcs</b>{i===2&&<small>{ready.length} baris lengkap</small>}</div>)}</div>
    <div className="grid gap-3 lg:grid-cols-[1.25fr_1fr]"><div className={card}><div className="flex items-center justify-between"><h3 className="flex items-center gap-2 font-bold"><ScanBarcode size={18}/> Smart Scan QC</h3><span className="text-xs font-semibold text-teal-700">● Siap scan</span></div><p className="mt-1 text-sm text-slate-600">Cek fisik dan kondisi, baru scan barcode asli.</p>
@@ -90,7 +93,7 @@ export default function SmartReceive({db,account,id,no,source,target,seed,enable
    </div><div className={card}><h3 className="font-bold">Ringkasan penerimaan</h3><p className="text-sm text-slate-600">Hanya baris lengkap yang masuk stok tujuan.</p><div className="my-3 space-y-2 text-sm"><p className="flex justify-between border-b pb-2"><span>Sudah lolos QC (termasuk belum lengkap)</span><b>{fmt(checked)} pcs</b></p><p className="flex justify-between border-b pb-2"><span>Siap posting</span><b className="text-teal-700">{fmt(total)} pcs</b></p>{data.event&&<p>Rak tujuan: <b>EVENT TERIMA sesuai QC</b></p>}</div><p className="rounded-lg bg-teal-50 p-3 text-sm text-teal-800">Barang belum lengkap tetap dalam perjalanan. {data.event?"Setelah diterima satu baris lengkap, Owner/Admin bisa alokasikan ke Cadangan Lt. 3.":""}</p><div className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900"><AlertTriangle size={17}/><div><b>Barang bermasalah?</b><p>Jangan scan. Pisahkan fisiknya, laporkan ke pengawas. {data.event?<a className="font-bold underline" href="/event-refill/?koreksi=1">Koreksi Kiriman Event</a>:"Gunakan alur koreksi kiriman."} Jangan tutup sebagai kurang bila QC belum selesai.</p></div></div></div></div>
    <section className={card}><div className="flex flex-wrap justify-between gap-2"><h3 className="font-bold">Daftar barang kiriman</h3><input className={field} placeholder="Cari SKU" value={search} onChange={e=>setSearch(e.target.value)}/></div><div className="my-3 flex flex-wrap gap-2">{([["waiting","Menunggu QC",open.length-ready.length],["ready","Siap terima",ready.length],["received","Diterima",lines.filter(l=>l.received>0).length],["all","Semua",lines.length]] as const).map(([f,t,n])=><button type="button" key={f} className={button+" text-xs "+(filter===f?"!bg-teal-50 !border-teal-700":"")} onClick={()=>setFilter(f)}>{t} ({n})</button>)}</div>
    <div className="max-h-[48vh] overflow-auto divide-y">{displayed.map(l=><div key={l.id} className="grid grid-cols-2 items-center gap-2 py-2 sm:grid-cols-[1fr_100px_120px_1fr]"><div><b className="text-sm">{l.sku}</b><p className="text-xs text-slate-500">{l.qc} · {l.from_rack}</p></div><small>Kirim {l.sent} · diterima {l.received}</small>{l.remaining>0?<><label className="text-xs">Lolos QC<input type="number" inputMode="numeric" min={0} max={l.remaining} className={field+" block w-full"} value={rows[l.id]?.qty??0} disabled={blocked} onChange={e=>{if(/^\d+$/.test(e.target.value))change(l,{qty:Number(e.target.value)});}}/></label><label className="text-xs">Rak tujuan<select className={field+" block w-full"} value={rows[l.id]?.rack??""} disabled={blocked||l.racks.length===1} onChange={e=>change(l,{rack:e.target.value})}><option value="">Pilih rak</option>{l.racks.map(r=><option key={r.id} value={r.id}>{rackName(r)}</option>)}</select></label></>:<span className="font-semibold text-teal-700">✓ Diterima</span>}</div>)}</div>{!displayed.length&&<p className="py-4 text-center text-sm text-slate-500">Tidak ada barang pada filter ini.</p>}</section>
-   <div className="sticky bottom-0 z-20 flex items-center justify-between gap-2 rounded-xl border border-teal-200 bg-white p-3 shadow-lg"><div><b className="text-teal-800">{fmt(total)} pcs siap diterima</b><p className="text-xs">{ready.length} baris lengkap · sisanya lanjut QC</p></div><button type="button" className={primary} disabled={blocked||!total||!!group||!!choice.length} onClick={()=>void post()}><Check size={18}/> Terima {fmt(total)} pcs</button></div>
+   <div className="sticky bottom-0 z-20 flex items-center justify-between gap-2 rounded-xl border border-teal-200 bg-white p-3 shadow-lg"><div><b className="text-teal-800">{fmt(total)} pcs siap diterima</b><p className="text-xs">{ready.length} baris lengkap · sisanya lanjut QC</p></div><button type="button" className={data.event&&approver?button:primary} disabled={blocked||!total||!!group||!!choice.length} onClick={()=>void post()}><Check size={18}/> {data.event?approver?"Terima dahulu ke rak penerimaan":"Terima & ajukan alokasi":"Terima"} {fmt(total)} pcs</button></div>
   </>}
   {camera&&<CameraScanner onClose={()=>{setCamera(false);focus();}} onScan={raw=>{setCamera(false);scan(raw);}}/>}
  </section>;
