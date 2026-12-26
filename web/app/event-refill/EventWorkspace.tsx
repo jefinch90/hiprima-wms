@@ -58,7 +58,7 @@ export function buildWorkspaceCards(desk:Desk,g:Gates,priority:{receive:boolean;
   {id:"history",art:"history",title:"Monitoring",sub:"Status surat jalan",href:"/stock-movement/transfer/"} as Card,
  ]:[];
  return g.store?[
-  card("request","request","Minta Stok","Ajukan ke Utama","request",!g.request),
+  card("request","request","Minta Stok","Ajukan ke Gudang Utama","request",!g.request),
   card("receive","receive","Terima & Alokasi","Scan dan QC","receive",!g.receive,priority.receive),
   card("display","display","Display & Refill","Scan ke tiang","display",!g.move),
   card("count","count","Hitung & Koreksi","Cek kondisi fisik","count")
@@ -78,7 +78,7 @@ export default function EventWorkspace({gates,desk,setDesk,priority,open,locked=
  <div className={"grid gap-3 "+(actual==="control"?"grid-cols-1 sm:grid-cols-2 lg:grid-cols-3":actual==="main"?"grid-cols-1":"grid-cols-1 sm:grid-cols-2")}>{cards.map(card=><WorkCard key={card.id} card={card} compact={actual==="main"} locked={locked}/>)}</div>
  {actual==="main"&&<button type="button" disabled={locked} onClick={()=>open("refill")} className="rounded-xl border bg-white p-3 w-full flex items-center justify-between text-teal-900 font-semibold text-sm disabled:opacity-40">Lihat stok &amp; saran refill <ArrowRight size={18}/></button>}
  {actual==="main"&&gates.scan&&<button type="button" disabled={locked} onClick={()=>open("send")} className="rounded-xl border bg-white p-3 w-full flex items-center justify-between text-teal-900 font-semibold text-sm disabled:opacity-40">Aksi lanjutan · Scan / Impor Transfer <ArrowRight size={18}/></button>}
- {actual!=="main"&&gates.scan&&actual==="store"&&<button type="button" disabled={locked} onClick={()=>open("send")} className="rounded-xl border bg-white p-3 w-full flex items-center justify-between text-teal-900 text-sm disabled:opacity-40">Aksi lanjutan · Kirim stok (akses Utama) <ArrowRight size={18}/></button>}
+ {actual!=="main"&&gates.scan&&actual==="store"&&<button type="button" disabled={locked} onClick={()=>open("send")} className="rounded-xl border bg-white p-3 w-full flex items-center justify-between text-teal-900 text-sm disabled:opacity-40">Aksi lanjutan · Kirim stok (akses Gudang Utama) <ArrowRight size={18}/></button>}
  {actual==="store"&&!locked&&<Link href="/stock-movement/transfer/" className="rounded-xl border bg-white px-4 py-3 flex items-center justify-between text-teal-900 font-semibold"><span className="flex items-center gap-2"><History size={17}/>Dokumen & riwayat</span><ArrowRight size={18}/></Link>}
  </section>;
 }
