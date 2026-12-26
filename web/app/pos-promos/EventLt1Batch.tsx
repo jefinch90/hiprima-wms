@@ -35,8 +35,8 @@ export function allocationStatus(p:Pick,latest:Lt1Row|undefined,places:Place[],p
  return "";
 }
 export function buildLines(picks:Pick[]):Line[]{return picks.map(p=>({variant:p.row.variant,source:p.row.source,position:p.position,qty:natural(p.qty),expected:p.row.qty,master:p.row.master,price:whole(p.price),display_qty:p.row.display_qty,position_before:p.row.position,registered:p.row.registered})).sort((a,b)=>a.variant.localeCompare(b.variant)||a.source.localeCompare(b.source));}
-export default function EventLt1Batch({id,store,onApproved}:{id:string;store:string;onApproved:()=>Promise<void>}){
- const db=useMemo(()=>createClient(),[]);const storage="event-lt1-batch-v1:"+store+":"+id;
+export default function EventLt1Batch({id,store,owner,actor,onApproved}:{id:string;store:string;owner:boolean;actor:string;onApproved:()=>Promise<void>}){
+ const db=useMemo(()=>createClient(),[]);const storage="event-lt1-batch-v1:"+store+":"+id+(owner?"":":admin:"+actor);
  const [data,setData]=useState<Snapshot|null>(null),[draft,setDraft]=useState<Index>({}),[unmatched,setUnmatched]=useState<string[]>([]),[pending,setPending]=useState<Request|null>(null),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[note,setNote]=useState(""),[result,setResult]=useState<Result|null>(null),[source,setSource]=useState(""),[target,setTarget]=useState(""),[discount,setDiscount]=useState("30"),[query,setQuery]=useState(""),[filter,setFilter]=useState<"all"|"selected"|"ready"|"held">("all"),[confirmed,setConfirmed]=useState(false),[camera,setCamera]=useState(false),[page,setPage]=useState(0),[notFound,setNotFound]=useState(false);
  const file=useRef<HTMLInputElement>(null),scan=useRef<HTMLInputElement>(null),gate=useRef(false);
  const latest=useMemo(()=>new Map((data?.rows||[]).map(r=>[rowKey(r),r])),[data]);
@@ -123,7 +123,7 @@ export default function EventLt1Batch({id,store,onApproved}:{id:string;store:str
  catch(e){setError(msg(e))}finally{setBusy(false);gate.current=false}}
  const heldCount=held.length+unmatched.length;
  return <section className="lt1alloc" aria-label="Alokasi Batch Display Lt.1">
-  <div className="lt1-head"><div><h3>Alokasi Batch Display Lt.1</h3><p>Normal Reguler → Event, langsung siap jual setelah posting.</p></div><span className="lt1-good">Owner</span></div>
+  <div className="lt1-head"><div><h3>Alokasi Batch Display Lt.1</h3><p>Normal Reguler → Event, langsung siap jual setelah posting.</p></div><span className="lt1-good">{owner?"Owner":"Admin"}</span></div>
   <div className="lt1-flow"><div><Package size={24}/><span><b>Display Reguler Lt.1</b><small>Normal · stok asal</small></span></div><ArrowRight className="lt1-arrow"/><div><Package size={24}/><span><b>Display Event Lt.1</b><small>Normal · siap jual</small></span></div></div>
   {result&&<div className="lt1-notice" role="status"><CheckCircle2 size={18}/><span><b>{result.skus??result.rows} SKU / {result.qty} pcs berhasil</b><small>{result.references?.join(", ")}</small></span></div>}
   {note&&<p className="lt1-notice" role="status">{note}</p>}{error&&<p className="lt1-warn" role="alert">{error}</p>}
