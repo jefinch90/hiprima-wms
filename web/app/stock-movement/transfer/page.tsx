@@ -239,7 +239,7 @@ function ScopedPage({warehouseId,warehouseName,renderWarehousePicker}:WarehouseP
  {s.destination_warehouse_id===warehouseId&&s.can_receive&&s.status==="IN_TRANSIT"&&
  (startedPartial(s)||s.inspections?.some(i=>i.outcome==="ISSUE"&&i.acknowledged_at))&&
  <button type="button" className={btn+" ml-1"} disabled={!canWrite||!!pending||receiveRows.length>0} onClick={()=>setPartial(partial===s.id?"":s.id)}>{startedPartial(s)?"Koreksi / tutup selisih (pengawas)":"Terima sebagian (selisih)"}</button>}
- {partial===s.id&&<PartialTransfer key={account+":"+s.id} db={db} account={account} id={s.id} no={s.transfer_no}
+ {partial===s.id&&<PartialTransfer key={account+":"+s.id} db={db} account={account} id={s.id} no={s.transfer_no} eventShipment={!!s.notes?.startsWith("Clearance refill ")}
  getRacks={async l=>refillReceiptOptions(s.notes,l.qc,await rpc<Rack[]>("wms_scoped_racks",{p_warehouse_id:warehouseId,p_variant_id:l.variant,p_area_code:l.qc,p_positive_only:false}))}
  onPosted={result=>{setPartial("");setPostMessage("");setProof({scope:pendingKey,status:result.status==="CLOSED_SHORT"?"Ditutup dengan selisih":result.status==="PARTIAL"?"Diterima Sebagian":"Diterima",reference:result.transfer_no,confirmedAt:new Date().toISOString(),quantity:result.status==="CLOSED_SHORT"?result.closed_short:result.received_now,quantityLabel:result.status==="CLOSED_SHORT"?"Qty ditutup sebagai selisih":"Qty diterima saat ini",note:result.status==="CLOSED_SHORT"?"Tidak menambah stok gudang tujuan.":"Sisa: "+fmt(result.remaining)+" pcs."});void loadShipments();}}/>}
  </div>}</details>)}</div></>;}

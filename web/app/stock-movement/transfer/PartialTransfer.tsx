@@ -7,7 +7,7 @@ type Payload={p_request_id:string;p_transfer_id:string;p_action:"receive"|"close
 type Result={request_id:string;status:string;received_now:number;remaining:number;closed_short?:number;transfer_no:string};
 type Api={rpc(name:string,args:Record<string,unknown>):PromiseLike<{data:unknown;error:{message:string;code?:string}|null}>};
 const button="rounded-lg border border-teal-700 px-3 py-2 font-semibold text-sm disabled:opacity-50 text-teal-900";
-export default function PartialTransfer({db,account,id,no,getRacks,onPosted}:{db:Api;account:string;id:string;no:string;getRacks:(line:Line)=>Promise<Rack[]>;onPosted:(result:Result)=>void}){
+export default function PartialTransfer({db,account,id,no,eventShipment=false,getRacks,onPosted}:{db:Api;account:string;id:string;no:string;eventShipment?:boolean;getRacks:(line:Line)=>Promise<Rack[]>;onPosted:(result:Result)=>void}){
  const [state,setState]=useState<Data>(),[racks,setRacks]=useState<Record<string,Rack[]>>({}),[rows,setRows]=useState<Record<string,{qty:string;rack:string}>>({});
  const [memo,note]=useState(""),[confirmed,confirm]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[retry,setRetry]=useState<Payload>();
  const lock=useRef(false);
@@ -49,7 +49,7 @@ export default function PartialTransfer({db,account,id,no,getRacks,onPosted}:{db
  const total=open.reduce((n,l)=>n+Number(rows[l.id]?.qty||0),0), remaining=open.reduce((n,l)=>n+l.remaining,0);
  function change(id:string,property:"qty"|"rack",value:string){setRows(old=>({...old,[id]:{...old[id],[property]:value}}));confirm(false);}
  async function post(action:"receive"|"close_short",replay?:Payload){
-   if(lock.current||(!replay&&(!state?.can_act||retry||memo.trim().length<5||!confirmed||action==="receive"&&(!valid||total<=0)||action==="close_short"&&(!state.started||total!==0))))return;
+   if((eventShipment&&action==="close_short"&&!replay)||lock.current||(!replay&&(!state?.can_act||retry||memo.trim().length<5||!confirmed||action==="receive"&&(!valid||total<=0)||action==="close_short"&&(!state.started||total!==0))))return;
    if(!navigator.locks){setError("Browser ini tidak mendukung kunci transaksi.");return;}
    if(!window.confirm(replay?"Periksa atau ulangi request yang sama?":action==="close_short"?
      "Tutup "+remaining+" pcs sebagai selisih tanpa menambah stok?":"Posting "+total+" pcs fisik ke stok gudang tujuan?"))return;
@@ -98,7 +98,7 @@ export default function PartialTransfer({db,account,id,no,getRacks,onPosted}:{db
  <label className="flex items-center gap-2"><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>confirm(e.target.checked)}/> {total>0?"Saya sudah cek ulang jumlah, SKU, QC dan rak tujuan.":"Saya sudah verifikasi sisa tidak akan tiba dan menyetujui penutupan sebagai selisih."}</label>
  <div className="flex flex-wrap gap-2">
  <button type="button" className={button} disabled={busy||!valid||!confirmed||memo.trim().length<5||total<=0} onClick={()=>void post("receive")}>Posting fisik ({total} pcs)</button>
- {state.started&&<button type="button" className={button} disabled={busy||!valid||!confirmed||memo.trim().length<5||total!==0} onClick={()=>void post("close_short")}>Tutup sisa sebagai selisih</button>}
+ {eventShipment?<button type="button" className={button} disabled={busy||total!==0||!!retry} onClick={()=>{window.location.href="/event-refill/?koreksi=1&tutupSelisih=1&doc="+encodeURIComponent(id)}}>Tutup sisa sebagai selisih Event ↗</button>:state.started&&<button type="button" className={button} disabled={busy||!valid||!confirmed||memo.trim().length<5||total!==0} onClick={()=>void post("close_short")}>Tutup sisa sebagai selisih</button>}
  </div></div>}
  <button type="button" className={button} disabled={busy} onClick={()=>void load()}>Muat ulang rincian</button>
  </section>;
