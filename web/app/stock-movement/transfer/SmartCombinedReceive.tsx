@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import {ScanBarcode,Camera,Check,Undo2,AlertTriangle,ArrowLeft,RefreshCw,Users,Search,FileStack} from "lucide-react";
+import EventReceiveAllocation,{type AllocationConfirm} from "./EventReceiveAllocation";
 import CameraScanner from "../../pos/CameraScanner";
 import {eventRackLabel} from "@/utils/eventRackLabel";
 import {skuCodeContains,validSkuInput} from "@/utils/sku-search";
@@ -9,7 +10,7 @@ type Ship={id:string;transfer_no:string;status:string;notes?:string|null;source_
 type Doc={id:string;no:string;status:string;eligible:boolean;event:string|null;sent:number;received:number;remaining:number;ready:number};
 type Line={id:string;doc:string;no:string;sku:string;qc:string;sent:number;received:number;remaining:number;checked:number;rack:string;ready:boolean;eligible:boolean};
 type Allocation={line_id:string;doc:string;no:string;qty:number;checked:number;remaining:number;rack:string};
-type Result={status:string;request_id?:string;sku?:string;qc?:string;qty?:number;options?:unknown;allocations?:Allocation[];receipts?:{transfer_no:string;received_now:number;remaining:number}[]};
+type Result={status:string;request_id?:string;sku?:string;qc?:string;qty?:number;allocated_qty?:number;options?:unknown;allocations?:Allocation[];receipts?:{transfer_no:string;received_now:number;remaining:number}[]};
 type Snapshot={docs:Doc[];lines:Line[];operators:{actor:string;name:string;at:string}[];last_scan:{request_id:string;result:Result}|null};
 type Op="scan"|"undo"|"post"|"reset_line";
 type Pending={p_request:string;p_docs:string[];p_op:Op;p:Record<string,unknown>};
@@ -21,9 +22,10 @@ const field="min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-
 const fmt=(n:number)=>n.toLocaleString("id-ID");
 const compatible=(s:Ship)=>s.source_warehouse_id+"|"+(s.notes?.startsWith("Clearance refill ")?s.notes:"REGULER");
 function rackLabel(code:string){return eventRackLabel(code)??code;}
-export default function SmartCombinedReceive({db,account,warehouseId,shipments,enabled,supervisor,onClose,onPosted}:{db:Api;account:string;warehouseId:string;shipments:Ship[];enabled:boolean;supervisor:boolean;onClose:()=>void;onPosted:(result:Result)=>void}){
+export default function SmartCombinedReceive({db,account,warehouseId,shipments,enabled,supervisor,approver,onClose,onPosted}:{db:Api;account:string;warehouseId:string;shipments:Ship[];enabled:boolean;supervisor:boolean;approver:boolean;onClose:()=>void;onPosted:(result:Result)=>void}){
  const key="hiprima:combined-receive:v1:"+account+":"+warehouseId, pendingKey=key+":pending";
  const [selected,setSelected]=useState<string[]>([]),[active,setActive]=useState(false),[snap,setSnap]=useState<Snapshot>(),[pending,setPending]=useState<Pending>(),[busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState(""),[sync,setSync]=useState(false),[mode,setMode]=useState<"pcs"|"group">("pcs"),[code,setCode]=useState(""),[group,setGroup]=useState<string>(),[groupQty,setGroupQty]=useState(""),[choice,setChoice]=useState<{payload:Record<string,unknown>;result:Result}>(),[camera,setCamera]=useState(false),[filter,setFilter]=useState<"ready"|"waiting"|"received"|"all">("ready"),[search,setSearch]=useState(""),[details,setDetails]=useState(true);
+ const [allocationVersion,setAllocationVersion]=useState(0);
  const input=useRef<HTMLInputElement>(null),writing=useRef(false),version=useRef(0),selectedRef=useRef<string[]>([]);
  const eligible=shipments.filter(s=>s.destination_warehouse_id===warehouseId&&s.status==="IN_TRANSIT"&&s.can_receive&&!s.inspections?.some(i=>i.outcome==="ISSUE"));
  const selectable=shipments.filter(s=>eligible.some(x=>x.id===s.id)||s.destination_warehouse_id===warehouseId&&s.status==="RECEIVED"&&selected.includes(s.id));
@@ -61,17 +63,19 @@ export default function SmartCombinedReceive({db,account,warehouseId,shipments,e
    const saved=localStorage.getItem(pendingKey);if(saved!==(replay?JSON.stringify(replay):null))throw Error("Ada request perangkat/tab lain. Buka kembali layar ini.");
    const args=replay??{p_request:crypto.randomUUID(),p_docs:selectedRef.current,p_op:op,p:payload};
    localStorage.setItem(pendingKey,JSON.stringify(args));setPending(args);
-   const r=await db.rpc("wms_combined_receive_action_v1",args);
+   const allocation=args.p.allocation as {existing:{line_id:string;qty:number}[];slow:boolean}|undefined;
+   const r=allocation?await db.rpc("wms_event_receive_allocate_v1",{p_request:args.p_request,p_docs:args.p_docs,p_mode:"combined",p_receive:{confirmed:true,lines:args.p.lines},p_existing:allocation.existing,p_confirmed:true,p_slow:allocation.slow}):await db.rpc("wms_combined_receive_action_v1",args);
    if(r.error){
-    if(["P0001","22P02","22003","23514","42501","23503","23505","P0002"].includes(r.error.code??"")){localStorage.removeItem(pendingKey);setPending(undefined);}
+    if(["P0001","22P02","22003","23514","42501","23503","23505","P0002","55P03","40P01"].includes(r.error.code??"")){localStorage.removeItem(pendingKey);setPending(undefined);}
     throw Error(r.error.message);
    }
    const v=r.data as Result;
    if(v?.status==="CHOOSE_QC"||v?.status==="CHOOSE_RACK"){localStorage.removeItem(pendingKey);setPending(undefined);setChoice({payload:args.p,result:v});return;}
    if(!v||v.request_id!==args.p_request||!["SCANNED","UNDONE","POSTED","RESET"].includes(v.status))throw Error("Status belum pasti. Cek request yang sama.");
+   if(allocation&&v.allocated_qty!==(args.p.lines as {qty:number}[]).reduce((n,x)=>n+x.qty,0)+allocation.existing.reduce((n,x)=>n+x.qty,0))throw Error("Status alokasi belum pasti. Cek request yang sama.");
    localStorage.removeItem(pendingKey);setPending(undefined);setChoice(undefined);setGroup(undefined);
    if(v.status==="SCANNED")setMessage(v.sku+" · "+v.qc+" · +"+v.qty+" pcs");
-   else if(v.status==="POSTED"){setMessage(fmt(v.qty??0)+" pcs berhasil diterima di "+(v.receipts?.length??0)+" surat jalan");onPosted(v);}
+   else if(v.status==="POSTED"){setMessage(v.allocated_qty?fmt(v.allocated_qty)+" pcs telah masuk Cadangan Lt.3, siap Smart Refill.":fmt(v.qty??0)+" pcs berhasil diterima di "+(v.receipts?.length??0)+" surat jalan");if((v.qty??0)>0)onPosted(v);setAllocationVersion(i=>i+1);}
    else setMessage(v.status==="UNDONE"?"Scan terakhir dibatalkan":"Draf baris dibatalkan. Cek ulang fisik.");
    await load(true);
   });}catch(e){setError(e instanceof Error?e.message:"Status belum pasti. Jangan ulangi scan.");await load(true);}
@@ -109,7 +113,8 @@ export default function SmartCombinedReceive({db,account,warehouseId,shipments,e
  </div>
  <div className={panel}><div className="flex flex-wrap justify-between gap-2"><h3 className="font-bold">Daftar barang kiriman</h3><input className={field} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Cari SKU / dokumen"/></div><div className="my-3 flex flex-wrap gap-2">{([["ready","Siap terima"],["waiting","Menunggu QC"],["received","Diterima"],["all","Semua"]] as const).map(([f,t])=><button type="button" className={btn+(filter===f?" !bg-teal-50 !border-teal-700":"")} key={f} onClick={()=>setFilter(f)}>{t}</button>)}</div>
  <div className="max-h-[45vh] divide-y overflow-auto">{visible.map(l=><div key={l.id} className="grid grid-cols-2 items-center gap-2 py-2 sm:grid-cols-[1fr_1fr_110px_130px]"><div><b>{l.sku}</b><p className="text-xs">{l.qc}</p></div><small className="break-all">{l.no}</small><span className="text-sm">{l.remaining?l.checked+"/"+l.remaining+" pcs":l.received+" diterima"}</span><span className="text-xs"><b className={l.ready?"text-teal-700":"text-slate-600"}>{l.ready?"✓ Siap":!l.remaining?"Diterima":!l.eligible?"Ditahan":"Menunggu QC"}</b>{supervisor&&l.checked>0&&<button type="button" className="block text-rose-700 underline" disabled={blocked} onClick={()=>resetLine(l)}>Batal draf</button>}</span></div>)}</div>{!visible.length&&<p className="py-3 text-center text-sm text-slate-500">Tidak ada barang sesuai filter.</p>}</div>
- <div className="sticky bottom-0 z-20 flex items-center justify-between gap-2 rounded-xl border border-teal-200 bg-white p-3 shadow-lg"><div><b className="text-teal-800">{fmt(total)} pcs siap diterima</b><p className="text-xs">{docs.filter(d=>d.ready>0).length} dokumen · sisanya lanjut QC</p></div><button className={primary} disabled={blocked||!total||!!choice||!!group} onClick={()=>{if(window.confirm("Terima "+fmt(total)+" pcs dari baris lengkap QC di surat jalan asli? Pastikan fisik sudah dipindahkan ke rak terima."))void act("post",{confirmed:true,lines:ready.map(l=>({line_id:l.id,qty:l.checked}))});}}><Check size={18}/> Terima {fmt(total)} pcs</button></div>
+ {docs.length>0&&docs.every(d=>!!d.event)&&<EventReceiveAllocation key={allocationVersion} db={db} docs={docs.map(d=>d.id)} newLines={ready.map(l=>({line_id:l.id,sku:l.sku,qc:l.qc,qty:l.checked,no:l.no}))} received={received} remaining={remaining} approver={approver} disabled={blocked||!!choice||!!group} onConfirm={(p:AllocationConfirm)=>void act("post",{confirmed:true,lines:ready.filter(l=>p.newIds.includes(l.id)).map(l=>({line_id:l.id,qty:l.checked})),allocation:{existing:p.existing,slow:p.slow}})}/>}
+ <div className="sticky bottom-0 z-20 flex items-center justify-between gap-2 rounded-xl border border-teal-200 bg-white p-3 shadow-lg"><div><b className="text-teal-800">{fmt(total)} pcs siap diterima</b><p className="text-xs">{docs.filter(d=>d.ready>0).length} dokumen · sisanya lanjut QC</p></div><button className={docs.every(d=>!!d.event)&&approver?btn:primary} disabled={blocked||!total||!!choice||!!group} onClick={()=>{if(window.confirm("Terima "+fmt(total)+" pcs dari baris lengkap QC di surat jalan asli? Pastikan fisik sudah dipindahkan ke rak terima."))void act("post",{confirmed:true,lines:ready.map(l=>({line_id:l.id,qty:l.checked}))});}}><Check size={18}/> {docs.every(d=>!!d.event)?approver?"Terima dahulu ke rak penerimaan":"Terima & ajukan alokasi":"Terima"} {fmt(total)} pcs</button></div>
  </>}
  </>}
  {camera&&<CameraScanner onClose={()=>{setCamera(false);focus();}} onScan={raw=>{setCamera(false);scan(raw);}}/>}
