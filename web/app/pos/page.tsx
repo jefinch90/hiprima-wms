@@ -79,6 +79,7 @@ function cashOptions(due:number){
 export default function Store(){
  const db=useMemo(()=>createClient(),[]);
  const [eventId,setEventId]=useState("");
+ const [supervisionOnly,setSupervisionOnly]=useState(false),[settingsHold,setSettingsHold]=useState("");
  const [access,setAccess]=useState<Access>(),[identity,setIdentity]=useState("");
  const [error,setError]=useState(""),[busy,setBusy]=useState(false),lock=useRef(false);
  const [query,setQuery]=useState(""),[items,setItems]=useState<Row[]>([]),[searched,setSearched]=useState(false);
@@ -507,7 +508,21 @@ export default function Store(){
        const mode=await db.rpc("wms_clearance_admin_v3",{op:"route",p:{}});
        if(!live)return;
        if(!mode.error&&mode.data?.event){
-        if(!mode.data.cashier){setError("Mode Event aktif. Hanya kasir terdaftar yang boleh bertransaksi. Maksimal dua shift aktif bersamaan. Hubungi Owner/Admin jika belum terdaftar.");return;}
+        if(!mode.data.cashier){
+         if(a.data.manager===true&&a.data.correction_only!==true){
+          // Owner/Admin supervision is deliberately not a cashier lane. Backend settings
+          // permission and existing journal remain authoritative; no shift or gate changes.
+          const journalKey="pos-v1:"+id;
+          let hold="",resume="";
+          try{
+           if(localStorage.getItem(journalKey))hold="Ada pembayaran Reguler belum selesai. Selesaikan jurnal terlebih dahulu.";
+           else {const raw=localStorage.getItem(journalKey+":ops");if(raw){const t=JSON.parse(raw);if(t?.op==="settings"&&t?.p?.store===a.data.store&&typeof t.p.request==="string")resume="Struk";else hold="Ada operasi Reguler belum selesai. Selesaikan melalui pengawasan Reguler."}}
+          }catch{hold="Jurnal perangkat tidak dapat diperiksa. Muat ulang atau hubungi PIC.";}
+          setSettingsHold(hold);setSupervisionOnly(true);setIdentity(id);setAccess(a.data);
+          setPanel(!hold&&(resume||params.get("tindakan")==="struk")?"Struk":"");return;
+         }
+         setError("Mode Event aktif. Hanya kasir terdaftar yang boleh bertransaksi. Maksimal dua shift aktif bersamaan. Hubungi Owner/Admin jika belum terdaftar.");return;
+        }
         if(event&&event!==mode.data.event)throw Error();event=mode.data.event;
        }
      }
@@ -557,6 +572,7 @@ export default function Store(){
    finally{lock.current=false;setBusy(false);}
  }
  async function rpc(op:string,fields:object){
+   if(supervisionOnly&&(!access?.manager||!(op==="access"||op==="settings"||op==="status"&&(fields as {action?:string}).action==="settings")))throw Error("Mode pengawasan hanya mengizinkan pengaturan struk.");
    const p=access?.correction_only&&op==="access"?{}:{store:access?.store,...fields};
    const r=access?.correction_only?await db.rpc("wms_pos_store_supervisor_v1",{op,p}):op==="report"?await db.rpc("wms_pos_store_report_v1",{p}):await db.rpc("wms_pos_store_v1",{op,p});
    if(r.error&&op==="search"&&r.error.message==="Barcode atau SKU ambigu. Cari SKU lengkap.")throw Error(r.error.message);
@@ -739,6 +755,22 @@ export default function Store(){
    }catch{ownsScreen.current=!!document.fullscreenElement&&full;hint("Gunakan menu layar penuh browser jika tombol tidak tersedia.")}
  }
  if(!access)return <div className="flex"><Sidebar/><main className="p-6" role="status">{error||"Memeriksa akses STORE…"}</main></div>;
+ if(supervisionOnly)return <div className="flex min-h-screen"><Sidebar/><main className="hp-pos" data-tools={true}>
+ <header><div><small>OWNER / ADMIN · OFFLINE STORE</small><h1>Pengawasan POS</h1><p>{access.cashier_name||"Owner / Admin"}</p></div></header>
+ {!access.manager?<p role="alert">Akses pengaturan tidak tersedia. Muat ulang untuk memeriksa izin akun.</p>:<>
+ <div className="banner"><b>Mode Event aktif</b><p>Kasir Event dan POS 3 tetap berjalan. Halaman pengawasan tidak membuka shift, keranjang atau pembayaran.</p></div>
+ {error&&<p role="alert">{error}</p>}
+ {settingsHold&&<p role="alert">{settingsHold}</p>}
+ {!panel&&<section className="desk tools" aria-label="Tindakan pengawasan POS">
+ <h2>Pengawasan & pengaturan</h2>
+ <button disabled={!!settingsHold||busy||blocked} onClick={()=>setPanel("Struk")}><ActionLabel icon="receipt">Pengaturan Struk</ActionLabel><small>Logo, alamat, footer · Reguler & Event</small></button>
+ {access.pos3_review&&<a className="block rounded-lg border border-teal-200 p-3 my-2 text-teal-900 font-semibold" href="/pos/?tindakan=koreksi">Persetujuan Reguler <small className="block font-normal">Void, retur dan koreksi POS 3</small></a>}
+ <a className="block rounded-lg border border-teal-200 p-3 my-2 text-teal-900 font-semibold" href="/kelola-event/?tindakan=void">Void Event <small className="block font-normal">Ringkasan &amp; Operasional → Laporan Penjualan &amp; Kasir Event</small></a>
+ <a className="block rounded-lg border border-teal-200 p-3 my-2 text-teal-900 font-semibold" href="/action-center/">Pusat Tindakan <small className="block font-normal">Semua permintaan sesuai tanggung jawab</small></a>
+ </section>}
+ {!settingsHold&&<Operations key={identity} printable={false} continuePayment={()=>{}} backToCart={()=>{}} issue="" tab={panel==="Struk"?"Struk":""} setTab={v=>setPanel(v==="Struk"?"Struk":"")} desk={access} storage={storage} busy={busy} pending={false} refresh={refresh} run={run} rpc={rpc} block={setBlocked}/>}
+ </>}
+ </main></div>;
  if(access.correction_only)return <div className="flex min-h-screen"><Sidebar/><main className="hp-pos" data-tools={true}>
  <header><div><h1>Persetujuan Koreksi STORE</h1><small>Sales Coordinator · Gudang Offline Store</small>
  <p>{access.cashier_name||"Akun Sales Coordinator"}</p></div></header>

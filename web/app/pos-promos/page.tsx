@@ -42,7 +42,7 @@ export default function Promotions(){
 function PromoEditor({actor,eventOnly}:{actor:string;eventOnly:boolean}){
  const [tab,changeTab]=useState(eventOnly?"approval":"regular");
  const tabKey=(eventOnly?"event:tab:":"promo:tab:")+actor;
- useEffect(()=>{try{const v=sessionStorage.getItem(tabKey);if(eventOnly?(v==="approval"||v==="event"||v==="analysis"):(v==="regular"||v==="regularApproval"||v==="focus"))changeTab(v!)}catch{}},[tabKey,eventOnly]);
+ useEffect(()=>{try{if(eventOnly&&new URLSearchParams(window.location.search).get("tindakan")==="void"){changeTab("approval");return;}const v=sessionStorage.getItem(tabKey);if(eventOnly?(v==="approval"||v==="event"||v==="analysis"):(v==="regular"||v==="regularApproval"||v==="focus"))changeTab(v!)}catch{}},[tabKey,eventOnly]);
  function setTab(next:string){changeTab(next);try{sessionStorage.setItem(tabKey,next)}catch{}}
  const db=useMemo(()=>createClient(),[]);
  const [catalog,setCatalog]=useState<Product[]|null>(null);
