@@ -22,6 +22,7 @@ export function ActionCenterProvider({children}:{children:ReactNode}){
    const r=await db.rpc("wms_action_center_v1");if(!active.current||v!==version.current)return;
    if(r.error||!Array.isArray(r.data?.rows)||!Array.isArray(r.data?.checked)||!Array.isArray(r.data?.failures)||!r.data.rows.every(validRow))throw Error("invalid");
    const original=r.data as Snapshot;
+   if(original.role==="finance"){original.rows=[];original.failures=[];original.checked=[];original.pos_store=null;original.adjustment_warehouses=[];}
    // Finance alerts have their own fast, role-gated RPC; never suppress the existing center.
    const f=await db.rpc("wms_finance_alerts_v1");if(!active.current||v!==version.current)return;
    if(!f.error&&Array.isArray(f.data)&&f.data.every(validRow)){original.rows=[...original.rows,...f.data];original.checked=[...original.checked,"Audit Finance"];}

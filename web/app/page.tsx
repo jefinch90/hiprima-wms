@@ -3546,6 +3546,7 @@ export default function Home() {
           return;
         }
 
+        if(profile.role==="finance"){router.replace("/finance/");return;}
         setRole(profile.role);
         setDisplayName(
           profile.full_name?.trim() ||

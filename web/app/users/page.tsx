@@ -22,7 +22,8 @@ type AppRole =
   | "warehouse_staff"
   | "viewer"
   | "operational_manager"
-  | "sales_coordinator";
+  | "sales_coordinator"
+  | "finance";
 
 type UserRow = {
   user_id: string;
@@ -201,6 +202,8 @@ export default function UsersPage() {
         return "Operational Manager";
       case "sales_coordinator":
         return "Sales Coordinator";
+      case "finance":
+        return "Finance";
       case "viewer":
         return "Viewer";
 
@@ -479,6 +482,7 @@ export default function UsersPage() {
               )}
             </header>
 
+            {currentRole==="owner"&&<a className="inline-flex rounded-lg border bg-white text-teal-700 px-4 py-2 text-sm font-semibold mb-3" href="/finance/access/">Kelola role Finance →</a>}
             {(currentRole === "owner" || currentRole === "admin") && <CreateStaff onCreated={loadUsers} />}
 
             {successMessage && (
@@ -563,7 +567,7 @@ export default function UsersPage() {
                 <div className="divide-y divide-slate-100">
                   {users.map(
                     (item) => {
-                      const ownerProtected =
+                      const ownerProtected = item.role==="finance" ||
                         currentRole ===
                           "admin" &&
                         item.role ===
@@ -690,6 +694,7 @@ export default function UsersPage() {
 
                                 <option value="operational_manager">Operational Manager</option>
                                 <option value="sales_coordinator">Sales Coordinator</option>
+                                {item.role==="finance"&&<option value="finance">Finance</option>}
                                 <option value="viewer">
                                   Viewer
                                 </option>
