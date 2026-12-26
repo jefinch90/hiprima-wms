@@ -27,7 +27,7 @@ export function ActionCenterProvider({children}:{children:ReactNode}){
    const f=await db.rpc("wms_finance_alerts_v1");if(!active.current||v!==version.current)return;
    if(!f.error&&Array.isArray(f.data)&&f.data.every(validRow)){original.rows=[...original.rows,...f.data];original.checked=[...original.checked,"Audit Finance"];}
    else if(f.error){original.failures=[...original.failures,"Audit Finance"];}
-   const snapshot={...original,rows:original.rows.map(x=>{const sale=x.id.startsWith("event-void:")?x.id.slice("event-void:".length):"";if(x.kind==="event-void"&&["owner","admin","sales_coordinator"].includes(original.role)&&uuidPattern.test(sale)&&(x.href==="/pos-promos/"||x.href==="/pos/?persetujuan=1"))return {...x,href:"/pos/event-void/?sale="+sale,action:"Tinjau void"};return x.href==="/pos-promos/"&&["event-payment","event-void","event-approval"].includes(x.kind)?{...x,href:"/kelola-event/",action:"Buka Kelola Event"}:x;})};setData(snapshot);setError(false);last.current=Date.now();
+   const snapshot={...original,rows:original.rows.map(x=>{const sale=x.id.startsWith("event-void:")?x.id.slice("event-void:".length):"";if(x.kind==="event-void"&&uuidPattern.test(sale)&&(x.href==="/pos-promos/"||x.href==="/pos/?persetujuan=1"))return {...x,href:"/pos/event-void/?sale="+sale,action:x.title.includes("disetujui")?"Proses koreksi":"Tinjau void"};return x.href==="/pos-promos/"&&["event-payment","event-void","event-approval"].includes(x.kind)?{...x,href:"/kelola-event/",action:"Buka Kelola Event"}:x;})};setData(snapshot);setError(false);last.current=Date.now();
    const own:ActionItem[]=[];
    if(snapshot.pos_store){
     try{const p=JSON.parse(localStorage.getItem("pos-v1:"+actor.current+":"+snapshot.pos_store)||"null");
