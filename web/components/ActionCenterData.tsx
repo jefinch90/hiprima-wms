@@ -9,7 +9,7 @@ type Model={data:Snapshot|null;items:ActionItem[];loading:boolean;error:boolean;
 const Context=createContext<Model>({data:null,items:[],loading:true,error:false,refresh:()=>{}});
 const allowedLinks=new Set(["/pos/","/pos/?tindakan=koreksi","/pos/?persetujuan=1","/pos/?tindakan=pembatalan","/stock-movement/transfer/","/stock-movement/pantau-retur-vendor/","/stock-opname/","/products/","/event-refill/","/event-refill/?koreksi=1","/event-refill/?koreksiDisplay=1","/event-refill/?koreksiCepat=1","/pos-promos/","/kelola-event/","/stock-movement/adjustment/"]);
 const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-function validRow(a:ActionItem){return a&&typeof a.id==="string"&&["Segera","Terlambat","Menunggu"].includes(a.state)&&(allowedLinks.has(a.href)||/^\/event-refill\/\?permintaan=1&request=[0-9a-f-]{36}$/i.test(a.href)||/^\/pos\/\?event=[0-9a-f-]{36}$/i.test(a.href));}
+function validRow(a:ActionItem){return a&&typeof a.id==="string"&&["Segera","Terlambat","Menunggu"].includes(a.state)&&(allowedLinks.has(a.href)||/^\/finance-audit\/\?mode=(event|regular)&shift=[0-9a-f-]{36}$/i.test(a.href)||/^\/event-refill\/\?permintaan=1&request=[0-9a-f-]{36}$/i.test(a.href)||/^\/pos\/\?event=[0-9a-f-]{36}$/i.test(a.href));}
 export function ActionCenterProvider({children}:{children:ReactNode}){
  const db=useMemo(()=>createClient(),[]);const [data,setData]=useState<Snapshot|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(false),[local,setLocal]=useState<ActionItem[]>([]);
  const active=useRef(true), busy=useRef(false), version=useRef(0), actor=useRef(""), last=useRef(0);
@@ -21,7 +21,12 @@ export function ActionCenterProvider({children}:{children:ReactNode}){
    if(actor.current!==user.data.user.id){actor.current=user.data.user.id;setData(null);setLocal([]);}
    const r=await db.rpc("wms_action_center_v1");if(!active.current||v!==version.current)return;
    if(r.error||!Array.isArray(r.data?.rows)||!Array.isArray(r.data?.checked)||!Array.isArray(r.data?.failures)||!r.data.rows.every(validRow))throw Error("invalid");
-   const original=r.data as Snapshot;const snapshot={...original,rows:original.rows.map(x=>x.href==="/pos-promos/"&&["event-payment","event-void","event-approval"].includes(x.kind)?{...x,href:"/kelola-event/",action:"Buka Kelola Event"}:x)};setData(snapshot);setError(false);last.current=Date.now();
+   const original=r.data as Snapshot;
+   // Finance alerts have their own fast, role-gated RPC; never suppress the existing center.
+   const f=await db.rpc("wms_finance_alerts_v1");if(!active.current||v!==version.current)return;
+   if(!f.error&&Array.isArray(f.data)&&f.data.every(validRow)){original.rows=[...original.rows,...f.data];original.checked=[...original.checked,"Audit Finance"];}
+   else if(f.error){original.failures=[...original.failures,"Audit Finance"];}
+   const snapshot={...original,rows:original.rows.map(x=>x.href==="/pos-promos/"&&["event-payment","event-void","event-approval"].includes(x.kind)?{...x,href:"/kelola-event/",action:"Buka Kelola Event"}:x)};setData(snapshot);setError(false);last.current=Date.now();
    const own:ActionItem[]=[];
    if(snapshot.pos_store){
     try{const p=JSON.parse(localStorage.getItem("pos-v1:"+actor.current+":"+snapshot.pos_store)||"null");

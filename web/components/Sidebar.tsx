@@ -72,13 +72,13 @@ function navigationSection(item: NavigationItem): number {
   if (href==="/"||href==="/action-center") return 0;
   if (["/inventory","/quick-stock","/warehouse-control","/stock-movement","/stock-opname"].includes(href)) return 1;
   if (["/pos","/display-control","/kelola-event","/event-refill","/pos-promos","/crm"].includes(href)) return 2;
-  if (href.startsWith("/warehouse-intelligence")||href.startsWith("/sales-analytics")||href.startsWith("/production-planning")) return 3;
+  if (href.startsWith("/finance-audit")||href.startsWith("/warehouse-intelligence")||href.startsWith("/sales-analytics")||href.startsWith("/production-planning")) return 3;
   return 4;
 }
 function navigationOrder(item: NavigationItem): number {
   if ("children" in item) return 50;
   const href=item.href.replace(/\/+$/, "") || "/";
-  const ordered=["/","/action-center","/inventory","/quick-stock","/stock-movement","/stock-opname","/warehouse-control","/pos","/display-control","/kelola-event","/event-refill","/pos-promos","/crm","/warehouse-intelligence","/sales-analytics","/sales-analytics/intelligence","/sales-analytics/dashboard","/sales-analytics/sku-mapping","/production-planning/supply","/production-planning/v4","/production-planning/v4/review","/production-planning/v4/operations","/production-planning/orders","/products","/locations","/users"];
+  const ordered=["/","/action-center","/inventory","/quick-stock","/stock-movement","/stock-opname","/warehouse-control","/pos","/display-control","/kelola-event","/event-refill","/pos-promos","/crm","/finance-audit","/warehouse-intelligence","/sales-analytics","/sales-analytics/intelligence","/sales-analytics/dashboard","/sales-analytics/sku-mapping","/production-planning/supply","/production-planning/v4","/production-planning/v4/review","/production-planning/v4/operations","/production-planning/orders","/products","/locations","/users"];
   const i=ordered.indexOf(href);return i<0?99:i;
 }
 
@@ -108,6 +108,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   "Promo Store": Tags,
   "Stock Opname": ClipboardCheck,
   "Analitik Penjualan": ChartNoAxesCombined,
+  "Audit Penjualan": ClipboardCheck,
   "Warehouse Intelligence": PackageSearch,
   "Perencanaan Produksi": Factory,
   "Rencana Produksi": Factory,
@@ -142,6 +143,7 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
 
   const [profile, setProfile] =
     useState<Profile | null>(null);
+  const [financeAccess,setFinanceAccess]=useState(false);
   const [displayAccess,setDisplayAccess]=useState(false);
   const [refillWarehouseAccess,setRefillWarehouseAccess]=useState(false);
   const [storeExtra, setStoreExtra] = useState<{crm_read?:boolean;pos_view?:boolean;stock_view?:boolean}>({});
@@ -242,6 +244,7 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
       }
 
       setProfile(data as Profile);
+      void supabase.rpc("wms_finance_can_access_v1").then(r=>{if(mounted)setFinanceAccess(!r.error&&r.data===true);});
       if (["owner","admin","warehouse_manager","warehouse_staff","operational_manager","sales_coordinator"].includes(String(data.role))) {
         void supabase.rpc("wms_display_control_v1",{p_scope_only:true}).then((access)=>{if(mounted&&!access.error){setDisplayAccess(access.data?.allowed===true);setRefillWarehouseAccess(access.data?.can_store===true||access.data?.can_main===true);}});
       }
@@ -526,7 +529,7 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
             expanded ? "px-3" : "px-1"
           }`}
         >
-          {[...navItems, {label:"Pusat Tindakan",href:"/action-center/",visible:profile?.is_active===true} as NavigationItem, {label:"Kontrol Display",href:"/display-control/",visible:profile?.is_active===true&&displayAccess} as NavigationItem, {label:"Kelola Event",href:"/kelola-event/",visible:profile?.is_active===true&&["owner","admin","operational_manager","sales_coordinator"].includes(role)} as NavigationItem, {label:"Refill Event",href:"/event-refill/",visible:profile?.is_active===true&&(["owner","admin","operational_manager"].includes(role)||(["warehouse_manager","warehouse_staff"].includes(role)&&refillWarehouseAccess))} as NavigationItem, {label:"Cek Stok Cepat",href:"/quick-stock/",visible:profile?.is_active===true&&Object.prototype.hasOwnProperty.call(ROLE_LABELS,role)} as NavigationItem, {label:"Promo Store",href:"/pos-promos/",visible:["owner","admin","operational_manager","sales_coordinator"].includes(role)} as NavigationItem, {label:"Kasir Store",href:"/pos/",visible:["owner","admin","operational_manager","warehouse_manager","warehouse_staff"].includes(role)||storeExtra.pos_view===true} as NavigationItem, {label:"CRM · Pelanggan",href:"/crm/",visible:profile?.is_active===true&&(["owner","admin"].includes(role)||storeExtra.crm_read===true)} as NavigationItem]
+          {[...navItems, {label:"Pusat Tindakan",href:"/action-center/",visible:profile?.is_active===true} as NavigationItem, {label:"Audit Penjualan",href:"/finance-audit/",visible:profile?.is_active===true&&financeAccess} as NavigationItem, {label:"Kontrol Display",href:"/display-control/",visible:profile?.is_active===true&&displayAccess} as NavigationItem, {label:"Kelola Event",href:"/kelola-event/",visible:profile?.is_active===true&&["owner","admin","operational_manager","sales_coordinator"].includes(role)} as NavigationItem, {label:"Refill Event",href:"/event-refill/",visible:profile?.is_active===true&&(["owner","admin","operational_manager"].includes(role)||(["warehouse_manager","warehouse_staff"].includes(role)&&refillWarehouseAccess))} as NavigationItem, {label:"Cek Stok Cepat",href:"/quick-stock/",visible:profile?.is_active===true&&Object.prototype.hasOwnProperty.call(ROLE_LABELS,role)} as NavigationItem, {label:"Promo Store",href:"/pos-promos/",visible:["owner","admin","operational_manager","sales_coordinator"].includes(role)} as NavigationItem, {label:"Kasir Store",href:"/pos/",visible:["owner","admin","operational_manager","warehouse_manager","warehouse_staff"].includes(role)||storeExtra.pos_view===true} as NavigationItem, {label:"CRM · Pelanggan",href:"/crm/",visible:profile?.is_active===true&&(["owner","admin"].includes(role)||storeExtra.crm_read===true)} as NavigationItem]
             .filter(
               (item) => item.visible
             )
