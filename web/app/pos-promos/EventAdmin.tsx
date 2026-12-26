@@ -116,6 +116,11 @@ export default function EventAdmin({id,store,name,schedule,starts,ends,onPrices}
   return ()=>{alive=false};
  },[p,id,db]);
  const jump=(target:string)=>document.getElementById(target)?.scrollIntoView({block:"start",behavior:"smooth"});
+ const navigated=useRef(false);
+ useEffect(()=>{if(!p||navigated.current)return;const intent=new URLSearchParams(window.location.search).get("tindakan");if(!["kasir","akhir-hari","pengaturan"].includes(intent??""))return;
+ const requested=window.location.hash.slice(1),target=intent==="kasir"?"ce-sales":intent==="pengaturan"?"ce-rack-cashiers":requested==="ce-close"&&p.phase==="closing"?"ce-close":"ce-readiness";
+ const frame=requestAnimationFrame(()=>{const node=document.getElementById(target)??document.getElementById("ce-readiness");if(node&&node.getClientRects().length){navigated.current=true;node.scrollIntoView({block:"start",behavior:"smooth"})}});return()=>cancelAnimationFrame(frame);
+ },[p]);
 
  async function call(op:string,extra:object={}){const r=await db.rpc(op==="return_reserve"?"wms_event_reserve_v1":"wms_clearance_admin_v3",{op,p:{id,store,...extra}});if(r.error)throw Error(r.error.message||"Event belum bisa diproses.");return r.data;}
  async function refresh(){const x=await call("plan") as Plan;set(x);setRoster(x.cashiers??[]);return x;}

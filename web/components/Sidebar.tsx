@@ -105,6 +105,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   "Kontrol Display": Shirt,
   "Kelola Event": CalendarDays,
   "Refill Event": PackageCheck,
+  "Operasional Event": PackageCheck,
   "Promo Store": Tags,
   "Stock Opname": ClipboardCheck,
   "Analitik Penjualan": ChartNoAxesCombined,
@@ -529,7 +530,7 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
             expanded ? "px-3" : "px-1"
           }`}
         >
-          {[...navItems, {label:"Pusat Tindakan",href:"/action-center/",visible:profile?.is_active===true} as NavigationItem, {label:"Audit Penjualan",href:"/finance-audit/",visible:profile?.is_active===true&&financeAccess} as NavigationItem, {label:"Kontrol Display",href:"/display-control/",visible:profile?.is_active===true&&displayAccess} as NavigationItem, {label:"Kelola Event",href:"/kelola-event/",visible:profile?.is_active===true&&["owner","admin","operational_manager","sales_coordinator"].includes(role)} as NavigationItem, {label:"Refill Event",href:"/event-refill/",visible:profile?.is_active===true&&(["owner","admin","operational_manager"].includes(role)||(["warehouse_manager","warehouse_staff"].includes(role)&&refillWarehouseAccess))} as NavigationItem, {label:"Cek Stok Cepat",href:"/quick-stock/",visible:profile?.is_active===true&&Object.prototype.hasOwnProperty.call(ROLE_LABELS,role)} as NavigationItem, {label:"Promo Store",href:"/pos-promos/",visible:["owner","admin","operational_manager","sales_coordinator"].includes(role)} as NavigationItem, {label:"Kasir Store",href:"/pos/",visible:["owner","admin","operational_manager","warehouse_manager","warehouse_staff"].includes(role)||storeExtra.pos_view===true} as NavigationItem, {label:"CRM · Pelanggan",href:"/crm/",visible:profile?.is_active===true&&(["owner","admin"].includes(role)||storeExtra.crm_read===true)} as NavigationItem]
+          {[...navItems, {label:"Pusat Tindakan",href:"/action-center/",visible:profile?.is_active===true} as NavigationItem, {label:"Audit Penjualan",href:"/finance-audit/",visible:profile?.is_active===true&&financeAccess} as NavigationItem, {label:"Kontrol Display",href:"/display-control/",visible:profile?.is_active===true&&displayAccess} as NavigationItem, {label:"Kelola Event",href:"/kelola-event/",visible:profile?.is_active===true&&["operational_manager","sales_coordinator"].includes(role)} as NavigationItem, {label:"Operasional Event",href:"/event-refill/",visible:profile?.is_active===true&&(["owner","admin","operational_manager"].includes(role)||(["warehouse_manager","warehouse_staff"].includes(role)&&refillWarehouseAccess))} as NavigationItem, {label:"Cek Stok Cepat",href:"/quick-stock/",visible:profile?.is_active===true&&Object.prototype.hasOwnProperty.call(ROLE_LABELS,role)} as NavigationItem, {label:"Promo Store",href:"/pos-promos/",visible:["owner","admin","operational_manager","sales_coordinator"].includes(role)} as NavigationItem, {label:"Kasir Store",href:"/pos/",visible:["owner","admin","operational_manager","warehouse_manager","warehouse_staff"].includes(role)||storeExtra.pos_view===true} as NavigationItem, {label:"CRM · Pelanggan",href:"/crm/",visible:profile?.is_active===true&&(["owner","admin"].includes(role)||storeExtra.crm_read===true)} as NavigationItem]
             .filter(
               (item) => item.visible
             )

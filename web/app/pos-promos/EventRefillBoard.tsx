@@ -103,14 +103,14 @@ function LegacyRefillBoard({initialBuffer=false,requestMode=false,outstanding={}
  </div>
 }
 
-type BoardProps=Parameters<typeof LegacyRefillBoard>[0]&{asOf:string;outstanding?:Record<string,number>};
+type BoardProps=Parameters<typeof LegacyRefillBoard>[0]&{asOf:string;outstanding?:Record<string,number>;workspaceMode?:"display"|"buffer"};
 export function EventRefillBoard(props:BoardProps){
- const [mode,setMode]=useState<"display"|"buffer"|"potential">("display");
+ const [selectedMode,setMode]=useState<"display"|"buffer"|"potential">("display");const mode=props.workspaceMode??selectedMode;
  const editing=useRef(false);
  const onEditing=useCallback((value:boolean)=>{editing.current=value;props.onEditing(value)},[props.onEditing]);
  if(props.view==="receive")return <LegacyRefillBoard {...props} onEditing={onEditing}/>;
- function change(next:typeof mode){if(next===mode)return;if(editing.current&&!confirm("Ganti jenis refill dan lepas pilihan yang belum dibuat draf?"))return;setMode(next)}
- return <div className="space-y-3"><nav aria-label="Jenis refill" className="grid grid-cols-3 gap-2">
+ function change(next:typeof selectedMode){if(next===mode)return;if(editing.current&&!confirm("Ganti jenis refill dan lepas pilihan yang belum dibuat draf?"))return;setMode(next)}
+ return <div className="space-y-3">{!props.workspaceMode&&<nav aria-label="Jenis refill" className="grid grid-cols-3 gap-2">
  {([{id:"display",title:"Refill display",sub:"Dari Lt. 3; Utama jika perlu",icon:Layers},{id:"buffer",title:"Isi cadangan",sub:"Utama → Lt. 3 · target tetap",icon:Package},{id:"potential",title:"Restok potensial",sub:"Utama → Lt. 3 · saran jual",icon:Truck}] as const).map(({id,title,sub,icon:Icon})=><button key={id} type="button" aria-pressed={mode===id} disabled={props.working} onClick={()=>change(id)} className={"rounded-xl border p-2 md:p-3 flex items-center gap-2 text-left min-w-0 "+(mode===id?"border-teal-600 bg-teal-50 ring-1 ring-teal-600 text-teal-900":"bg-white text-slate-700")}><Icon size={20} className="hidden sm:block shrink-0 text-teal-700"/><span className="min-w-0"><b className="block text-xs md:text-sm">{title}</b><small className="block text-[10px] md:text-xs font-normal">{sub}</small></span></button>)}
- </nav>{mode==="potential"?<EventPotentialRestock {...props} onEditing={onEditing}/>:<LegacyRefillBoard key={mode} {...props} initialBuffer={mode==="buffer"} onEditing={onEditing}/>}</div>
+ </nav>}{mode==="potential"?<EventPotentialRestock {...props} onEditing={onEditing}/>:<LegacyRefillBoard key={mode} {...props} initialBuffer={mode==="buffer"} onEditing={onEditing}/>}</div>
 }

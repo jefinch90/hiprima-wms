@@ -42,7 +42,7 @@ export default function Promotions(){
 function PromoEditor({actor,eventOnly}:{actor:string;eventOnly:boolean}){
  const [tab,changeTab]=useState(eventOnly?"approval":"regular");
  const tabKey=(eventOnly?"event:tab:":"promo:tab:")+actor;
- useEffect(()=>{try{if(eventOnly&&new URLSearchParams(window.location.search).get("tindakan")==="void"){changeTab("approval");return;}const v=sessionStorage.getItem(tabKey);if(eventOnly?(v==="approval"||v==="event"||v==="analysis"):(v==="regular"||v==="regularApproval"||v==="focus"))changeTab(v!)}catch{}},[tabKey,eventOnly]);
+ useEffect(()=>{try{if(eventOnly){const intent=new URLSearchParams(window.location.search).get("tindakan");if(intent==="harga"){changeTab("event");return;}if(intent==="analisis"){changeTab("analysis");return;}if(["void","kasir","akhir-hari","pengaturan"].includes(intent??"")){changeTab("approval");return;}}const v=sessionStorage.getItem(tabKey);if(eventOnly?(v==="approval"||v==="event"||v==="analysis"):(v==="regular"||v==="regularApproval"||v==="focus"))changeTab(v!)}catch{}},[tabKey,eventOnly]);
  function setTab(next:string){changeTab(next);try{sessionStorage.setItem(tabKey,next)}catch{}}
  const db=useMemo(()=>createClient(),[]);
  const [catalog,setCatalog]=useState<Product[]|null>(null);
@@ -290,6 +290,7 @@ function PromoEditor({actor,eventOnly}:{actor:string;eventOnly:boolean}){
  const moneyPreviewValid=isWholeRupiah(terms.threshold,true)&&isWholeRupiah(terms.maximum,true)&&(terms.unit!=="Rp"||isWholeRupiah(terms.amount));
  const preview=moneyPreviewValid&&eligible>=Number(terms.min_qty)&&gross>=Number(terms.threshold)&&cut>=Number(minimum)?cut:0;
  return <div className="flex min-h-screen bg-stone-50"><Sidebar/><main className="hp-promo p-4 mx-auto max-w-7xl min-w-0 flex-1">
+ {eventOnly&&board?.boss&&<a href="/event-refill/" className="text-sm text-teal-800 font-semibold inline-block mb-3">‹ Operasional Event</a>}
  <h1 className="font-bold text-2xl">{eventOnly?<CalendarDays className="inline mr-2" size={24}/>:<Tags className="inline mr-2" size={23}/>} {eventOnly?"Kelola Event":"Manajemen Promo · STORE"}</h1>
  <p>{eventOnly?"Kelola harga, stok, kasir, penjualan, dan penutupan Event.":board?.regular_sales?(board.regular_promo_live?"POS Reguler aktif. Hanya promo disetujui yang bisa dipakai.":"Penjualan reguler aktif. Promo masih OFF; draf tetap bisa disiapkan."):"Mode uji coba. Satu promo dengan penghematan terbesar."}{!eventOnly&&" Harga master tidak berubah."}</p>
  <p role="status" className="my-3 font-semibold">{notice||(!board?"Memeriksa akses STORE…":"")}</p>
