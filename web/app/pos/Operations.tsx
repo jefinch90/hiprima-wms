@@ -256,7 +256,7 @@ export function Operations({newTransaction,lastTicket,printable,continuePayment,
  ].filter(([name])=>!desk.correction_only||name==="Persetujuan").map(([name,hint])=><button key={name} disabled={busy} onClick={()=>open(name)}>
    <CashierTool title={name} hint={hint}/>
  </button>)}
- {desk.sc_correction&&!desk.correction_only&&<a className="block rounded-lg border border-teal-200 px-3 py-3 text-sm font-semibold text-teal-900" href="/pos/event-void/">Persetujuan Void Event</a>}
+ {desk.sc_correction&&!desk.correction_only&&<a className="block rounded-lg border border-teal-200 px-3 py-3 text-sm font-semibold text-teal-900" href="/pos/event-void/">Persetujuan Transaksi · Event</a>}
  {!desk.correction_only&&<button className="nativePrinterSettings" data-native-printer-settings="true" type="button" disabled={busy}>
    <CashierTool title="Pengaturan Printer" hint="Pilih Bluetooth · Cetak tes 58 mm"/>
  </button>}</section>}
@@ -358,7 +358,7 @@ export function Operations({newTransaction,lastTicket,printable,continuePayment,
  </article>;})}</>}
 
  {tab==="Persetujuan"&&<>
- <div className="approvalIntro">
+ <div className="grid grid-cols-2 gap-2 rounded-xl border border-teal-100 bg-white p-2" aria-label="Mode transaksi"><span className="rounded-lg bg-teal-800 p-2 text-center text-white text-sm font-semibold">Reguler · Void / Retur / Tukar</span><a href="/pos/event-void/" className="rounded-lg border border-teal-200 p-2 text-center text-teal-800 text-sm font-semibold" aria-disabled={locked} onClick={e=>{if(locked)e.preventDefault()}}>Event · Void</a></div><div className="approvalIntro">
  <div className="approvalIntroTitle"><b>Tinjau pengajuan koreksi</b><span className="correctionBadge pending">{cases.filter(c=>c.status==="Menunggu").length} menunggu</span>{cases.some(c=>c.status==="Disetujui")&&<span className="correctionBadge approved">{cases.filter(c=>c.status==="Disetujui").length} disetujui</span>}</div>
  <p>Tinjau barang, nominal dan bukti sebelum menyetujui.</p>
  <p className="approvalNotice">Persetujuan tidak otomatis mengembalikan dana atau stok. Tekan Proses koreksi untuk melanjutkan.</p>

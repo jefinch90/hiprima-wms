@@ -764,18 +764,18 @@ export default function Store(){
  {!panel&&<section className="desk tools" aria-label="Tindakan pengawasan POS">
  <h2>Pengawasan & pengaturan</h2>
  <button disabled={!!settingsHold||busy||blocked} onClick={()=>setPanel("Struk")}><ActionLabel icon="receipt">Pengaturan Struk</ActionLabel><small>Logo, alamat, footer · Reguler & Event</small></button>
- {access.pos3_review&&<a className="block rounded-lg border border-teal-200 p-3 my-2 text-teal-900 font-semibold" href="/pos/?tindakan=koreksi">Persetujuan Reguler <small className="block font-normal">Void, retur dan koreksi POS 3</small></a>}
- <a className="block rounded-lg border border-teal-200 p-3 my-2 text-teal-900 font-semibold" href="/pos/event-void/">Persetujuan Void Event <small className="block font-normal">Tinjau pengajuan dan catat pembatalan</small></a>
+ {access.pos3_review&&<a className="block rounded-lg border border-teal-200 p-3 my-2 text-teal-900 font-semibold" href="/pos/?tindakan=koreksi">Persetujuan Transaksi · Reguler <small className="block font-normal">Void, retur dan koreksi POS 3</small></a>}
+ <a className="block rounded-lg border border-teal-200 p-3 my-2 text-teal-900 font-semibold" href="/pos/event-void/">Persetujuan Transaksi <small className="block font-normal">Reguler & Event · Ajukan, setujui, proses</small></a>
  <a className="block rounded-lg border border-teal-200 p-3 my-2 text-teal-900 font-semibold" href="/action-center/">Pusat Tindakan <small className="block font-normal">Semua permintaan sesuai tanggung jawab</small></a>
  </section>}
  {!settingsHold&&<Operations key={identity} printable={false} continuePayment={()=>{}} backToCart={()=>{}} issue="" tab={panel==="Struk"?"Struk":""} setTab={v=>setPanel(v==="Struk"?"Struk":"")} desk={access} storage={storage} busy={busy} pending={false} refresh={refresh} run={run} rpc={rpc} block={setBlocked}/>}
  </>}
  </main></div>;
  if(access.correction_only)return <div className="flex min-h-screen"><Sidebar/><main className="hp-pos" data-tools={true}>
- <header><div><h1>Persetujuan Koreksi STORE</h1><small>Sales Coordinator · Gudang Offline Store</small>
+ <header><div><h1>Persetujuan Transaksi · Reguler</h1><small>Sales Coordinator · Gudang Offline Store</small>
  <p>{access.cashier_name||"Akun Sales Coordinator"}</p></div></header>
  <p>{access.reversals?"Tinjau pengajuan. Persetujuan tidak memproses stok atau dana.":"Koreksi transaksi Reguler belum diaktifkan."}</p>
- <a className="block rounded-lg border border-teal-200 p-3 my-2 text-teal-900 font-semibold" href="/pos/event-void/">Persetujuan Void Event</a>
+ <a className="block rounded-lg border border-teal-200 p-3 my-2 text-teal-900 font-semibold" href="/pos/event-void/">Persetujuan Transaksi</a>
  {error&&<p role="alert">{error}</p>}
  <Operations printable={false} continuePayment={()=>{}} backToCart={()=>{}} issue="" tab={panel||"Lainnya"} setTab={showPanel}
   key={identity} desk={access} storage={storage} busy={busy} pending={false} refresh={refresh} run={run} rpc={rpc} block={setBlocked}/>
@@ -850,7 +850,7 @@ export default function Store(){
  </fieldset>}
  </>}
  </div>}
- {access.sc_correction&&<a className="light reviewOrder" href="/pos/?persetujuan=1"><ActionLabel icon="approval">Persetujuan Koreksi STORE</ActionLabel></a>}
+ {access.sc_correction&&<a className="light reviewOrder" href="/pos/?persetujuan=1"><ActionLabel icon="approval">Persetujuan Transaksi · Reguler</ActionLabel></a>}
  <div className="row scanHeading"><h2>Scan atau cari produk</h2><button type="button" className="light cameraTrigger" aria-haspopup="dialog" disabled={frozen} onClick={()=>{setStep(0);setCameraOpen(true);}}><Camera size={17} aria-hidden="true"/> Scan kamera</button></div>
  {cameraOpen&&!panel&&!frozen&&step===0&&<CameraScanner onClose={()=>{setCameraOpen(false);requestAnimationFrame(()=>scan.current?.focus());}} onScan={value=>{setCameraOpen(false);setQuery(value);searchProduct(value,true);}}/>}
  <form onSubmit={e=>{e.preventDefault();searchProduct(query);}}><WmsSearchField ref={scan} autoFocus aria-label="SKU atau barcode" placeholder="Barcode, SKU atau nama" enterKeyHint="search" value={query} disabled={frozen} onKeyDown={e=>{if(e.key==="Enter"&&!e.nativeEvent.isComposing){e.preventDefault();if(!e.repeat)searchProduct(query,false,true);}}} onChange={e=>{serial.current++;setQuery(e.target.value);setSearchMessage("");setScanStatus("");setSearched(false);setItems([]);}} onClear={()=>{serial.current++;setQuery("");setSearchMessage("");setScanStatus("");setSearched(false);setItems([]);}}/><button disabled={frozen||!query.trim()}><ActionLabel icon="search">Cari</ActionLabel></button>
