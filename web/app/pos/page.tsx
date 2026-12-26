@@ -765,7 +765,7 @@ export default function Store(){
  <h2>Pengawasan & pengaturan</h2>
  <button disabled={!!settingsHold||busy||blocked} onClick={()=>setPanel("Struk")}><ActionLabel icon="receipt">Pengaturan Struk</ActionLabel><small>Logo, alamat, footer · Reguler & Event</small></button>
  {access.pos3_review&&<a className="block rounded-lg border border-teal-200 p-3 my-2 text-teal-900 font-semibold" href="/pos/?tindakan=koreksi">Persetujuan Reguler <small className="block font-normal">Void, retur dan koreksi POS 3</small></a>}
- <a className="block rounded-lg border border-teal-200 p-3 my-2 text-teal-900 font-semibold" href="/kelola-event/?tindakan=void">Void Event <small className="block font-normal">Ringkasan &amp; Operasional → Laporan Penjualan &amp; Kasir Event</small></a>
+ <a className="block rounded-lg border border-teal-200 p-3 my-2 text-teal-900 font-semibold" href="/pos/event-void/">Persetujuan Void Event <small className="block font-normal">Tinjau pengajuan dan catat pembatalan</small></a>
  <a className="block rounded-lg border border-teal-200 p-3 my-2 text-teal-900 font-semibold" href="/action-center/">Pusat Tindakan <small className="block font-normal">Semua permintaan sesuai tanggung jawab</small></a>
  </section>}
  {!settingsHold&&<Operations key={identity} printable={false} continuePayment={()=>{}} backToCart={()=>{}} issue="" tab={panel==="Struk"?"Struk":""} setTab={v=>setPanel(v==="Struk"?"Struk":"")} desk={access} storage={storage} busy={busy} pending={false} refresh={refresh} run={run} rpc={rpc} block={setBlocked}/>}
@@ -774,7 +774,8 @@ export default function Store(){
  if(access.correction_only)return <div className="flex min-h-screen"><Sidebar/><main className="hp-pos" data-tools={true}>
  <header><div><h1>Persetujuan Koreksi STORE</h1><small>Sales Coordinator · Gudang Offline Store</small>
  <p>{access.cashier_name||"Akun Sales Coordinator"}</p></div></header>
- <p>{access.reversals?"Tinjau pengajuan. Persetujuan tidak memproses stok atau dana.":"Koreksi transaksi belum diaktifkan."}</p>
+ <p>{access.reversals?"Tinjau pengajuan. Persetujuan tidak memproses stok atau dana.":"Koreksi transaksi Reguler belum diaktifkan."}</p>
+ <a className="block rounded-lg border border-teal-200 p-3 my-2 text-teal-900 font-semibold" href="/pos/event-void/">Persetujuan Void Event</a>
  {error&&<p role="alert">{error}</p>}
  <Operations printable={false} continuePayment={()=>{}} backToCart={()=>{}} issue="" tab={panel||"Lainnya"} setTab={showPanel}
   key={identity} desk={access} storage={storage} busy={busy} pending={false} refresh={refresh} run={run} rpc={rpc} block={setBlocked}/>

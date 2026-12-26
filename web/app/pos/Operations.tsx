@@ -8,7 +8,7 @@ import {ActionLabel} from "./ActionLabel";
 import {CashierTool} from "./CashierChrome";
 import {WmsSearchField} from "@/components/wms/SearchControls";
 
-export type Desk={cashier_name?:string|null;store:string;manager:boolean;supervisor:boolean;self_approval?:boolean;correction_only?:boolean;shift:string|null;style:Style;sales:boolean;reversals:boolean};
+export type Desk={cashier_name?:string|null;store:string;manager:boolean;supervisor:boolean;self_approval?:boolean;correction_only?:boolean;sc_correction?:boolean;shift:string|null;style:Style;sales:boolean;reversals:boolean};
 type Rack={location:string;qc:string;rack:string};
 type Detail={net?:number;discount?:number;movement:string;product:string;sku:string;color?:string;size?:string;qty:number;price:number;location:string;variant:string;rack:string;qc?:string;destination?:string};
 type Close={opened?:string;debit_edc?:Record<string,number>;expected:number;float:number;net:Record<string,number>;counted:number;difference:number};
@@ -256,6 +256,7 @@ export function Operations({newTransaction,lastTicket,printable,continuePayment,
  ].filter(([name])=>!desk.correction_only||name==="Persetujuan").map(([name,hint])=><button key={name} disabled={busy} onClick={()=>open(name)}>
    <CashierTool title={name} hint={hint}/>
  </button>)}
+ {desk.sc_correction&&!desk.correction_only&&<a className="block rounded-lg border border-teal-200 px-3 py-3 text-sm font-semibold text-teal-900" href="/pos/event-void/">Persetujuan Void Event</a>}
  {!desk.correction_only&&<button className="nativePrinterSettings" data-native-printer-settings="true" type="button" disabled={busy}>
    <CashierTool title="Pengaturan Printer" hint="Pilih Bluetooth · Cetak tes 58 mm"/>
  </button>}</section>}
