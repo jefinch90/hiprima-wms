@@ -38,6 +38,8 @@ function rackLabel(value:string,w:Warehouse){
  if(!m)return code;
  const rack=m[1],qty=m[2],tiang=rack.match(/^D1-T(0[1-9]|[1-9][0-9]+)$/i);
  if(tiang)return "Tiang "+tiang[1].replace(/^0/, "")+" · "+rack+" - "+qty+" pcs";
+ const wagon=rack.match(/^D1-W(0[1-9]|[1-9][0-9]+)$/i);
+ if(wagon)return "Wagon "+wagon[1].replace(/^0/, "")+" · "+rack+" - "+qty+" pcs";
  if(displayNames[rack.toUpperCase()])return displayNames[rack.toUpperCase()]+" · "+rack+" - "+qty+" pcs";
  return rack+" - "+qty+" pcs";
 }
@@ -48,7 +50,7 @@ function stockBreakdown(r:Row,w:Warehouse){
   const m=rackCode(loc,w).match(/^(.*?) - (-?\d+) pcs$/);
   if(!m||!Number.isSafeInteger(Number(m[2]))||Number(m[2])<0){valid=false;continue;}
   const rack=m[1].trim();
-  const group=/^(?:S2-R\d{2}-[A-Z]|\d{1,2}[A-Z])$/i.test(rack)?groups[0]:/^(?:D1-(?:T(?:0[1-9]|[1-9][0-9]+)|DINDING|RAK-HITAM|P0[1-5])|LEMARI HIJAB [A-E])$/i.test(rack)?groups[1]:groups[2];
+  const group=/^(?:S2-R\d{2}-[A-Z]|\d{1,2}[A-Z])$/i.test(rack)?groups[0]:/^(?:D1-(?:[TW](?:0[1-9]|[1-9][0-9]+)|DINDING|RAK-HITAM|P0[1-5])|LEMARI HIJAB [A-E])$/i.test(rack)?groups[1]:groups[2];
   group.qty+=Number(m[2]);group.locations.push(/^EVENT-/i.test(rack)?"EVENT (terpisah) · "+rackLabel(loc,w):rackLabel(loc,w));
  }
  return valid&&groups.reduce((n,g)=>n+g.qty,0)===Number(r.normal_qty)?groups:null;
