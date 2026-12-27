@@ -153,6 +153,7 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
   const [profile, setProfile] =
     useState<Profile | null>(null);
   const [financeAccess,setFinanceAccess]=useState(false);
+  const [salesPerformanceAccess,setSalesPerformanceAccess]=useState(false);
   const [displayAccess,setDisplayAccess]=useState(false);
   const [refillWarehouseAccess,setRefillWarehouseAccess]=useState(false);
   const [storeExtra, setStoreExtra] = useState<{crm_read?:boolean;pos_view?:boolean;stock_view?:boolean}>({});
@@ -253,6 +254,7 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
       }
 
       setProfile(data as Profile);
+      if (["warehouse_staff","warehouse_manager","viewer"].includes(String(data.role))) void supabase.rpc("wms_sales_performance_access_v1").then(r=>{if(mounted)setSalesPerformanceAccess(!r.error&&r.data?.allowed===true);});
 
       void supabase.rpc("wms_finance_can_access_v1").then(r=>{if(mounted)setFinanceAccess(!r.error&&r.data===true);});
       if (["owner","admin","warehouse_manager","warehouse_staff","operational_manager","sales_coordinator"].includes(String(data.role))) {
@@ -352,7 +354,7 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
     { label: "Stock Opname", href: "/stock-opname", visible: role === "operational_manager" },
     { label: "Warehouse Intelligence", href: "/warehouse-intelligence/", visible: true },
     { label: "Sales Intelligence", href: "/sales-analytics/intelligence/", visible: true },
-    { label: "Dashboard Penjualan", href: "/sales-analytics/dashboard/", visible: true },
+    { label: "Performa Penjualan", href: "/sales-analytics/dashboard/", visible: true },
     { label: "Impor & Audit", href: "/sales-analytics/", exact: true, visible: true },
     { label: "SKU Mapping", href: "/sales-analytics/sku-mapping/", visible: true },
     { label: "Supply Planning", href: "/production-planning/supply/", visible: true },
@@ -550,7 +552,7 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
             expanded ? "px-3" : "px-1"
           }`}
         >
-          {(role==="finance"?financeNav:[...navItems, {label:"Ringkasan Finance",href:"/finance/",visible:["owner","admin"].includes(role)} as NavigationItem, {label:"Pusat Tindakan",href:"/action-center/",visible:profile?.is_active===true} as NavigationItem, {label:"Audit Penjualan",href:"/finance-audit/",visible:profile?.is_active===true&&financeAccess} as NavigationItem, {label:"Kontrol Display",href:"/display-control/",visible:profile?.is_active===true&&displayAccess} as NavigationItem, {label:"Kelola Event",href:"/kelola-event/",visible:profile?.is_active===true&&["operational_manager","sales_coordinator"].includes(role)} as NavigationItem, {label:"Operasional Event",href:"/event-refill/",visible:profile?.is_active===true&&(["owner","admin","operational_manager"].includes(role)||(["warehouse_manager","warehouse_staff"].includes(role)&&refillWarehouseAccess))} as NavigationItem, {label:"Cek Stok Cepat",href:"/quick-stock/",visible:profile?.is_active===true&&Object.prototype.hasOwnProperty.call(ROLE_LABELS,role)} as NavigationItem, {label:"Promo Store",href:"/pos-promos/",visible:["owner","admin","operational_manager","sales_coordinator"].includes(role)} as NavigationItem, {label:"Kasir Store",href:"/pos/",visible:["owner","admin","operational_manager","warehouse_manager","warehouse_staff"].includes(role)||storeExtra.pos_view===true} as NavigationItem, {label:"Persetujuan Transaksi",href:"/pos/event-void/",exact:true,visible:profile?.is_active===true&&(["owner","admin"].includes(role)||role==="sales_coordinator"&&storeExtra.pos_view===true)} as NavigationItem, {label:"CRM · Pelanggan",href:"/crm/",visible:profile?.is_active===true&&(["owner","admin"].includes(role)||storeExtra.crm_read===true)} as NavigationItem])
+          {(role==="finance"?financeNav:[...navItems, {label:"Performa Penjualan",href:"/sales-analytics/dashboard/",visible:!extendedRead&&(["owner","admin"].includes(role)||salesPerformanceAccess)} as NavigationItem, {label:"Ringkasan Finance",href:"/finance/",visible:["owner","admin"].includes(role)} as NavigationItem, {label:"Pusat Tindakan",href:"/action-center/",visible:profile?.is_active===true} as NavigationItem, {label:"Audit Penjualan",href:"/finance-audit/",visible:profile?.is_active===true&&financeAccess} as NavigationItem, {label:"Kontrol Display",href:"/display-control/",visible:profile?.is_active===true&&displayAccess} as NavigationItem, {label:"Kelola Event",href:"/kelola-event/",visible:profile?.is_active===true&&["operational_manager","sales_coordinator"].includes(role)} as NavigationItem, {label:"Operasional Event",href:"/event-refill/",visible:profile?.is_active===true&&(["owner","admin","operational_manager"].includes(role)||(["warehouse_manager","warehouse_staff"].includes(role)&&refillWarehouseAccess))} as NavigationItem, {label:"Cek Stok Cepat",href:"/quick-stock/",visible:profile?.is_active===true&&Object.prototype.hasOwnProperty.call(ROLE_LABELS,role)} as NavigationItem, {label:"Promo Store",href:"/pos-promos/",visible:["owner","admin","operational_manager","sales_coordinator"].includes(role)} as NavigationItem, {label:"Kasir Store",href:"/pos/",visible:["owner","admin","operational_manager","warehouse_manager","warehouse_staff"].includes(role)||storeExtra.pos_view===true} as NavigationItem, {label:"Persetujuan Transaksi",href:"/pos/event-void/",exact:true,visible:profile?.is_active===true&&(["owner","admin"].includes(role)||role==="sales_coordinator"&&storeExtra.pos_view===true)} as NavigationItem, {label:"CRM · Pelanggan",href:"/crm/",visible:profile?.is_active===true&&(["owner","admin"].includes(role)||storeExtra.crm_read===true)} as NavigationItem])
             .filter(
               (item) => item.visible
             )
