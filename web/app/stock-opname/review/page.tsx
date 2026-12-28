@@ -232,6 +232,19 @@ type ReviewLine = {
 
 
 
+type CycleReconcilePreview = {
+  token: string;
+  total_lines: number;
+  adjustment_lines: number;
+  qty_adjustment_in: number;
+  qty_adjustment_out: number;
+  changed_rows: Array<{
+    line_id: string; sku: string; rack: string; system_now: number;
+    physical_original: number; physical_projected: number; adjustment: number;
+    movement_count: number; movement_delta_after_count: number;
+  }>;
+};
+
 type FinalizeResult = {
 
   session_code: string;
@@ -542,6 +555,19 @@ export default function StockOpnameReviewPage() {
 
 
   const [pendingReasonCount, setPendingReasonCount] = useState(0);
+
+  const [reconcileReceipt, setReconcileReceipt] = useState<CycleReconcilePreview | null>(null);
+  useEffect(() => {
+    let active = true;
+    setReconcileReceipt(null);
+    if (session?.status !== "finalized" || session?.opname_type !== "cycle_count" || !sessionId) return;
+    void (async () => {
+      const { data, error } = await supabase.rpc("wms_cycle_reconcile_receipt_v1", { p_session_id: sessionId });
+      if (active && !error && data) setReconcileReceipt(data as CycleReconcilePreview);
+    })();
+    return () => { active = false; };
+  }, [sessionId, session?.status, session?.opname_type, supabase]);
+
 
 
 
@@ -1592,91 +1618,54 @@ export default function StockOpnameReviewPage() {
 
 
 
-    const varianceLines =
-
-      Number(
-
-        session.variance_lines ??
-
-          0
-
-      );
-
-
-
-    const confirmed =
-
-      await appConfirm(
-
-        [
-
-          "Finalize Stock Opname?",
-
-          "",
-
-          `Session: ${session.session_code}`,
-
-          `SKU: ${formatNumber(
-
-            session.total_lines
-
-          )}`,
-
-          `SKU selisih: ${formatNumber(
-
-            varianceLines
-
-          )}`,
-
-          "",
-
-          varianceLines === 0
-
-            ? "Tidak ada perubahan qty inventory."
-
-            : "Selisih akan diposting sebagai Adjustment In / Out.",
-
-          "",
-
-          "Setelah Finalize, session tidak dapat diedit lagi.",
-
-        ].join("\n")
-
-      );
-
-
-
-    if (!confirmed) {
-
-      return;
-
+    setFinalizing(true);
+    setErrorMessage("");
+    let plan: CycleReconcilePreview | null = null;
+    if (session.opname_type === "cycle_count") {
+      const preview = await supabase.rpc("wms_cycle_reconcile_preview_v1", { p_session_id: sessionId });
+      if (preview.error) {
+        setErrorMessage(preview.error.message);
+        setFinalizing(false);
+        return;
+      }
+      plan = preview.data as CycleReconcilePreview | null;
     }
 
+    const varianceLines = Number(session.variance_lines ?? 0);
+    const confirmed = await appConfirm(plan ? [
+      "Rekonsiliasi Cycle Count",
+      "Hitungan yang valid tetap digunakan. Mutasi tercatat dihitung sesuai waktu scan/recount.",
+      ...plan.changed_rows.map(row =>
+        `${row.rack} · ${row.sku}: fisik tercatat ${row.physical_original}, sistem kini ${row.system_now}, stok final ${row.physical_projected} (koreksi ${row.adjustment > 0 ? "+" : ""}${row.adjustment})`
+      ),
+      "",
+      `${plan.total_lines} SKU · ${plan.changed_rows.length} SKU direkonsiliasi`,
+      `${plan.adjustment_lines} SKU koreksi • Masuk ${plan.qty_adjustment_in} pcs • Keluar ${plan.qty_adjustment_out} pcs`,
+      "",
+      "Pastikan waktu scan/recount sesuai waktu hitung fisik dan mutasi tercatat benar. Data hitung awal disimpan sebagai audit. Setujui hanya jika valid.",
+      "Finalisasi akan ditolak bila stok atau data berubah lagi.",
+    ].join("\n") : [
+      "Finalize Stock Opname?",
+      "",
+      `Session: ${session.session_code}`,
+      `SKU: ${formatNumber(session.total_lines)}`,
+      `SKU selisih: ${formatNumber(varianceLines)}`,
+      "",
+      varianceLines === 0 ? "Tidak ada perubahan qty inventory." : "Selisih akan diposting sebagai Adjustment In / Out.",
+      "",
+      "Setelah Finalize, session tidak dapat diedit lagi.",
+    ].join("\n"));
 
+    if (!confirmed) {
+      setFinalizing(false);
+      return;
+    }
 
-    setFinalizing(true);
-
-    setErrorMessage("");
-
-
-
-    const { data, error } =
-
-      await supabase.rpc(
-
-        "finalize_stock_opname_checked",
-
-        {
-
-          p_session_id:
-
-            sessionId,
-
-        }
-
-      );
-
-
+    // Existing path unchanged for fresh snapshots and full stock opname.
+    const { data, error } = plan
+      ? await supabase.rpc("wms_cycle_reconcile_finalize_v1", { p_session_id: sessionId, p_token: plan.token })
+      : await supabase.rpc("finalize_stock_opname_checked", { p_session_id: sessionId });
+    if (!error && plan) setReconcileReceipt(plan);
 
     if (error) {
 
@@ -1962,6 +1951,16 @@ export default function StockOpnameReviewPage() {
             )}
 
 
+
+            {reconcileReceipt && session?.status === "finalized" && (
+              <details className="mb-4 shrink-0 rounded-2xl border border-teal-200 bg-teal-50 p-4 text-sm text-teal-950">
+                <summary className="cursor-pointer font-semibold">Rekonsiliasi mutasi tercatat · {reconcileReceipt.changed_rows.length} SKU (lihat hitungan asli)</summary>
+                <p className="mt-2">Tabel review menampilkan angka setelah rekonsiliasi. Hitungan asli tetap disimpan dalam audit.</p>
+                <ul className="mt-2 space-y-1">{reconcileReceipt.changed_rows.map(row => (
+                  <li key={row.line_id}>{row.rack} · {row.sku}: fisik awal {row.physical_original} → final {row.physical_projected}; sistem sebelum koreksi {row.system_now} · adjustment {row.adjustment > 0 ? "+" : ""}{row.adjustment}</li>
+                ))}</ul>
+              </details>
+            )}
 
             {session?.status ===
 
