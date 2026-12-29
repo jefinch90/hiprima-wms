@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
-import {Target,Settings,CheckCircle2} from "lucide-react";
+import {Target,Settings,CheckCircle2,TrendingUp,Info,ChevronRight} from "lucide-react";
 import {createClient} from "@/utils/supabase/client";
 import type {CombinedReport} from "./CombinedDashboard";
 const groups=[
@@ -16,6 +16,28 @@ export function kpiActual(data:CombinedReport):Record<Key,number|null>{
  const platform=(prefix:string)=>sum(data.channels.filter(x=>x.kind==="marketplace"&&(x.label.trim().toLowerCase().split(" - ")[0]===prefix||(prefix==="tiktok"&&x.label.trim().toLowerCase().split(" - ")[0]==="tiktok shop"))).map(x=>x.amount));
  return {shopee:platform("shopee"),tiktok:platform("tiktok"),store:sum([amount("regular"),amount("store_history")]),whatsapp:amount("whatsapp"),website:amount("website"),clearance:amount("event")};
 }
+const attainment=(v:number|null,t:number|null)=>v!==null&&t!==null&&t>0?v/t*100:null;
+function progressTone(p:number|null){return p===null?"unknown":p>=100?"achieved":p>=90?"near":"below"}
+const progressLabel={unknown:"Belum tersedia",achieved:"Tercapai",near:"Mendekati",below:"Belum tercapai"};
+function targetGap(v:number|null,t:number|null){
+ const delta=v!==null&&t!==null&&t>0?t-v:null;
+ return {label:delta!==null&&delta<0?"Di atas target":"Sisa target",amount:delta===null?null:Math.abs(delta)};
+}
+function Progress({value,label}:{value:number|null;label:string}){
+ const width=Math.max(0,Math.min(100,value??0));
+ const tone=progressTone(value);
+ return <div className={"cg-kpi-compare cg-kpi-"+tone}><div className="cg-kpi-progress" role={value===null?undefined:"progressbar"} aria-label={label} aria-valuemin={value===null?undefined:0} aria-valuemax={value===null?undefined:100} aria-valuenow={value===null?undefined:width} aria-valuetext={value===null?undefined:pct(value)}><i style={{width:width+"%"}}/><span className="cg-kpi-mark90" aria-hidden="true"/><span className="cg-kpi-mark100" aria-hidden="true"/></div>{value!==null&&value>100&&<ChevronRight className="cg-kpi-overflow" size={17} strokeWidth={3} aria-hidden="true"/>}<b className="cg-kpi-pct">{value===null?"—":pct(value)}</b></div>;
+}
+function Gauge({value,partial}:{value:number|null;partial:boolean}){
+ const width=Math.max(0,Math.min(100,value??0));
+ const label=partial?"Pencapaian sementara":"Pencapaian tercatat";
+ return <div className="cg-kpi-gauge" role={value===null?undefined:"progressbar"} aria-label="Capaian total KPI" aria-valuemin={value===null?undefined:0} aria-valuemax={value===null?undefined:100} aria-valuenow={value===null?undefined:width} aria-valuetext={value===null?undefined:pct(value)}>
+   <svg viewBox="0 0 180 103" aria-hidden="true"><path d="M 15 90 A 75 75 0 0 1 165 90" pathLength="100" fill="none" stroke="#dce9e6" strokeWidth="14" strokeLinecap="round"/>
+   {width>0&&<path d="M 15 90 A 75 75 0 0 1 165 90" pathLength="100" fill="none" stroke="#237b73" strokeWidth="14" strokeLinecap="round" strokeDasharray={width+" 100"}/>}</svg>
+   <div className="cg-kpi-gauge-number"><strong>{value===null?"—":pct(value)}</strong><span>{label}</span></div>
+   <div className="cg-kpi-gauge-scale" aria-hidden="true"><span>0%</span><span>100%</span></div>
+ </div>;
+}
 const sumKnown=(values:(number|null)[])=>values.every(v=>v!==null)?values.reduce<number>((a,v)=>a+(v??0),0):null;
 export default function MonthlyKPITarget({data}:{data:CombinedReport}){
  const db=useMemo(()=>createClient(),[]),month=data.from.slice(0,7)+"-01";
@@ -30,7 +52,8 @@ export default function MonthlyKPITarget({data}:{data:CombinedReport}){
  const bazar=sum(data.channels.filter(x=>x.kind==="bazar").map(x=>x.amount));
  const expected=1+Math.round((Date.parse(data.to)-Date.parse(data.from))/86400000);
  const partial=data.marketplace.gap_groups>0||data.marketplace.covered.length!==expected||data.marketplace.legacy_covered.length!==expected||data.product_covered.length!==expected||data.excluded.length>0||data.regular_start===null||data.from<data.regular_start||data.product_error!==null||groups.some(([k])=>actual[k]===null);
- const percent=(v:number|null,t:number|null)=>v!==null&&t!==null&&t>0?pct(v/t*100):"—";
+ const percent=(v:number|null,t:number|null)=>{const p=attainment(v,t);return p===null?"—":pct(p)};
+ const totalProgress=attainment(all,allTarget),totalGap=targetGap(all,allTarget);
  const monthLabel=new Date(month+"T00:00:00+07:00").toLocaleDateString("id-ID",{month:"long",year:"numeric",timeZone:"Asia/Jakarta"});
  function openEdit(){if(!config?.can_edit)return;setDraft(Object.fromEntries(groups.map(([k])=>[k,String(config.targets[k]??"")])));setEditing(true);setNotice("")}
  async function save(){
@@ -42,15 +65,35 @@ export default function MonthlyKPITarget({data}:{data:CombinedReport}){
   try{const r=await db.rpc("wms_sales_kpi_monthly_target_v1",{p_month:month,p_op:"set",p_targets:targets});if(s!==seq.current)return;if(r.error||!r.data?.targets){setNotice(r.error?.message??"Target belum tersimpan.");return}setConfig(r.data);setEditing(false);setNotice("Target berhasil disimpan.");}catch(e){if(s===seq.current)setNotice(e instanceof Error?e.message:String(e))}finally{if(s===seq.current)setBusy(false)}
  }
  return <section className="cg-card cg-monthly-kpi" aria-label="Target penjualan bulanan">
-  <header><div><h3>Target Penjualan · {monthLabel}</h3><p>Target sebulan penuh · aktual sampai {data.to} · Bazar di luar KPI.</p></div><div className="cg-kpi-actions">{config?.can_edit&&<button onClick={editing?()=>setEditing(false):openEdit}><Settings size={15}/>{editing?"Batal":"Atur target"}</button>}<Target size={21}/></div></header>
+  <header>
+   <div className="cg-kpi-title"><div className="cg-kpi-title-icon"><Target size={20}/></div><div><h3>Target Penjualan · {monthLabel}</h3><p>Target sebulan penuh · aktual sampai {data.to} · Bazar di luar KPI.</p></div></div>
+   <div className="cg-kpi-actions">{config?.can_edit&&<button onClick={editing?()=>setEditing(false):openEdit}><Settings size={15}/>{editing?"Batal":"Atur target"}</button>}</div>
+  </header>
   {notice&&<p role="status" className="cg-kpi-note">{notice}</p>}
   {!config?<p>{notice?"Target belum tersedia.":"Memuat target bulanan…"}</p>:<>
-   <div className="cg-kpi-summary"><div><span>Aktual KPI tercatat</span><b>{money(all)}</b></div><div><span>Target termasuk clearance</span><b>{money(allTarget)}</b></div><div><span>{partial?"Pencapaian sementara":"Pencapaian tercatat"}</span><b>{percent(all,allTarget)}</b></div></div>
-   <div className="cg-kpi-scroll"><table><thead><tr><th>Channel</th><th>Aktual</th><th>Target</th><th>Capaian</th></tr></thead><tbody>{groups.map(([k,label])=><tr key={k}><td>{label}{k==="store"&&<small>iSeller historis + POS WMS</small>}{k==="shopee"&&<small>Seluruh akun Shopee</small>}</td><td>{money(actual[k])}</td><td>{editing?<input type="text" inputMode="numeric" aria-label={"Target "+label} value={draft[k]??""} onChange={e=>setDraft({...draft,[k]:e.target.value})}/>:money(target?.[k]??null)}</td><td>{percent(actual[k],target?.[k]??null)}</td></tr>)}
-    <tr className="cg-kpi-total"><td>Total reguler</td><td>{money(regular)}</td><td>{money(regularTarget)}</td><td>{percent(regular,regularTarget)}</td></tr>
-    <tr className="cg-kpi-total"><td>Total termasuk event</td><td>{money(all)}</td><td>{money(allTarget)}</td><td>{percent(all,allTarget)}</td></tr></tbody></table></div>
+   <div className="cg-kpi-overview">
+    <div className="cg-kpi-overview-main"><span className="cg-kpi-overline">Aktual KPI tercatat · termasuk clearance</span><strong>{money(all)}</strong><p>Target bulanan <b>{money(allTarget)}</b></p></div>
+    <div className="cg-kpi-overview-gap"><span>{totalGap.label}</span><strong>{money(totalGap.amount)}</strong><small>Seluruh channel KPI</small></div>
+    <Gauge value={totalProgress} partial={partial}/>
+   </div>
+   <div className="cg-kpi-section-label"><h4>Performa per channel</h4>{partial&&<span className="cg-kpi-provisional"><Info size={13}/> Data sementara</span>}</div>
+   <div className="cg-kpi-list">
+    <div className="cg-kpi-head"><span>Channel</span><div><span>Capaian terhadap target</span><div className="cg-kpi-scale"><span>0%</span><span>50%</span><span>100%</span></div></div><span>Aktual</span><span>Target</span><span>Selisih target</span></div>
+    {groups.map(([k,label])=>{
+     const av=actual[k],tv=target?.[k]??null,p=attainment(av,tv),tone=progressTone(p),gap=targetGap(av,tv);
+     return <article key={k} className="cg-kpi-channel" aria-label={label}>
+      <div className="cg-kpi-channel-name"><h5>{label}</h5><span className={"cg-kpi-status cg-kpi-"+tone}><i/>{progressLabel[tone]}</span></div>
+      <Progress value={p} label={"Capaian "+label}/>
+      <div className="cg-kpi-value cg-kpi-actual"><span className="cg-kpi-mobile-label">Aktual</span><strong>{money(av)}</strong></div>
+      <div className="cg-kpi-value cg-kpi-target"><span className="cg-kpi-mobile-label">Target</span>{editing?<input type="text" inputMode="numeric" aria-label={"Target "+label} value={draft[k]??""} onChange={e=>setDraft({...draft,[k]:e.target.value})}/>:<b>{money(tv)}</b>}</div>
+      <div className="cg-kpi-value cg-kpi-gap"><b>{money(gap.amount)}</b><span className={gap.label==="Di atas target"?"cg-kpi-gap-plus":""}>{gap.label}</span></div>
+     </article>
+    })}
+   </div>
+   <div className="cg-kpi-axis-note"><span><i className="cg-kpi-dash"/> Ambang 90%</span><span><i className="cg-kpi-end"/> Target 100%</span><span><ChevronRight size={13}/> Melebihi 100% · panjang bar dibatasi</span></div>
    {editing&&<button className="cg-primary" disabled={busy} onClick={()=>void save()}><CheckCircle2 size={16}/>Simpan target bulanan</button>}
-   <p className="cg-kpi-note">Bazar {money(bazar)} tidak masuk KPI. {partial?"Angka pencapaian bersifat sementara, belum siap finalisasi insentif; selisih dan histori tetap diaudit.":"Pencapaian berdasarkan omzet tercatat, bukan hasil audit final."} Target resmi POS Event tetap terpisah.</p>
+   <div className="cg-kpi-regular"><div className="cg-kpi-regular-title"><TrendingUp size={17}/><div><b>Total reguler</b><span>Tanpa clearance offline</span></div></div><div><span>Aktual</span><b>{money(regular)}</b></div><div><span>Target</span><b>{money(regularTarget)}</b></div><div><span>Capaian</span><b className={"cg-kpi-stat cg-kpi-"+progressTone(attainment(regular,regularTarget))}>{percent(regular,regularTarget)}</b></div></div>
+   <p className="cg-kpi-note"><Info size={15}/><span>Shopee mencakup seluruh akun; Offline Reguler mencakup histori iSeller + POS WMS. Bazar {money(bazar)} tidak masuk KPI. {partial?"Capaian sementara, belum siap finalisasi insentif; selisih dan histori tetap diaudit.":"Pencapaian berdasarkan omzet tercatat, bukan hasil audit final."} Target resmi POS Event tetap terpisah.</span></p>
   </>}
  </section>
 }
