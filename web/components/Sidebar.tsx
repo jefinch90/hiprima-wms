@@ -412,29 +412,9 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
           label: "Rencana Produksi",
           href: "/production-planning/v4/",
           exact: true,
-          activePaths:["/production-planning/v4/review/","/production-planning/v4/operations/","/production-planning/orders/"],
+          activePaths:["/production-planning/v4/review/","/production-planning/v4/operations/","/production-planning/orders/","/production-planning/v4/po-preview/"],
           visible: true,
           simulation: true,
-        },
-        {
-          label: "Draft Produksi",
-          href: "/production-planning/v4/review/",
-          visible: true,
-          advancedOnly: true,
-          simulation: true,
-          
-        },
-        {
-          label: "Persetujuan",
-          href: "/production-planning/v4/operations/",
-          visible: true,
-          advancedOnly: true,
-        },
-        {
-          label: "PO & Tracking",
-          href: "/production-planning/orders/",
-          visible: true,
-          advancedOnly: true,
         },
         {
           label: "Kelola Vendor",
@@ -446,20 +426,6 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
           label: "Tinjau MOQ",
           href: "/production-planning/v4/moq/",
           visible: canManageProductionPlanning,
-          advancedOnly: true,
-        },
-        {
-          label: "Pratinjau PO Simulasi",
-          href: "/production-planning/v4/po-preview/",
-          visible: canManageProductionPlanning,
-          simulation: true,
-          advancedOnly: true,
-        },
-        {
-          label: "Perencanaan V2 (lama)",
-          href: "/production-planning/",
-          visible: canManageProductionPlanning,
-          exact: true,
           advancedOnly: true,
         },
       ],
@@ -648,9 +614,9 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
                           );
                         })}
                         {item.children.some(child=>child.advancedOnly&&child.visible) && (
-                          <details className="pt-1 group/hp-advanced">
+                          <details open={item.children.some(child=>child.advancedOnly&&child.visible&&activeMenu(child.href,child.exact)) || undefined} className="pt-1 group/hp-advanced">
                             <summary className="flex min-h-11 cursor-pointer items-center rounded-lg px-3 py-2.5 text-sm font-semibold text-white/70 hover:bg-white/10 hover:text-white w-full list-none justify-between gap-2 [&::-webkit-details-marker]:hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-wms-mint">
-                              <span className="min-w-0 flex-1 text-left">Riwayat &amp; Pengaturan</span><ChevronDown aria-hidden="true" size={16} className="shrink-0 transition-transform group-open/hp-advanced:rotate-180" /></summary>
+                              <span className="min-w-0 flex-1 text-left">Pengaturan Produksi</span><ChevronDown aria-hidden="true" size={16} className="shrink-0 transition-transform group-open/hp-advanced:rotate-180" /></summary>
                             <div className="mt-1 space-y-1">
                               {item.children
                                 .filter((child) => child.advancedOnly && child.visible)
