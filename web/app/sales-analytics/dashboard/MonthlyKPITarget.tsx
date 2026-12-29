@@ -31,10 +31,10 @@ function Progress({value,label}:{value:number|null;label:string}){
 function Gauge({value,partial}:{value:number|null;partial:boolean}){
  const width=Math.max(0,Math.min(100,value??0));
  const label=partial?"Pencapaian sementara":"Pencapaian tercatat";
- return <div className="cg-kpi-gauge" role={value===null?undefined:"progressbar"} aria-label="Capaian total KPI" aria-valuemin={value===null?undefined:0} aria-valuemax={value===null?undefined:100} aria-valuenow={value===null?undefined:width} aria-valuetext={value===null?undefined:pct(value)}>
+ return <div className={"cg-kpi-gauge cg-kpi-"+progressTone(value)} role={value===null?undefined:"progressbar"} aria-label="Capaian total KPI" aria-valuemin={value===null?undefined:0} aria-valuemax={value===null?undefined:100} aria-valuenow={value===null?undefined:width} aria-valuetext={value===null?undefined:pct(value)}>
    <svg viewBox="0 0 180 103" aria-hidden="true"><path d="M 15 90 A 75 75 0 0 1 165 90" pathLength="100" fill="none" stroke="#dce9e6" strokeWidth="14" strokeLinecap="round"/>
-   {width>0&&<path d="M 15 90 A 75 75 0 0 1 165 90" pathLength="100" fill="none" stroke="#237b73" strokeWidth="14" strokeLinecap="round" strokeDasharray={width+" 100"}/>}</svg>
-   <div className="cg-kpi-gauge-number"><strong>{value===null?"—":pct(value)}</strong><span>{label}</span></div>
+   {width>0&&<path d="M 15 90 A 75 75 0 0 1 165 90" pathLength="100" fill="none" stroke="var(--kpi-fill)" strokeWidth="14" strokeLinecap="round" strokeDasharray={width+" 100"}/>}</svg>
+   <div className="cg-kpi-gauge-number"><strong style={{color:"var(--kpi-text)"}}>{value===null?"—":pct(value)}</strong><span>{label}</span></div>
    <div className="cg-kpi-gauge-scale" aria-hidden="true"><span>0%</span><span>100%</span></div>
  </div>;
 }
