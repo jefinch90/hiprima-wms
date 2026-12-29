@@ -119,6 +119,24 @@ type ApprovalLine = {
   lifecycle_status_snapshot: string;
   moq_type_snapshot: string;
 };
+type ApprovalSummary = {
+  models: string[];
+  vendorIds: string[];
+  skuCount: number;
+  quantity: number | null;
+  value: number | null;
+};
+type SummaryRow = Pick<ApprovalLine, "id" | "sku_snapshot" | "product_name_snapshot" | "product_code_snapshot" | "proposed_qty" | "vendor_id" | "vendor_unit_price_snapshot" | "currency_snapshot"> & {approval_id:string};
+function summarizeApproval(rows: SummaryRow[]): ApprovalSummary | null {
+  if (!rows.length || new Set(rows.map(row=>row.id)).size!==rows.length) return null;
+  const models=[...new Set(rows.map(row=>row.product_name_snapshot||row.product_code_snapshot||"Produk belum bernama"))];
+  const vendorIds=[...new Set(rows.map(row=>row.vendor_id||""))];
+  const validQty=rows.every(row=>row.proposed_qty!=null&&Number.isFinite(Number(row.proposed_qty))&&Number(row.proposed_qty)>0);
+  const validValue=validQty&&rows.every(row=>row.vendor_unit_price_snapshot!=null&&Number.isFinite(Number(row.vendor_unit_price_snapshot))&&Number(row.vendor_unit_price_snapshot)>0&&row.currency_snapshot==="IDR");
+  return {models,vendorIds,skuCount:new Set(rows.map(row=>row.sku_snapshot)).size,
+    quantity:validQty?rows.reduce((n,row)=>n+Number(row.proposed_qty),0):null,
+    value:validValue?rows.reduce((n,row)=>n+Number(row.proposed_qty)*Number(row.vendor_unit_price_snapshot),0):null};
+}
 type GeneratedPO = {
   approval_id: string;
   po_id: string;
@@ -203,6 +221,47 @@ export default function ProductionOperationsPage() {
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [generatedOrders, setGeneratedOrders] = useState<GeneratedPO[]>([]);
+  const [approvalFilter,setApprovalFilter]=useState<"action"|"history">("action");
+  const [approvalSummaries,setApprovalSummaries]=useState<Record<string, ApprovalSummary | null>>({});
+  const [summaryUnavailable,setSummaryUnavailable]=useState(false);
+  const needsAction=useMemo(()=>{
+    const ordersByApproval=new Map<string,GeneratedPO[]>();
+    generatedOrders.forEach(order=>ordersByApproval.set(order.approval_id,[...(ordersByApproval.get(order.approval_id)||[]),order]));
+    return approvals.filter(approval=>approval.status==="SUBMITTED"||
+      (approval.status==="APPROVED"&&(!ordersByApproval.get(approval.id)?.length||
+        ordersByApproval.get(approval.id)?.some(order=>order.status==="DRAFT"))));
+  },[approvals,generatedOrders]);
+  const visibleApprovals=useMemo(()=>{
+    const ids=new Set(needsAction.map(row=>row.id));
+    return approvalFilter==="action"
+      ? [...needsAction].sort((a,b)=>Number(b.status==="SUBMITTED")-Number(a.status==="SUBMITTED"))
+      : approvals.filter(row=>!ids.has(row.id));
+  },[approvalFilter,needsAction,approvals]);
+  useEffect(()=>{
+    let active=true;
+    setApprovalSummaries({});
+    setSummaryUnavailable(false);
+    if(!visibleApprovals.length)return ()=>{active=false;};
+    void (async()=>{
+      const byApproval=new Map<string,SummaryRow[]>();
+      // Page by stable snapshot id to avoid a truncated or silently incomplete total.
+      const ids=visibleApprovals.map(row=>row.id);
+      for(let offset=0; ; offset+=500){
+        const {data,error}=await supabase.from("wms_v675_production_operational_approval_lines_read")
+          .select("id,approval_id,sku_snapshot,product_name_snapshot,product_code_snapshot,proposed_qty,vendor_id,vendor_unit_price_snapshot,currency_snapshot")
+          .in("approval_id",ids).order("id").range(offset,offset+499);
+        if(!active)return;
+        if(error)throw error;
+        for(const row of (data??[]) as SummaryRow[]){
+          const list=byApproval.get(row.approval_id)||[];
+          list.push(row);byApproval.set(row.approval_id,list);
+        }
+        if((data??[]).length<500)break;
+      }
+      if(active)setApprovalSummaries(Object.fromEntries(ids.map(id=>[id,summarizeApproval(byApproval.get(id)||[])])));
+    })().catch(()=>{if(active)setSummaryUnavailable(true);});
+    return ()=>{active=false;};
+  },[visibleApprovals,supabase]);
   const [selectedBatch, setSelectedBatch] = useState("");
   const [forwardedBatchId,setForwardedBatchId]=useState("");
   useEffect(()=>{setForwardedBatchId(new URLSearchParams(window.location.search).get("batch")||"");},[]);
@@ -761,6 +820,212 @@ export default function ProductionOperationsPage() {
  }
  return {qty,ready,unassigned,vendors:[...byVendor.entries()].map(([id,v])=>({id,...v})).sort((a,b)=>b.qty-a.qty||a.name.localeCompare(b.name)),issues:[...issues.entries()].sort((a,b)=>b[1]-a[1])};
 })(lineGroups,!!status?.enabled,autoVendors,automaticChoice,readiness.statusByLine);
+  const approvalPanel=(
+      <section id="persetujuan-operasional" className="space-y-4 rounded-2xl border border-teal-100 bg-white p-4 shadow-sm sm:p-5">
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">Persetujuan Operasional</h2><span className="rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-900">{approvals.filter(a=>a.status==="SUBMITTED").length} menunggu keputusan</span></div>
+          <p className="mt-1 text-sm text-slate-600">Periksa permintaan, putuskan, lalu buat PO Draft. PO hanya menjadi incoming setelah finalisasi.</p>
+        </div>
+        {identityError && <p className="text-xs text-amber-800">{identityError}</p>}
+        <div role="group" aria-label="Filter persetujuan" className="flex flex-wrap gap-2">
+          {([{id:"action",label:isApprover?"Perlu tindakan":"Dalam proses",count:needsAction.length},{id:"history",label:"Riwayat",count:approvals.length-needsAction.length}] as const).map(tab=><button type="button" key={tab.id} aria-pressed={approvalFilter===tab.id} onClick={()=>setApprovalFilter(tab.id)} className={"rounded-lg border px-3 py-2 text-sm font-semibold "+(approvalFilter===tab.id?"bg-teal-700 text-white border-teal-700":"bg-slate-50 text-slate-700 border-slate-200")}>{tab.label} · {tab.count}</button>)}
+        </div>
+        {visibleApprovals.length === 0 ? (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4"><p className="font-semibold text-slate-800">{approvalFilter==="action"?"Tidak ada permintaan yang perlu tindakan":"Belum ada riwayat keputusan"}</p><p className="mt-1 text-xs text-slate-600">{approvalFilter==="action"?"Pilih draft siap diajukan di bawah atau tunggu pengajuan staf.":"Keputusan selesai dan PO final akan tampil di sini."}</p></div>
+        ) : (
+          <div className="space-y-3">
+            {visibleApprovals.map((approval) => {
+              const summary=approvalSummaries[approval.id];
+              const pending=approval.status==="SUBMITTED";
+              const statusLabel=pending?"Menunggu persetujuan":approval.status==="APPROVED"?"Disetujui":approval.status==="REJECTED"?"Ditolak":approval.status;
+              const vendorNames=summary?.vendorIds.map(id=>vendors.find(v=>v.id===id)?.vendor_name||"Nama vendor tidak tersedia")??[];
+              return (
+              <article key={approval.id} className="min-w-0 space-y-3 rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <span className={"inline-flex rounded-full px-2.5 py-1 text-xs font-bold "+(pending?"bg-amber-100 text-amber-900":approval.status==="APPROVED"?"bg-emerald-100 text-emerald-800":approval.status==="REJECTED"?"bg-rose-100 text-rose-800":"bg-slate-100 text-slate-700")}>{statusLabel}</span>
+                    <p className="mt-2 break-words font-bold text-slate-900">{summary?.models.length?summary.models.join(" · "):"Permintaan produksi"}</p>
+                    <p className="text-xs text-slate-600">
+                      Diajukan oleh {actorNames[approval.submitted_by] ?? "Nama tidak tersedia"}
+                      {" · "}{new Date(approval.submitted_at).toLocaleString("id-ID")}
+                    </p>
+                    {approval.decided_by && (
+                      <p className="text-xs text-slate-600">
+                        Diputuskan oleh {actorNames[approval.decided_by] ?? "Nama tidak tersedia"}
+                        {approval.decided_at
+                          ? ` · ${new Date(approval.decided_at).toLocaleString("id-ID")}`
+                          : ""}
+                      </p>
+                    )}
+                    {approval.decision_notes && (
+                      <p className="mt-1 text-sm text-slate-700">{approval.decision_notes}</p>
+                    )}
+                  </div>
+                </div>
+                {summary ? <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3"><p className="text-xs text-slate-600">Jumlah usulan</p><p className="mt-1 text-lg font-bold tabular-nums text-slate-900">{summary.quantity==null?"—":money(summary.quantity)+" pcs"}</p><p className="text-xs text-slate-500">{summary.skuCount} SKU</p></div>
+                  <div className="order-3 col-span-2 min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:order-none sm:col-span-1"><p className="text-xs text-slate-600">Vendor</p><p className="mt-1 break-words text-sm font-bold text-slate-900">{[...new Set(vendorNames)].join(" · ")||"—"}</p></div>
+                  <div className="min-w-0 rounded-xl border border-teal-200 bg-teal-50 p-3"><p className="text-xs text-teal-800">Estimasi nilai PO</p><p className="mt-1 break-words text-base font-bold tabular-nums text-teal-900 sm:text-lg">{summary.value==null?"Tidak tersedia":"Rp"+money(summary.value)}</p><p className="text-xs text-teal-700">Qty × harga vendor snapshot</p></div>
+                </div> : <p className="rounded-lg bg-slate-50 p-2 text-xs text-slate-600">{summaryUnavailable||summary===null?"Ringkasan tidak tersedia. Buka detail persetujuan.":"Memuat ringkasan permintaan…"}</p>}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      className={secondary}
+                      onClick={() => void loadApprovalLines(approval.id)}
+                    >
+                      Lihat data persetujuan
+                    </button>
+                    {approval.status === "SUBMITTED" && isApprover && approval.submitted_by === currentUserId && <span className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">Menunggu pemeriksa lain · pengajuan sendiri</span>}
+                    {approval.status === "SUBMITTED" && isApprover && !!currentUserId && approval.submitted_by !== currentUserId && (
+                      <>
+                        <input
+                          className={`${input} max-w-64`}
+                          value={decisionNotes[approval.id] ?? ""}
+                          onChange={(event) =>
+                            setDecisionNotes({
+                              ...decisionNotes,
+                              [approval.id]: event.target.value,
+                            })
+                          }
+                          placeholder="Catatan keputusan"
+                          aria-label="Catatan keputusan"
+                        />
+                        <button
+                          className={button}
+                          disabled={busy || !status?.enabled}
+                          onClick={() =>
+                            void run("Draft disetujui secara operasional.", async () => {
+                              const { error: rpcError } = await supabase.rpc(
+                                "wms_v43c_decide_operational_approval",
+                                {
+                                  p_approval_id: approval.id,
+                                  p_decision: "APPROVED",
+                                  p_notes: decisionNotes[approval.id] || null,
+                                }
+                              );
+                              if (rpcError) throw rpcError;
+                            })
+                          }
+                        ><WmsActionIcon name="approval"/>
+                          Setujui
+                        </button>
+                        <button
+                          className={secondary}
+                          disabled={busy || !decisionNotes[approval.id]?.trim() || !status?.enabled}
+                          onClick={() =>
+                            void run("Draft ditolak; buat Draft Review baru untuk rework.", async () => {
+                              const { error: rpcError } = await supabase.rpc(
+                                "wms_v43c_decide_operational_approval",
+                                {
+                                  p_approval_id: approval.id,
+                                  p_decision: "REJECTED",
+                                  p_notes: decisionNotes[approval.id].trim(),
+                                }
+                              );
+                              if (rpcError) throw rpcError;
+                            })
+                          }
+                        >
+                          Tolak
+                        </button>
+                      </>
+                    )}
+                    {approval.status === "APPROVED" &&
+                      isApprover &&
+                      !generatedOrders.some((order) => order.approval_id === approval.id) && (
+                      <button
+                        className={button}
+                        disabled={busy || !status?.enabled}
+                        onClick={() => {
+                          if (!window.confirm("Buat PO DRAFT berdasarkan data saat persetujuan ini?")) return;
+                          void run("PO DRAFT berhasil dibuat; stok dan PO historis tidak berubah.", async () => {
+                            const { error: rpcError } = await supabase.rpc(
+                              "wms_v43c_generate_purchase_orders",
+                              { p_approval_id: approval.id }
+                            );
+                            if (rpcError) throw rpcError;
+                          });
+                        }}
+                      >
+                        Buat PO
+                      </button>
+                    )}
+                  </div>
+                {generatedOrders.filter((order) => order.approval_id === approval.id).length > 0 && (
+                  <div className="mt-3 rounded-lg bg-slate-50 p-3">
+                    <p className="text-sm font-bold">PO hasil konversi</p>
+                    <div className="mt-2 space-y-2">
+                      {generatedOrders
+                        .filter((order) => order.approval_id === approval.id)
+                        .map((order) => (
+                          <div
+                            key={order.po_id}
+                            className="flex flex-wrap items-center justify-between gap-2 text-sm"
+                          >
+                            <span>{order.po_number} · {order.status}</span>
+                            <div className="flex gap-2">
+                              <a className={secondary} href="/production-planning/orders/">
+                                Lihat PO &amp; Incoming
+                              </a>
+                              {order.status === "DRAFT" && isApprover && (
+                                <button
+                                  className={button}
+                                  disabled={busy}
+                                  onClick={() => {
+                                    if (!window.confirm(`Finalkan ${order.po_number}?`)) return;
+                                    void run("PO menjadi FINAL dan masuk alur Incoming.", async () => {
+                                      const { error: rpcError } = await supabase.rpc(
+                                        "wms_v43c_finalize_generated_po",
+                                        { p_po_id: order.po_id }
+                                      );
+                                      if (rpcError) throw rpcError;
+                                    });
+                                  }}
+                                >
+                                  Finalisasi
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                )}
+                {selectedApproval === approval.id && (
+                  <div className="mt-3 overflow-x-auto">
+                    <table className="w-full min-w-[850px] text-left text-xs">
+                      <thead className="bg-slate-100">
+                        <tr>
+                          <th className="p-2">SKU</th><th className="p-2">Usulan</th>
+                          <th className="p-2">HPP Master saat persetujuan</th>
+                          <th className="p-2">Harga vendor saat persetujuan</th>
+                          <th className="p-2">Lead time</th><th className="p-2">Lifecycle</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {approvalLines.map((line) => (
+                          <tr key={line.id} className="border-b">
+                            <td className="p-2">{line.sku_snapshot} · {line.product_name_snapshot}</td>
+                            <td className="p-2">{line.proposed_qty}</td>
+                            <td className="p-2">{money(line.master_hpp_snapshot)} IDR</td>
+                            <td className="p-2">{money(line.vendor_unit_price_snapshot)} {line.currency_snapshot}</td>
+                            <td className="p-2">{line.lead_time_days_snapshot} hari</td>
+                            <td className="p-2">{line.lifecycle_status_snapshot}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    <p className="mt-2 text-xs text-slate-500">
+                      Snapshot HPP Master dan harga vendor tidak digabungkan. MOQ tersimpan
+                      pada detail conversion dan tidak mengubah riwayat HPP.
+                    </p>
+                  </div>
+                )}
+              </article>
+            );})}
+          </div>
+        )}
+      </section>
+  );
   if (loading) {
     return <main data-wms-module="production" className="p-6 text-sm text-slate-600">Memuat Production Planning…</main>;
   }
@@ -809,276 +1074,9 @@ export default function ProductionOperationsPage() {
             {status?.enabled ? "AKTIF" : status ? "NONAKTIF" : "BELUM TERBACA"}
           </span>
         </div>
-        {isApprover && (
-          <details className="mt-4 rounded-lg border border-slate-200 p-3">
-            <summary className="cursor-pointer text-sm font-semibold text-slate-700">
-              Pengaturan lanjutan
-            </summary>
-            <div className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
-              <p>Pemeriksaan akun aktif untuk HPP: {status?.hpp_active_account_guard ? "Siap" : "Belum siap"}</p>
-              <p>Pengamanan stok: {status?.secured_stock_rpc_count ?? 0}/6</p>
-              <p>Pemeriksaan kesiapan sistem: {status?.ready ? "Lulus" : "Belum lulus"}</p>
-            </div>
-            {isOwner && !status?.enabled && (
-              <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3">
-                <label className="flex items-start gap-2 text-sm text-amber-950">
-                  <input
-                    type="checkbox"
-                    checked={enableSignoff}
-                    onChange={(event) => setEnableSignoff(event.target.checked)}
-                    className="mt-1"
-                  />
-                  <span>
-                    Saya mengonfirmasi backend telah diuji end-to-end melalui transaksi rollback pada database saat ini, Owner telah menyetujui aktivasi, dan prosedur Go Live sudah dipenuhi. Jangan centang sebelum seluruh bukti tersebut tersedia.
-                  </span>
-                </label>
-                <button
-                  className={`${button} mt-3`}
-                  disabled={busy || !status?.ready || !enableSignoff}
-                  onClick={() => {
-                    if (!window.confirm("Aktifkan Approval Operasional dan Generate PO?")) return;
-                    void run("Alur operasional diaktifkan.", async () => {
-                      const { error: rpcError } = await supabase.rpc(
-                        "wms_v43c_set_operational_enabled",
-                        { p_enabled: true }
-                      );
-                      if (rpcError) throw rpcError;
-                      setEnableSignoff(false);
-                    });
-                  }}
-                >
-                  Aktifkan workflow setelah sign-off
-                </button>
-              </div>
-            )}
-          </details>
-        )}
       </section>
 
-      {isApprover && (
-      <details className="rounded-xl border bg-white p-4">
-        <summary className="cursor-pointer font-bold text-slate-900">
-          Pengaturan lanjutan · Harga vendor
-        </summary>
-        <div className="mt-4 space-y-4">
-          <div>
-            <h2 className="text-lg font-bold">Harga standar otomatis</h2>
-            <p className="mt-1 text-sm text-slate-600">
-              Harga HPP Master valid dipakai otomatis. Jika harga vendor berbeda, ajukan perubahan dengan bukti dan verifikasi.
-            </p>
-          </div>
-
-          <details className="rounded-lg border p-3">
-            <summary className="cursor-pointer font-semibold">
-              Ajukan perubahan harga vendor
-            </summary>
-            <p className="mt-2 text-sm text-slate-600">
-              Pilih SKU dan vendor dari Draft terpilih. Harga sebelumnya tetap tersimpan; perubahan
-              memerlukan bukti dan pemeriksa Owner/Admin lain.
-            </p>
-            <div className="mt-3 grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-3">
-              <select
-                className={input}
-                value={quoteVariant}
-                disabled={!selectedBatch}
-                onChange={(event) => {
-                  setQuoteVendor("");
-                  setQuotePrice("");
-                  setQuoteVariant(event.target.value);
-                }}
-                aria-label="SKU pada Draft terpilih"
-              >
-                <option value="">Pilih SKU pada Draft terpilih</option>
-                {draftVariants.map((variant) => (
-                  <option key={variant.id} value={variant.id}>
-                    {variant.sku} · HPP {money(variant.hpp)} IDR
-                  </option>
-                ))}
-              </select>
-              <select
-                className={input}
-                value={quoteVendor}
-                disabled={!quoteVariant}
-                onChange={(event) => {
-                  setQuotePrice("");
-                  setQuoteVendor(event.target.value);
-                }}
-                aria-label="Vendor pada Draft terpilih"
-              >
-                <option value="">Pilih vendor dengan mapping terverifikasi</option>
-                {draftQuoteVendorOptions.map((vendor) => (
-                  <option key={vendor.vendor_id ?? ""} value={vendor.vendor_id ?? ""}>{vendor.vendor_name}</option>
-                ))}
-              </select>
-              <p className="text-sm text-slate-600 md:col-span-2 xl:col-span-3">
-                {selectedPriceLine ? (selectedPriceLine.vendor_unit_price != null
-                  ? `Harga aktif: ${money(priceBefore)} IDR · ${selectedPriceLine.quote_id ? "Harga vendor terverifikasi" : "HPP Master otomatis"}`
-                  : "Harga efektif belum tersedia; periksa mapping, HPP atau harga kedaluwarsa.") : "Pilih SKU dan vendor pada Draft."}
-                {selectedHasPendingQuote && " · Ada perubahan harga menunggu persetujuan untuk pasangan ini."}
-              </p>
-              <select className={input} value={quoteScope} onChange={(event) => setQuoteScope(event.target.value)} aria-label="Jenis perubahan harga">
-                <option value="STANDARD">Harga standar vendor (permanen)</option>
-                <option value="THIS_PO">Khusus PO dari Draf ini</option>
-              </select>
-              <input className={input} value={quoteReason} maxLength={400} onChange={(event) => setQuoteReason(event.target.value)} placeholder="Alasan perubahan harga" aria-label="Alasan perubahan harga" />
-              <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-                <input
-                  className={input}
-                  type="number"
-                  min="1"
-                  step="0.01"
-                  value={quotePrice}
-                  onChange={(event) => setQuotePrice(event.target.value)}
-                  placeholder="Harga baru"
-                  aria-label="Harga vendor baru"
-                />
-                <span className="self-center text-sm font-semibold text-slate-700">IDR</span>
-              </div>
-              <select
-                className={input}
-                value={quoteSource}
-                onChange={(event) => setQuoteSource(event.target.value)}
-                aria-label="Sumber bukti quote"
-              >
-                <option value="DOCUMENT">Dokumen</option>
-                <option value="EMAIL">Email</option>
-                <option value="PORTAL">Portal vendor</option>
-                <option value="OTHER">Lainnya</option>
-              </select>
-              <input
-                className={input}
-                value={quoteEvidence}
-                onChange={(event) => setQuoteEvidence(event.target.value)}
-                placeholder="Referensi bukti (bukan URL publik)"
-                aria-label="Referensi bukti quote"
-              />
-              <input
-                className={input}
-                type="date"
-                value={quoteExpiry}
-                onChange={(event) => setQuoteExpiry(event.target.value)}
-                aria-label="Berlaku sampai (opsional)"
-              />
-              <button
-                className={button}
-                disabled={
-                  busy || previewBusy || !selectedBatch || !selectedPriceLine?.parameter_id || selectedHasPendingQuote ||
-                  !(Number(quotePrice) > 0) || !quoteReason.trim() || !quoteEvidence.trim()
-                }
-                onClick={() => {
-                  const validUntil = quoteExpiry
-                    ? new Date(`${quoteExpiry}T23:59:59`).toISOString()
-                    : null;
-                  void run("Perubahan harga disimpan dan menunggu persetujuan.", async () => {
-                    const { error: rpcError } = await supabase.rpc(
-                      "wms_v43d_request_price_change",
-                      {
-                        p_batch_id: selectedBatch,
-                        p_vendor_id: quoteVendor,
-                        p_variant_id: quoteVariant,
-                        p_parameter_id: selectedPriceLine?.parameter_id,
-                        p_scope: quoteScope,
-                        p_reason: quoteReason.trim(),
-                        p_unit_price: Number(quotePrice),
-                        p_source_type: quoteSource,
-                        p_evidence_ref: quoteEvidence.trim(),
-                        p_valid_until: validUntil,
-                      }
-                    );
-                    if (rpcError) throw rpcError;
-                    setQuoteReason("");
-                    setQuotePrice("");
-                    setQuoteEvidence("");
-                    setQuoteExpiry("");
-                  }, () => loadPreview(selectedBatch));
-                }}
-              >
-                Ajukan Perubahan Harga
-              </button>
-              <p className="text-xs text-slate-600 md:col-span-2 xl:col-span-3">
-                {priceBefore != null && Number(quotePrice) > 0 ? `Selisih terhadap harga yang ditampilkan: ${money(Number(quotePrice) - priceBefore)} IDR/pcs.` : ""}
-                {" "}Harga standar vendor tidak langsung mengubah HPP Master; jika HPP juga berubah, gunakan menu HPP yang sudah ada setelah verifikasi.
-              </p>
-            </div>
-          </details>        {quotes.length > 0 && (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[700px] text-left text-sm">
-              <thead className="bg-slate-100">
-                <tr>
-                  <th className="p-2">SKU</th><th className="p-2">Vendor</th>
-                  <th className="p-2">Harga</th><th className="p-2">Sumber</th>
-                  <th className="p-2">Pembuat</th><th className="p-2">Keputusan</th>
-                </tr>
-              </thead>
-              <tbody>
-                {quotes.map((quote) => (
-                  <tr key={quote.id} className="border-b">
-                    <td className="p-2">{quote.sku ?? "SKU tidak ditemukan"}</td>
-                    <td className="p-2">{quote.vendor_name ?? "Vendor tidak ditemukan"}</td>
-                    <td className="p-2">{money(quote.unit_price)} {quote.currency}</td>
-                    <td className="p-2">{quote.source_type} · {quote.evidence_ref}<p className="text-xs text-slate-600">{quote.scope_batch_id ? "Khusus Draft / PO" : "Harga standar"} · {quote.change_reason ?? "Konfirmasi sebelumnya"}</p>{quote.previous_unit_price != null && <p className="text-xs">Sebelumnya: {money(quote.previous_unit_price)} IDR</p>}</td>
-                    <td className="p-2">
-                      {actorNames[quote.created_by] ?? "Nama tidak tersedia"}
-                      <span className="block text-xs text-slate-500">
-                        {new Date(quote.created_at).toLocaleDateString("id-ID")}
-                      </span>
-                    </td>
-                    <td className="space-x-2 p-2">
-                      {quote.bulk_batch_id ? (
-                        <span className="text-xs text-amber-800">
-                          Quote dari batch sebelumnya; tidak dapat diputuskan per-SKU.
-                        </span>
-                      ) : quote.created_by === currentUserId ? (
-                        <span className="text-xs text-slate-600">Perlu pemeriksa lain</span>
-                      ) : (
-                        <>
-                          <button
-                            className={secondary}
-                            disabled={busy || previewBusy}
-                            onClick={() => {
-                              if (!window.confirm("Verifikasi harga vendor dan bukti ini?")) return;
-                              void run("Vendor quote diverifikasi.", async () => {
-                                const { error: rpcError } = await supabase.rpc(
-                                  "wms_v43c_review_vendor_quote",
-                                  { p_quote_id: quote.id, p_decision: "VERIFIED", p_notes: null }
-                                );
-                                if (rpcError) throw rpcError;
-                              }, selectedBatch ? () => loadPreview(selectedBatch) : undefined);
-                            }}
-                          >
-                            Verifikasi
-                          </button>
-                          <button
-                            className={secondary}
-                            disabled={busy || previewBusy}
-                            onClick={() => {
-                              const reason = window.prompt("Alasan menolak quote:");
-                              if (!reason?.trim()) return;
-                              void run("Vendor quote ditolak.", async () => {
-                                const { error: rpcError } = await supabase.rpc(
-                                  "wms_v43c_review_vendor_quote",
-                                  { p_quote_id: quote.id, p_decision: "REJECTED", p_notes: reason.trim() }
-                                );
-                                if (rpcError) throw rpcError;
-                              }, selectedBatch ? () => loadPreview(selectedBatch) : undefined);
-                            }}
-                          >
-                            Tolak
-                          </button>
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {identityError && <p className="text-xs text-amber-800">{identityError}</p>}
-        </div>
-      </details>
-      )}
-
+      {isApprover && approvalPanel}
       <section className="space-y-4 rounded-xl border bg-white p-4">
         <div>
           <h2 className="text-lg font-bold">Pilih Draft Produksi</h2>
@@ -1320,201 +1318,277 @@ export default function ProductionOperationsPage() {
         )}
       </section>
 
-      <section className="space-y-4 rounded-xl border bg-white p-4">
-        <div>
-          <h2 className="text-lg font-bold">Persetujuan Operasional</h2>
-          <p className="text-sm text-slate-600">
-            Keputusan ini terpisah dari persetujuan simulasi. PO yang dibuat masuk
-            sebagai Draft dan diteruskan ke alur Purchase Order yang tersedia.
-          </p>
-        </div>
-        {identityError && <p className="text-xs text-amber-800">{identityError}</p>}
-        {approvals.length === 0 ? (
-          <p className="text-sm text-slate-500">Belum ada permintaan operasional.</p>
-        ) : (
-          <div className="space-y-3">
-            {approvals.map((approval) => (
-              <article key={approval.id} className="rounded-lg border p-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="font-bold">
-                      Permintaan · {approval.status}
-                    </p>
-                    <p className="text-xs text-slate-600">
-                      Diajukan oleh {actorNames[approval.submitted_by] ?? "Nama tidak tersedia"}
-                      {" · "}{new Date(approval.submitted_at).toLocaleString("id-ID")}
-                    </p>
-                    {approval.decided_by && (
-                      <p className="text-xs text-slate-600">
-                        Diputuskan oleh {actorNames[approval.decided_by] ?? "Nama tidak tersedia"}
-                        {approval.decided_at
-                          ? ` · ${new Date(approval.decided_at).toLocaleString("id-ID")}`
-                          : ""}
-                      </p>
-                    )}
-                    {approval.decision_notes && (
-                      <p className="mt-1 text-sm text-slate-700">{approval.decision_notes}</p>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      className={secondary}
-                      onClick={() => void loadApprovalLines(approval.id)}
-                    >
-                      Lihat data persetujuan
-                    </button>
-                    {approval.status === "SUBMITTED" && isApprover && approval.submitted_by === currentUserId && <span className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">Menunggu pemeriksa lain · pengajuan sendiri</span>}
-                    {approval.status === "SUBMITTED" && isApprover && !!currentUserId && approval.submitted_by !== currentUserId && (
-                      <>
-                        <input
-                          className={`${input} max-w-64`}
-                          value={decisionNotes[approval.id] ?? ""}
-                          onChange={(event) =>
-                            setDecisionNotes({
-                              ...decisionNotes,
-                              [approval.id]: event.target.value,
-                            })
-                          }
-                          placeholder="Catatan keputusan"
-                          aria-label="Catatan keputusan"
-                        />
-                        <button
-                          className={button}
-                          disabled={busy || !status?.enabled}
-                          onClick={() =>
-                            void run("Draft disetujui secara operasional.", async () => {
-                              const { error: rpcError } = await supabase.rpc(
-                                "wms_v43c_decide_operational_approval",
-                                {
-                                  p_approval_id: approval.id,
-                                  p_decision: "APPROVED",
-                                  p_notes: decisionNotes[approval.id] || null,
-                                }
-                              );
-                              if (rpcError) throw rpcError;
-                            })
-                          }
-                        ><WmsActionIcon name="approval"/>
-                          Setujui
-                        </button>
-                        <button
-                          className={secondary}
-                          disabled={busy || !decisionNotes[approval.id]?.trim() || !status?.enabled}
-                          onClick={() =>
-                            void run("Draft ditolak; buat Draft Review baru untuk rework.", async () => {
-                              const { error: rpcError } = await supabase.rpc(
-                                "wms_v43c_decide_operational_approval",
-                                {
-                                  p_approval_id: approval.id,
-                                  p_decision: "REJECTED",
-                                  p_notes: decisionNotes[approval.id].trim(),
-                                }
-                              );
-                              if (rpcError) throw rpcError;
-                            })
-                          }
-                        >
-                          Tolak
-                        </button>
-                      </>
-                    )}
-                    {approval.status === "APPROVED" &&
-                      isApprover &&
-                      !generatedOrders.some((order) => order.approval_id === approval.id) && (
-                      <button
-                        className={button}
-                        disabled={busy || !status?.enabled}
-                        onClick={() => {
-                          if (!window.confirm("Buat PO DRAFT berdasarkan data saat persetujuan ini?")) return;
-                          void run("PO DRAFT berhasil dibuat; stok dan PO historis tidak berubah.", async () => {
-                            const { error: rpcError } = await supabase.rpc(
-                              "wms_v43c_generate_purchase_orders",
-                              { p_approval_id: approval.id }
-                            );
-                            if (rpcError) throw rpcError;
-                          });
-                        }}
-                      >
-                        Buat PO
-                      </button>
-                    )}
-                  </div>
-                </div>
-                {generatedOrders.filter((order) => order.approval_id === approval.id).length > 0 && (
-                  <div className="mt-3 rounded-lg bg-slate-50 p-3">
-                    <p className="text-sm font-bold">PO hasil konversi</p>
-                    <div className="mt-2 space-y-2">
-                      {generatedOrders
-                        .filter((order) => order.approval_id === approval.id)
-                        .map((order) => (
-                          <div
-                            key={order.po_id}
-                            className="flex flex-wrap items-center justify-between gap-2 text-sm"
+      {!isApprover && approvalPanel}
+      {isApprover && (
+        <details className="rounded-xl border border-slate-200 bg-white p-4">
+          <summary className="cursor-pointer font-semibold text-slate-700">Pengaturan teknis &amp; aktivasi</summary>
+          <div className="mt-3">
+            <div className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
+              <p>Pemeriksaan akun aktif untuk HPP: {status?.hpp_active_account_guard ? "Siap" : "Belum siap"}</p>
+              <p>Pengamanan stok: {status?.secured_stock_rpc_count ?? 0}/6</p>
+              <p>Pemeriksaan kesiapan sistem: {status?.ready ? "Lulus" : "Belum lulus"}</p>
+            </div>
+            {isOwner && !status?.enabled && (
+              <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                <label className="flex items-start gap-2 text-sm text-amber-950">
+                  <input
+                    type="checkbox"
+                    checked={enableSignoff}
+                    onChange={(event) => setEnableSignoff(event.target.checked)}
+                    className="mt-1"
+                  />
+                  <span>
+                    Saya mengonfirmasi backend telah diuji end-to-end melalui transaksi rollback pada database saat ini, Owner telah menyetujui aktivasi, dan prosedur Go Live sudah dipenuhi. Jangan centang sebelum seluruh bukti tersebut tersedia.
+                  </span>
+                </label>
+                <button
+                  className={`${button} mt-3`}
+                  disabled={busy || !status?.ready || !enableSignoff}
+                  onClick={() => {
+                    if (!window.confirm("Aktifkan Approval Operasional dan Generate PO?")) return;
+                    void run("Alur operasional diaktifkan.", async () => {
+                      const { error: rpcError } = await supabase.rpc(
+                        "wms_v43c_set_operational_enabled",
+                        { p_enabled: true }
+                      );
+                      if (rpcError) throw rpcError;
+                      setEnableSignoff(false);
+                    });
+                  }}
+                >
+                  Aktifkan workflow setelah sign-off
+                </button>
+              </div>
+            )}
+
+          </div>
+        </details>
+      )}
+      {isApprover && (
+      <details className="rounded-xl border bg-white p-4">
+        <summary className="cursor-pointer font-bold text-slate-900">
+          Pengaturan harga vendor
+        </summary>
+        <div className="mt-4 space-y-4">
+          <div>
+            <h2 className="text-lg font-bold">Harga standar otomatis</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Harga HPP Master valid dipakai otomatis. Jika harga vendor berbeda, ajukan perubahan dengan bukti dan verifikasi.
+            </p>
+          </div>
+
+          <details className="rounded-lg border p-3">
+            <summary className="cursor-pointer font-semibold">
+              Ajukan perubahan harga vendor
+            </summary>
+            <p className="mt-2 text-sm text-slate-600">
+              Pilih SKU dan vendor dari Draft terpilih. Harga sebelumnya tetap tersimpan; perubahan
+              memerlukan bukti dan pemeriksa Owner/Admin lain.
+            </p>
+            <div className="mt-3 grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-3">
+              <select
+                className={input}
+                value={quoteVariant}
+                disabled={!selectedBatch}
+                onChange={(event) => {
+                  setQuoteVendor("");
+                  setQuotePrice("");
+                  setQuoteVariant(event.target.value);
+                }}
+                aria-label="SKU pada Draft terpilih"
+              >
+                <option value="">Pilih SKU pada Draft terpilih</option>
+                {draftVariants.map((variant) => (
+                  <option key={variant.id} value={variant.id}>
+                    {variant.sku} · HPP {money(variant.hpp)} IDR
+                  </option>
+                ))}
+              </select>
+              <select
+                className={input}
+                value={quoteVendor}
+                disabled={!quoteVariant}
+                onChange={(event) => {
+                  setQuotePrice("");
+                  setQuoteVendor(event.target.value);
+                }}
+                aria-label="Vendor pada Draft terpilih"
+              >
+                <option value="">Pilih vendor dengan mapping terverifikasi</option>
+                {draftQuoteVendorOptions.map((vendor) => (
+                  <option key={vendor.vendor_id ?? ""} value={vendor.vendor_id ?? ""}>{vendor.vendor_name}</option>
+                ))}
+              </select>
+              <p className="text-sm text-slate-600 md:col-span-2 xl:col-span-3">
+                {selectedPriceLine ? (selectedPriceLine.vendor_unit_price != null
+                  ? `Harga aktif: ${money(priceBefore)} IDR · ${selectedPriceLine.quote_id ? "Harga vendor terverifikasi" : "HPP Master otomatis"}`
+                  : "Harga efektif belum tersedia; periksa mapping, HPP atau harga kedaluwarsa.") : "Pilih SKU dan vendor pada Draft."}
+                {selectedHasPendingQuote && " · Ada perubahan harga menunggu persetujuan untuk pasangan ini."}
+              </p>
+              <select className={input} value={quoteScope} onChange={(event) => setQuoteScope(event.target.value)} aria-label="Jenis perubahan harga">
+                <option value="STANDARD">Harga standar vendor (permanen)</option>
+                <option value="THIS_PO">Khusus PO dari Draf ini</option>
+              </select>
+              <input className={input} value={quoteReason} maxLength={400} onChange={(event) => setQuoteReason(event.target.value)} placeholder="Alasan perubahan harga" aria-label="Alasan perubahan harga" />
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+                <input
+                  className={input}
+                  type="number"
+                  min="1"
+                  step="0.01"
+                  value={quotePrice}
+                  onChange={(event) => setQuotePrice(event.target.value)}
+                  placeholder="Harga baru"
+                  aria-label="Harga vendor baru"
+                />
+                <span className="self-center text-sm font-semibold text-slate-700">IDR</span>
+              </div>
+              <select
+                className={input}
+                value={quoteSource}
+                onChange={(event) => setQuoteSource(event.target.value)}
+                aria-label="Sumber bukti quote"
+              >
+                <option value="DOCUMENT">Dokumen</option>
+                <option value="EMAIL">Email</option>
+                <option value="PORTAL">Portal vendor</option>
+                <option value="OTHER">Lainnya</option>
+              </select>
+              <input
+                className={input}
+                value={quoteEvidence}
+                onChange={(event) => setQuoteEvidence(event.target.value)}
+                placeholder="Referensi bukti (bukan URL publik)"
+                aria-label="Referensi bukti quote"
+              />
+              <input
+                className={input}
+                type="date"
+                value={quoteExpiry}
+                onChange={(event) => setQuoteExpiry(event.target.value)}
+                aria-label="Berlaku sampai (opsional)"
+              />
+              <button
+                className={button}
+                disabled={
+                  busy || previewBusy || !selectedBatch || !selectedPriceLine?.parameter_id || selectedHasPendingQuote ||
+                  !(Number(quotePrice) > 0) || !quoteReason.trim() || !quoteEvidence.trim()
+                }
+                onClick={() => {
+                  const validUntil = quoteExpiry
+                    ? new Date(`${quoteExpiry}T23:59:59`).toISOString()
+                    : null;
+                  void run("Perubahan harga disimpan dan menunggu persetujuan.", async () => {
+                    const { error: rpcError } = await supabase.rpc(
+                      "wms_v43d_request_price_change",
+                      {
+                        p_batch_id: selectedBatch,
+                        p_vendor_id: quoteVendor,
+                        p_variant_id: quoteVariant,
+                        p_parameter_id: selectedPriceLine?.parameter_id,
+                        p_scope: quoteScope,
+                        p_reason: quoteReason.trim(),
+                        p_unit_price: Number(quotePrice),
+                        p_source_type: quoteSource,
+                        p_evidence_ref: quoteEvidence.trim(),
+                        p_valid_until: validUntil,
+                      }
+                    );
+                    if (rpcError) throw rpcError;
+                    setQuoteReason("");
+                    setQuotePrice("");
+                    setQuoteEvidence("");
+                    setQuoteExpiry("");
+                  }, () => loadPreview(selectedBatch));
+                }}
+              >
+                Ajukan Perubahan Harga
+              </button>
+              <p className="text-xs text-slate-600 md:col-span-2 xl:col-span-3">
+                {priceBefore != null && Number(quotePrice) > 0 ? `Selisih terhadap harga yang ditampilkan: ${money(Number(quotePrice) - priceBefore)} IDR/pcs.` : ""}
+                {" "}Harga standar vendor tidak langsung mengubah HPP Master; jika HPP juga berubah, gunakan menu HPP yang sudah ada setelah verifikasi.
+              </p>
+            </div>
+          </details>        {quotes.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[700px] text-left text-sm">
+              <thead className="bg-slate-100">
+                <tr>
+                  <th className="p-2">SKU</th><th className="p-2">Vendor</th>
+                  <th className="p-2">Harga</th><th className="p-2">Sumber</th>
+                  <th className="p-2">Pembuat</th><th className="p-2">Keputusan</th>
+                </tr>
+              </thead>
+              <tbody>
+                {quotes.map((quote) => (
+                  <tr key={quote.id} className="border-b">
+                    <td className="p-2">{quote.sku ?? "SKU tidak ditemukan"}</td>
+                    <td className="p-2">{quote.vendor_name ?? "Vendor tidak ditemukan"}</td>
+                    <td className="p-2">{money(quote.unit_price)} {quote.currency}</td>
+                    <td className="p-2">{quote.source_type} · {quote.evidence_ref}<p className="text-xs text-slate-600">{quote.scope_batch_id ? "Khusus Draft / PO" : "Harga standar"} · {quote.change_reason ?? "Konfirmasi sebelumnya"}</p>{quote.previous_unit_price != null && <p className="text-xs">Sebelumnya: {money(quote.previous_unit_price)} IDR</p>}</td>
+                    <td className="p-2">
+                      {actorNames[quote.created_by] ?? "Nama tidak tersedia"}
+                      <span className="block text-xs text-slate-500">
+                        {new Date(quote.created_at).toLocaleDateString("id-ID")}
+                      </span>
+                    </td>
+                    <td className="space-x-2 p-2">
+                      {quote.bulk_batch_id ? (
+                        <span className="text-xs text-amber-800">
+                          Quote dari batch sebelumnya; tidak dapat diputuskan per-SKU.
+                        </span>
+                      ) : quote.created_by === currentUserId ? (
+                        <span className="text-xs text-slate-600">Perlu pemeriksa lain</span>
+                      ) : (
+                        <>
+                          <button
+                            className={secondary}
+                            disabled={busy || previewBusy}
+                            onClick={() => {
+                              if (!window.confirm("Verifikasi harga vendor dan bukti ini?")) return;
+                              void run("Vendor quote diverifikasi.", async () => {
+                                const { error: rpcError } = await supabase.rpc(
+                                  "wms_v43c_review_vendor_quote",
+                                  { p_quote_id: quote.id, p_decision: "VERIFIED", p_notes: null }
+                                );
+                                if (rpcError) throw rpcError;
+                              }, selectedBatch ? () => loadPreview(selectedBatch) : undefined);
+                            }}
                           >
-                            <span>{order.po_number} · {order.status}</span>
-                            <div className="flex gap-2">
-                              <a className={secondary} href="/production-planning/orders/">
-                                Lihat PO &amp; Incoming
-                              </a>
-                              {order.status === "DRAFT" && isApprover && (
-                                <button
-                                  className={button}
-                                  disabled={busy}
-                                  onClick={() => {
-                                    if (!window.confirm(`Finalkan ${order.po_number}?`)) return;
-                                    void run("PO menjadi FINAL dan masuk alur Incoming.", async () => {
-                                      const { error: rpcError } = await supabase.rpc(
-                                        "wms_v43c_finalize_generated_po",
-                                        { p_po_id: order.po_id }
-                                      );
-                                      if (rpcError) throw rpcError;
-                                    });
-                                  }}
-                                >
-                                  Finalisasi
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                    </div>
-                  </div>
-                )}
-                {selectedApproval === approval.id && (
-                  <div className="mt-3 overflow-x-auto">
-                    <table className="w-full min-w-[850px] text-left text-xs">
-                      <thead className="bg-slate-100">
-                        <tr>
-                          <th className="p-2">SKU</th><th className="p-2">Usulan</th>
-                          <th className="p-2">HPP Master saat persetujuan</th>
-                          <th className="p-2">Harga vendor saat persetujuan</th>
-                          <th className="p-2">Lead time</th><th className="p-2">Lifecycle</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {approvalLines.map((line) => (
-                          <tr key={line.id} className="border-b">
-                            <td className="p-2">{line.sku_snapshot} · {line.product_name_snapshot}</td>
-                            <td className="p-2">{line.proposed_qty}</td>
-                            <td className="p-2">{money(line.master_hpp_snapshot)} IDR</td>
-                            <td className="p-2">{money(line.vendor_unit_price_snapshot)} {line.currency_snapshot}</td>
-                            <td className="p-2">{line.lead_time_days_snapshot} hari</td>
-                            <td className="p-2">{line.lifecycle_status_snapshot}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                    <p className="mt-2 text-xs text-slate-500">
-                      Snapshot HPP Master dan harga vendor tidak digabungkan. MOQ tersimpan
-                      pada detail conversion dan tidak mengubah riwayat HPP.
-                    </p>
-                  </div>
-                )}
-              </article>
-            ))}
+                            Verifikasi
+                          </button>
+                          <button
+                            className={secondary}
+                            disabled={busy || previewBusy}
+                            onClick={() => {
+                              const reason = window.prompt("Alasan menolak quote:");
+                              if (!reason?.trim()) return;
+                              void run("Vendor quote ditolak.", async () => {
+                                const { error: rpcError } = await supabase.rpc(
+                                  "wms_v43c_review_vendor_quote",
+                                  { p_quote_id: quote.id, p_decision: "REJECTED", p_notes: reason.trim() }
+                                );
+                                if (rpcError) throw rpcError;
+                              }, selectedBatch ? () => loadPreview(selectedBatch) : undefined);
+                            }}
+                          >
+                            Tolak
+                          </button>
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
-      </section>
+        {identityError && <p className="text-xs text-amber-800">{identityError}</p>}
+        </div>
+      </details>
+      )}
+
+
     </main>
   );
 }
