@@ -90,7 +90,7 @@ export default function MonthlyKPITarget({data}:{data:CombinedReport}){
  const regularTarget=target?sumKnown(groups.slice(0,5).map(([k])=>target[k])):null,allTarget=target?sumKnown(groups.map(([k])=>target[k])):null;
  const bazar=sum(data.channels.filter(x=>x.kind==="bazar").map(x=>x.amount));
  const expected=1+Math.round((Date.parse(data.to)-Date.parse(data.from))/86400000);
- const partial=data.marketplace.gap_groups>0||data.marketplace.covered.length!==expected||data.marketplace.legacy_covered.length!==expected||data.product_covered.length!==expected||data.excluded.length>0||data.regular_start===null||data.from<data.regular_start||data.product_error!==null||groups.some(([k])=>actual[k]===null);
+ const partial=data.marketplace.gap_groups>0||data.marketplace.covered.length!==expected||data.marketplace.legacy_covered.length!==expected||data.product_covered.length!==expected||data.excluded.length>0||(data.to>="2026-12-20"&&data.regular_start===null)||data.from<"2026-01-01"||data.product_error!==null||groups.some(([k])=>actual[k]===null);
  const percent=(v:number|null,t:number|null)=>{const p=attainment(v,t);return p===null?"—":pct(p)};
  const totalProgress=attainment(all,allTarget),totalGap=targetGap(all,allTarget);
  const monthLabel=new Date(month+"T00:00:00+07:00").toLocaleDateString("id-ID",{month:"long",year:"numeric",timeZone:"Asia/Jakarta"});
@@ -132,7 +132,7 @@ export default function MonthlyKPITarget({data}:{data:CombinedReport}){
    <div className="cg-kpi-axis-note"><span><i className="cg-kpi-dash"/> Ambang 90%</span><span><i className="cg-kpi-end"/> Target 100%</span><span><ChevronRight size={13}/> Melebihi 100% · panjang bar dibatasi</span></div>
    {editing&&<button className="cg-primary" disabled={busy} onClick={()=>void save()}><CheckCircle2 size={16}/>Simpan target bulanan</button>}
    <div className="cg-kpi-regular"><div className="cg-kpi-regular-title"><TrendingUp size={17}/><div><b>Total reguler</b><span>Tanpa clearance offline</span></div></div><div><span>Aktual</span><b>{money(regular)}</b></div><div><span>Target</span><b>{money(regularTarget)}</b></div><div><span>Capaian</span><b className={"cg-kpi-stat cg-kpi-"+progressTone(attainment(regular,regularTarget))}>{percent(regular,regularTarget)}</b></div></div>
-   <p className="cg-kpi-note"><Info size={15}/><span>Shopee mencakup seluruh akun; Offline Reguler mencakup histori iSeller + POS WMS. Bazar {money(bazar)} tidak masuk KPI. {partial?"Capaian sementara, belum siap finalisasi insentif; selisih dan histori tetap diaudit.":"Pencapaian berdasarkan omzet tercatat, bukan hasil audit final."} {kpiClearanceNote(data)??"Target resmi POS Event tetap terpisah."}</span></p>
+   <p className="cg-kpi-note"><Info size={15}/><span>Shopee mencakup seluruh akun; Offline Reguler: iSeller hingga 19 Des, POS WMS mulai 20 Des 2026. Bazar {money(bazar)} tidak masuk KPI. {partial?"Capaian sementara, belum siap finalisasi insentif; selisih dan histori tetap diaudit.":"Pencapaian berdasarkan omzet tercatat, bukan hasil audit final."} {kpiClearanceNote(data)??"Target resmi POS Event tetap terpisah."}</span></p>
   </>}
  </section>
 }
