@@ -2,7 +2,7 @@
 import {useEffect,useMemo,useRef,useState} from "react";
 import {Target,Settings,CheckCircle2,TrendingUp,Info,ChevronRight} from "lucide-react";
 import {createClient} from "@/utils/supabase/client";
-import type {CombinedReport} from "./CombinedDashboard";
+import type {CombinedReport,Period} from "./CombinedDashboard";
 const groups=[
  ["shopee","Shopee"],["tiktok","TikTok Shop"],["store","Offline Reguler"],["whatsapp","WhatsApp"],["website","Website"],["clearance","Clearance Offline"]
 ] as const;
@@ -11,11 +11,46 @@ type Config={month:string;end:string;can_edit:boolean;targets:Record<Key,number|
 const fmt=new Intl.NumberFormat("id-ID",{maximumFractionDigits:0}), money=(n:number|null)=>n===null?"—":"Rp"+fmt.format(n);
 const pct=(n:number)=>new Intl.NumberFormat("id-ID",{maximumFractionDigits:1}).format(n)+"%";
 const sum=(values:(number|null)[])=>values.some(v=>v!==null)?values.reduce<number>((a,v)=>a+(v??0),0):null;
-export function kpiActual(data:CombinedReport):Record<Key,number|null>{
+function baseKpiActual(data:CombinedReport):Record<Key,number|null>{
  const amount=(kind:string)=>sum(data.channels.filter(x=>x.kind===kind).map(x=>x.amount));
  const platform=(prefix:string)=>sum(data.channels.filter(x=>x.kind==="marketplace"&&(x.label.trim().toLowerCase().split(" - ")[0]===prefix||(prefix==="tiktok"&&x.label.trim().toLowerCase().split(" - ")[0]==="tiktok shop"))).map(x=>x.amount));
  return {shopee:platform("shopee"),tiktok:platform("tiktok"),store:sum([amount("regular"),amount("store_history")]),whatsapp:amount("whatsapp"),website:amount("website"),clearance:amount("event")};
 }
+// The agreed Clearance Sale KPI includes STORE Regular POS only on 25–29 Dec 2026.
+// The canonical report is closed-day WIB only; intersect, never extend its cutoff.
+export function clearanceKpiPeriod(p:Period):Period|null{
+ if(!p.from.endsWith("-01")||p.from.slice(0,7)!==p.to.slice(0,7))return null;
+ const from=p.from>"2026-12-25"?p.from:"2026-12-25",to=p.to<"2026-12-29"?p.to:"2026-12-29";
+ return from<=to?{from,to}:null;
+}
+export async function loadKpiClearanceRegular(db:ReturnType<typeof createClient>,data:CombinedReport):Promise<number|null>{
+ const span=clearanceKpiPeriod(data);
+ if(!span)return null;
+ try{
+  const r=await db.rpc("wms_combined_sales_report_v3",{lo:span.from,hi:span.to});
+  if(r.error||r.data?.from!==span.from||r.data?.to!==span.to||!Array.isArray(r.data?.channels))return null;
+  const rows=r.data.channels.filter((x:CombinedReport["channels"][number])=>x.kind==="regular");
+  const amount=rows.length===1?rows[0].amount:null;
+  return typeof amount==="number"&&Number.isFinite(amount)?amount:null;
+ }catch{return null}
+}
+export function kpiActual(data:CombinedReport):Record<Key,number|null>{
+ const base=baseKpiActual(data);
+ if(!clearanceKpiPeriod(data))return base;
+ const moved=data.kpi_clearance_regular,regular=sum(data.channels.filter(x=>x.kind==="regular").map(x=>x.amount));
+ // If classification cannot be verified, the two affected categories stay unknown,
+ // never incorrectly assign STORE sales to either channel or invent a zero.
+ if(moved==null||!Number.isFinite(moved)||regular===null||base.store===null||base.clearance===null)return {...base,store:null,clearance:null};
+ return {...base,store:base.store-moved,clearance:base.clearance+moved};
+}
+export function kpiClearanceNote(data:CombinedReport):string|null{
+ if(!clearanceKpiPeriod(data))return null;
+ const actual=kpiActual(data);
+ return actual.store===null||actual.clearance===null
+  ?"Alokasi POS Reguler STORE 25–29 Des 2026 belum dapat diverifikasi; aktual kedua channel dan subtotal reguler ditahan. Total KPI tercatat tetap berdasarkan omzet sumber. Hari berjalan tidak termasuk."
+  :"Clearance Sale 25–29 Des 2026 mencakup POS Event + POS Reguler STORE selama event ("+money(data.kpi_clearance_regular??null)+" dialihkan dari Offline Reguler, bukan tambahan omzet). Hanya hari yang sudah tutup; pencapaian live event terpisah.";
+}
+
 const attainment=(v:number|null,t:number|null)=>v!==null&&t!==null&&t>0?v/t*100:null;
 function progressTone(p:number|null){return p===null?"unknown":p>=100?"achieved":p>=90?"near":"below"}
 const progressLabel={unknown:"Belum tersedia",achieved:"Tercapai",near:"Mendekati",below:"Belum tercapai"};
@@ -47,7 +82,11 @@ export default function MonthlyKPITarget({data}:{data:CombinedReport}){
  useEffect(()=>{const s=++seq.current;setConfig(null);setEditing(false);setNotice("");setBusy(false);if(!eligible)return;void db.rpc("wms_sales_kpi_monthly_target_v1",{p_month:month,p_op:"get"}).then(r=>{if(s!==seq.current)return;if(r.error||!r.data?.targets)setNotice("Target KPI belum dapat dimuat.");else setConfig(r.data)});return()=>{seq.current++}},[db,month,eligible]);
  if(!eligible)return null;
  const actual=kpiActual(data),target=config?.targets;
- const regular=sum(groups.slice(0,5).map(([k])=>actual[k])),all=sum(groups.map(([k])=>actual[k]));
+ const allocationUnknown=!!clearanceKpiPeriod(data)&&(actual.store===null||actual.clearance===null);
+ const regular=allocationUnknown?null:sum(groups.slice(0,5).map(([k])=>actual[k]));
+ // The overall KPI is calculated from the pre-allocation source totals, so transfer
+ // cannot alter the company/KPI headline or reduce it when allocation is unknown.
+ const base=baseKpiActual(data),all=sum(groups.map(([k])=>base[k]));
  const regularTarget=target?sumKnown(groups.slice(0,5).map(([k])=>target[k])):null,allTarget=target?sumKnown(groups.map(([k])=>target[k])):null;
  const bazar=sum(data.channels.filter(x=>x.kind==="bazar").map(x=>x.amount));
  const expected=1+Math.round((Date.parse(data.to)-Date.parse(data.from))/86400000);
@@ -93,7 +132,7 @@ export default function MonthlyKPITarget({data}:{data:CombinedReport}){
    <div className="cg-kpi-axis-note"><span><i className="cg-kpi-dash"/> Ambang 90%</span><span><i className="cg-kpi-end"/> Target 100%</span><span><ChevronRight size={13}/> Melebihi 100% · panjang bar dibatasi</span></div>
    {editing&&<button className="cg-primary" disabled={busy} onClick={()=>void save()}><CheckCircle2 size={16}/>Simpan target bulanan</button>}
    <div className="cg-kpi-regular"><div className="cg-kpi-regular-title"><TrendingUp size={17}/><div><b>Total reguler</b><span>Tanpa clearance offline</span></div></div><div><span>Aktual</span><b>{money(regular)}</b></div><div><span>Target</span><b>{money(regularTarget)}</b></div><div><span>Capaian</span><b className={"cg-kpi-stat cg-kpi-"+progressTone(attainment(regular,regularTarget))}>{percent(regular,regularTarget)}</b></div></div>
-   <p className="cg-kpi-note"><Info size={15}/><span>Shopee mencakup seluruh akun; Offline Reguler mencakup histori iSeller + POS WMS. Bazar {money(bazar)} tidak masuk KPI. {partial?"Capaian sementara, belum siap finalisasi insentif; selisih dan histori tetap diaudit.":"Pencapaian berdasarkan omzet tercatat, bukan hasil audit final."} Target resmi POS Event tetap terpisah.</span></p>
+   <p className="cg-kpi-note"><Info size={15}/><span>Shopee mencakup seluruh akun; Offline Reguler mencakup histori iSeller + POS WMS. Bazar {money(bazar)} tidak masuk KPI. {partial?"Capaian sementara, belum siap finalisasi insentif; selisih dan histori tetap diaudit.":"Pencapaian berdasarkan omzet tercatat, bukan hasil audit final."} {kpiClearanceNote(data)??"Target resmi POS Event tetap terpisah."}</span></p>
   </>}
  </section>
 }
