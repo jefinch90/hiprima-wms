@@ -1,4 +1,5 @@
 "use client";
+import ProductionFlowNav from "@/components/production/ProductionFlowNav";
 import {skuCodeContains} from "@/utils/sku-search";
 
 
@@ -1141,6 +1142,8 @@ export default function ProductionReviewV42() {
       }
 
       setEdits(restored);
+      setWorkspaceImportedOnly(true);
+      setSearch("");
       setSavedEdits(restored);
       setSkuSaveStates({});
       setNotes(batch.notes ?? "");
@@ -1252,12 +1255,13 @@ export default function ProductionReviewV42() {
     !!readiness?.sales.fresh && readinessLifecycleIssues.length === 0;
 
   useEffect(() => {
-    if(workspaceAutoAttempt.current || new URLSearchParams(window.location.search).get("from")!=="workspace")return;
+    if(workspaceAutoAttempt.current)return;
     workspaceAutoAttempt.current=true;
+    if(new URLSearchParams(window.location.search).get("from")!=="workspace"){void loadPreview();return;}
     try {
       if(window.sessionStorage.getItem("hiprima.planning.v68.shortlist.v1"))void loadPreview(true);
-      else setWorkspaceImportError("Pilihan sementara tidak tersedia atau sudah digunakan. Kembali ke rekomendasi untuk memilih ulang.");
-    } catch {setWorkspaceImportError("Pilihan sementara tidak dapat dibaca. Kembali ke rekomendasi.");}
+      else {setWorkspaceImportError("Pilihan sementara tidak tersedia atau sudah digunakan. Buka Draft tersimpan atau kembali ke Prioritas.");void loadPreview();}
+    } catch {setWorkspaceImportError("Pilihan sementara tidak dapat dibaca. Buka Draft tersimpan atau kembali ke Prioritas.");void loadPreview();}
   },[loadPreview]);
   useEffect(() => {
     if(!workspaceFocusPending.current || loading || !complete || !workspaceImportedOnly)return;
@@ -1280,13 +1284,8 @@ export default function ProductionReviewV42() {
               Tahap Draft: pilih SKU, revisi jumlah, dan simpan keputusan.
             </p>
           </div>
-          <Link
-            href="/production-planning/v4/"
-            className="shrink-0 rounded-lg border border-slate-300 px-4 py-3 text-sm"
-          >
-            Kembali ke rekomendasi
-          </Link>
         </div>
+        <ProductionFlowNav active="draft" dirty={dirty}/>
 
         <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
           <strong>TAHAP DRAF — APPROVAL BELUM AKTIF.</strong>
@@ -1299,18 +1298,18 @@ export default function ProductionReviewV42() {
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-4">
           <button
             type="button"
-            onClick={()=>void loadPreview()}
+            onClick={()=>{if(!dirty||window.confirm("Perubahan belum tersimpan. Muat ulang rekomendasi?"))void loadPreview();}}
             disabled={busy}
             className="shrink-0 rounded-lg bg-slate-900 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50"
           >
-            {loading ? "Memuat..." : "Muat Simulasi V4"}
+            {loading ? "Memuat..." : "Perbarui data rekomendasi"}
           </button>
           <button type="button" disabled={busy||!!batchId||dirty||Object.keys(edits).length>0||Object.keys(savedEdits).length>0||hasSimulationRequest} onClick={()=>void loadPreview(true)} className="rounded-xl bg-teal-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-40">Muat ulang pilihan (jika diperlukan)</button>
-          <Link href="/production-planning/v4/" className="text-sm font-semibold text-teal-800 underline">Kembali ke rekomendasi</Link>
+          
           {workspaceImportError&&<p role="alert" className="basis-full rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{workspaceImportError}</p>}
-          <p className="basis-full text-xs text-slate-500">Pilihan hanya berlaku 30 menit pada tab dan akun yang sama. Sistem membaca ulang data; tidak ada draf tersimpan otomatis.</p>
+          <p className="basis-full text-xs text-slate-500">Draft tersimpan dapat dibuka kembali. Pilihan sementara dari Prioritas berlaku 30 menit pada tab dan akun yang sama.</p>
           <span className="text-sm text-slate-600" role="status">
-            {message || "Muat simulasi untuk memulai."}
+            {message || "Menyiapkan daftar Draft dan data terbaru."}
           </span>
         </div>
 
@@ -1342,6 +1341,8 @@ export default function ProductionReviewV42() {
               type="button"
               disabled={busy || !complete}
               onClick={() => {
+                if(dirty&&!window.confirm("Perubahan belum tersimpan. Buat draft baru?"))return;
+                setWorkspaceImportedOnly(false);
                 setBatchId(null);
                 setDraftPreviewSummary(null);
                 setDraftPreviewError("");
@@ -1366,7 +1367,7 @@ export default function ProductionReviewV42() {
               value=""
               disabled={busy || !complete}
               onChange={(e) => {
-                if (e.target.value) void openDraft(e.target.value);
+                if (e.target.value && (!dirty || window.confirm("Perubahan belum tersimpan. Buka draft lain?"))) void openDraft(e.target.value);
               }}
               className="max-w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-40"
             >
@@ -1501,6 +1502,9 @@ export default function ProductionReviewV42() {
                   : ""}`}
             </button>
 
+            <details className="basis-full sm:basis-auto rounded-lg border border-slate-200 px-3 py-2">
+              <summary className="cursor-pointer text-xs font-semibold text-slate-700">Pemeriksaan lanjutan</summary>
+              <div className="mt-2 flex flex-wrap gap-2">
             <button
               type="button"
               disabled={!batchId || busy || dirty || checkingReadiness || checking}
@@ -1518,9 +1522,10 @@ export default function ProductionReviewV42() {
               className="rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold disabled:opacity-40"
             >
               {checking ? "Sedang Memeriksa..." : "Periksa Kelayakan Produksi"}
-            </button>
+            </button>              </div>
+            </details>
 
-            {batchId && !dirty && !busy && !checking && !checkingReadiness ? <Link href="/production-planning/v4/operations/" className="rounded-lg border border-teal-700 px-3 py-2 text-sm font-semibold text-teal-800">Ke Persetujuan →</Link> : <span className="px-2 text-xs text-slate-500">Simpan draf sebelum menuju Persetujuan.</span>}
+            {complete && batchId && !dirty && !busy && !checking && !checkingReadiness && !error && !hasSimulationRequest ? <Link href={`/production-planning/v4/operations/?batch=${encodeURIComponent(batchId)}`} className="rounded-lg bg-teal-700 px-4 py-3 text-sm font-semibold text-white">Ke Persetujuan →</Link> : <span className="px-2 text-xs text-slate-500">Simpan dan pastikan draf dapat dibaca sebelum menuju Persetujuan.</span>}
           </div>
           {checkResultError && (
             <section
@@ -1641,7 +1646,7 @@ export default function ProductionReviewV42() {
           )}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs text-slate-500" aria-label="Tahapan produksi"><span>1. Rekomendasi</span><span aria-hidden="true">›</span><strong aria-current="step" className="text-teal-800">2. Draft</strong><span aria-hidden="true">›</span><span>3. Persetujuan</span><span aria-hidden="true">›</span><span>4. PO</span><span aria-hidden="true">›</span><a href="/production-planning/orders/#r10-tracking" className="hover:underline">5. Tracking</a></div>
+
         <section id="wms-review-qty" tabIndex={-1} className="min-w-0 rounded-xl border border-slate-200 bg-white">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
             <div>

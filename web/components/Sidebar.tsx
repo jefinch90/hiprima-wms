@@ -358,10 +358,7 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
     { label: "Impor & Audit", href: "/sales-analytics/", exact: true, visible: true },
     { label: "SKU Mapping", href: "/sales-analytics/sku-mapping/", visible: true },
     { label: "Supply Planning", href: "/production-planning/supply/", visible: true },
-    { label: "Rencana Produksi", href: "/production-planning/v4/", visible: role === "operational_manager" },
-    { label: "Draft Produksi", href: "/production-planning/v4/review/", visible: role === "operational_manager" },
-    { label: "Persetujuan Produksi", href: "/production-planning/v4/operations/", visible: role === "operational_manager" },
-    { label: "PO & Tracking", href: "/production-planning/orders/", visible: role === "operational_manager" },
+    { label: "Rencana Produksi", href: "/production-planning/v4/", activePaths:["/production-planning/orders/"], visible: role === "operational_manager" },
     { label: "Lokasi", href: "/locations", visible: role === "operational_manager" },
   ] : [
     {
@@ -415,6 +412,7 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
           label: "Rencana Produksi",
           href: "/production-planning/v4/",
           exact: true,
+          activePaths:["/production-planning/v4/review/","/production-planning/v4/operations/","/production-planning/orders/"],
           visible: true,
           simulation: true,
         },
@@ -422,6 +420,7 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
           label: "Draft Produksi",
           href: "/production-planning/v4/review/",
           visible: true,
+          advancedOnly: true,
           simulation: true,
           
         },
@@ -429,11 +428,13 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
           label: "Persetujuan",
           href: "/production-planning/v4/operations/",
           visible: true,
+          advancedOnly: true,
         },
         {
           label: "PO & Tracking",
           href: "/production-planning/orders/",
           visible: true,
+          advancedOnly: true,
         },
         {
           label: "Kelola Vendor",
@@ -646,10 +647,10 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
                             </Link>
                           );
                         })}
-                        {canManageProductionPlanning && (
+                        {item.children.some(child=>child.advancedOnly&&child.visible) && (
                           <details className="pt-1 group/hp-advanced">
                             <summary className="flex min-h-11 cursor-pointer items-center rounded-lg px-3 py-2.5 text-sm font-semibold text-white/70 hover:bg-white/10 hover:text-white w-full list-none justify-between gap-2 [&::-webkit-details-marker]:hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-wms-mint">
-                              <span className="min-w-0 flex-1 text-left">Pengaturan lanjutan</span><ChevronDown aria-hidden="true" size={16} className="shrink-0 transition-transform group-open/hp-advanced:rotate-180" /></summary>
+                              <span className="min-w-0 flex-1 text-left">Riwayat &amp; Pengaturan</span><ChevronDown aria-hidden="true" size={16} className="shrink-0 transition-transform group-open/hp-advanced:rotate-180" /></summary>
                             <div className="mt-1 space-y-1">
                               {item.children
                                 .filter((child) => child.advancedOnly && child.visible)
@@ -695,7 +696,7 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
               }
 
               const active =
-                activeMenu(item.href,item.exact);
+                activeMenu(item.href,item.exact) || (item.activePaths?.some(path=>activeMenu(path))??false);
               const Icon = NAV_ICONS[item.label] ?? Package;
 
               return (
@@ -869,3 +870,4 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
     </>
   );
 }
+

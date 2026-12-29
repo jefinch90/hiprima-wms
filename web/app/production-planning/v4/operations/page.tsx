@@ -1,4 +1,5 @@
 "use client";
+import ProductionFlowNav from "@/components/production/ProductionFlowNav";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -203,6 +204,8 @@ export default function ProductionOperationsPage() {
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [generatedOrders, setGeneratedOrders] = useState<GeneratedPO[]>([]);
   const [selectedBatch, setSelectedBatch] = useState("");
+  const [forwardedBatchId,setForwardedBatchId]=useState("");
+  useEffect(()=>{setForwardedBatchId(new URLSearchParams(window.location.search).get("batch")||"");},[]);
   const [preview, setPreview] = useState<PreviewLine[]>([]);
   const [autoVendors, setAutoVendors] = useState<AutoVendor[]>([]);
   const [previewBusy, setPreviewBusy] = useState(false);
@@ -726,6 +729,7 @@ export default function ProductionOperationsPage() {
     "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold disabled:opacity-40";
   const input =
     "w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm";
+  const forwardedBatch=batches.find(b=>b.id===forwardedBatchId);
   const isOwner = role === "owner";
   const isApprover = role === "owner" || role === "admin";
   const draftVariants = [
@@ -773,14 +777,8 @@ export default function ProductionOperationsPage() {
             Periksa kesiapan Draft, ajukan persetujuan operasional, lalu buat PO.
           </p>
         </div>
-        <a
-          className={secondary}
-          href="/production-planning/orders/"
-        >
-          Purchase Order
-        </a>
       </header>
-      <nav aria-label="Tahapan produksi" className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs text-slate-500"><a href="/production-planning/v4/" className="hover:underline">1. Rekomendasi</a><span aria-hidden="true">›</span><a href="/production-planning/v4/review/" className="hover:underline">2. Draft</a><span aria-hidden="true">›</span><strong aria-current="step" className="text-teal-800">3. Persetujuan</strong><span aria-hidden="true">›</span><a href="/production-planning/orders/" className="hover:underline">4. PO</a><span aria-hidden="true">›</span><a href="/production-planning/orders/#r10-tracking" className="hover:underline">5. Tracking</a></nav>
+      <ProductionFlowNav active="persetujuan"/>
 
       {error && (
         <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
@@ -798,7 +796,7 @@ export default function ProductionOperationsPage() {
           <div>
             <h2 className="font-bold text-slate-900">Status perencanaan</h2>
             <p className="mt-1 text-sm text-slate-600">
-              Approval operasional dan pembuatan PO otomatis tetap nonaktif sampai disetujui Owner.
+              {status?.enabled?"Alur operasional aktif. Ajukan draft yang sudah lengkap.":status?"Alur operasional belum aktif. Kamu dapat memeriksa draft; pengajuan dan pembuatan PO masih terkunci.":"Memeriksa status alur produksi…"}
             </p>
           </div>
           <span
@@ -808,7 +806,7 @@ export default function ProductionOperationsPage() {
                 : "bg-amber-100 text-amber-900"
             }`}
           >
-            {status?.enabled ? "AKTIF" : "NONAKTIF"}
+            {status?.enabled ? "AKTIF" : status ? "NONAKTIF" : "BELUM TERBACA"}
           </span>
         </div>
         {isApprover && (
@@ -1089,13 +1087,15 @@ export default function ProductionOperationsPage() {
             setelah SKU, harga vendor, MOQ, dan lead time siap.
           </p>
         </div>
+        {!selectedBatch&&!loading&&!previewBusy&&forwardedBatch&&<div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-teal-200 bg-teal-50 p-3"><div><p className="font-bold text-teal-900">Lanjutkan draft dari tahap sebelumnya</p><p className="text-xs text-teal-800">Draft tersimpan · {new Date(forwardedBatch.created_at).toLocaleString("id-ID")}</p></div><button className={button} type="button" disabled={busy} onClick={()=>{setForwardedBatchId("");void loadPreview(forwardedBatch.id);}}>Periksa Draft ini →</button></div>}
+        {!selectedBatch&&!loading&&forwardedBatchId&&!forwardedBatch&&<p role="status" className="mb-3 text-xs text-slate-600">Draft dari tautan tidak tersedia atau sudah diajukan. Periksa daftar pengajuan yang bisa kamu akses.</p>}
         <div className="flex flex-wrap gap-2">
           <select
             className={`${input} max-w-xl`}
             value={selectedBatch}
             disabled={busy || previewBusy}
             onChange={(event) => {
-              if (event.target.value) void loadPreview(event.target.value);
+              if (event.target.value) {setForwardedBatchId("");void loadPreview(event.target.value);}
               else {
                 setSelectedBatch("");
                 setAutoVendors([]);
@@ -1363,7 +1363,8 @@ export default function ProductionOperationsPage() {
                     >
                       Lihat data persetujuan
                     </button>
-                    {approval.status === "SUBMITTED" && isApprover && (
+                    {approval.status === "SUBMITTED" && isApprover && approval.submitted_by === currentUserId && <span className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">Menunggu pemeriksa lain · pengajuan sendiri</span>}
+                    {approval.status === "SUBMITTED" && isApprover && !!currentUserId && approval.submitted_by !== currentUserId && (
                       <>
                         <input
                           className={`${input} max-w-64`}
@@ -1517,3 +1518,4 @@ export default function ProductionOperationsPage() {
     </main>
   );
 }
+
