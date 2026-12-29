@@ -2,7 +2,7 @@ export type Qc="NORMAL"|"DEFECT";
 export type Receipt={id:string;no:string;time:string;actor:string;cashier:string;shift:string;total:number;status:"completed"|"void_pending"|"voided";items:{variant:string;sku:string;qc:Qc;qty:number;price:number}[];payments:{kind:string;net:number}[]};
 export type Product={variant:string;sku:string;qc:Qc;product:string;brand:string;display:number;reserve:number;blocked:number;tiang:string|null};
 export type EventChoice={id:string;name:string;starts:string;ends:string;phase:string};
-export type Snapshot=EventChoice&{updated:string;target:number;net:number;methods:Record<string,number>;receipts:Receipt[];products:Product[];pending_payments:number;pending_void:number};
+export type Snapshot=EventChoice&{updated:string;target:number;net:number;methods:Record<string,number>;receipts:Receipt[];products:Product[];pending_payments:number;pending_void:number;clearance_target_daily?:unknown};
 export type ProductMetrics=Product&{sold:number;revenue:number;eventSold:number;status:"empty"|"low"|"unsold"|"blocked"|"ok"};
 export type Filter={from:string;to:string;brand:string;qc:string};
 export const key=(r:{variant:string;qc:string})=>r.variant+"|"+r.qc;
@@ -52,4 +52,23 @@ export function analyze(p:Snapshot,f:Filter){
  return {rows,net,qty,receipts:filteredSales.length,filtered,dateReceipts,dateNet,byDay,byHour,cashiers,payments,brandTotals,qcTotals,today,days,daily,todayNet,fullDay,receiptNet,itemNet,salePaymentNet,
  discrepancy:p.net-receiptNet,itemsDiscrepancy:receiptNet-itemNet,paymentDiscrepancy:receiptNet-salePaymentNet,orphanCount,
  empty:rows.filter(r=>r.status==="empty").length,low:rows.filter(r=>r.status==="low").length,unsold:rows.filter(r=>r.status==="unsold").length,blocked:rows.filter(r=>r.status==="blocked").length};
+}
+
+// Target-only classification: never mix regular sales with event SKU/receipt analytics.
+export const CLEARANCE_TARGET_ID="19aaeb49-3aeb-422f-9027-30fbda8a45e1";
+export const clearanceDays=dates("2026-12-25","2026-12-29");
+type TargetDay={date:string;event:number;regular:number};
+export function clearanceTarget(p:Snapshot){
+ if(p.id!==CLEARANCE_TARGET_ID)return undefined;
+ const today=wibDate(p.updated),expected=clearanceDays.filter(d=>d<=today),raw=p.clearance_target_daily;
+ if(!Array.isArray(raw)||raw.length!==expected.length)return null;
+ let net=0,event=0,regular=0;const rows:TargetDay[]=[],byDay=new Map<string,number>();
+ for(let i=0;i<expected.length;i++){
+  const r=raw[i] as TargetDay;
+  if(!r||r.date!==expected[i]||!int(r.event)||!int(r.regular)||!int(r.event+r.regular))return null;
+  event+=r.event;regular+=r.regular;net+=r.event+r.regular;
+  if(![event,regular,net].every(int))return null;
+  rows.push(r);byDay.set(r.date,r.event+r.regular);
+ }
+ return {net,event,regular,rows,byDay,todayNet:byDay.get(today)??(clearanceDays.includes(today)?null:undefined)};
 }
