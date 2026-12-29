@@ -56,11 +56,11 @@ export function analyze(p:Snapshot,f:Filter){
 
 // Target-only classification: never mix regular sales with event SKU/receipt analytics.
 export const CLEARANCE_TARGET_ID="19aaeb49-3aeb-422f-9027-30fbda8a45e1";
-export const clearanceDays=dates("2026-12-25","2026-12-29");
+export const clearanceDays=(p:EventChoice)=>eventDays(p);
 type TargetDay={date:string;event:number;regular:number};
 export function clearanceTarget(p:Snapshot){
  if(p.id!==CLEARANCE_TARGET_ID)return undefined;
- const today=wibDate(p.updated),expected=clearanceDays.filter(d=>d<=today),raw=p.clearance_target_daily;
+ const today=wibDate(p.updated),days=clearanceDays(p),expected=days.filter(d=>d<=today),raw=p.clearance_target_daily;
  if(!Array.isArray(raw)||raw.length!==expected.length)return null;
  let net=0,event=0,regular=0;const rows:TargetDay[]=[],byDay=new Map<string,number>();
  for(let i=0;i<expected.length;i++){
@@ -70,5 +70,5 @@ export function clearanceTarget(p:Snapshot){
   if(![event,regular,net].every(int))return null;
   rows.push(r);byDay.set(r.date,r.event+r.regular);
  }
- return {net,event,regular,rows,byDay,todayNet:byDay.get(today)??(clearanceDays.includes(today)?null:undefined)};
+ return {net,event,regular,rows,byDay,todayNet:byDay.get(today)??(days.includes(today)?null:undefined)};
 }

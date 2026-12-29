@@ -16,11 +16,11 @@ function baseKpiActual(data:CombinedReport):Record<Key,number|null>{
  const platform=(prefix:string)=>sum(data.channels.filter(x=>x.kind==="marketplace"&&(x.label.trim().toLowerCase().split(" - ")[0]===prefix||(prefix==="tiktok"&&x.label.trim().toLowerCase().split(" - ")[0]==="tiktok shop"))).map(x=>x.amount));
  return {shopee:platform("shopee"),tiktok:platform("tiktok"),store:sum([amount("regular"),amount("store_history")]),whatsapp:amount("whatsapp"),website:amount("website"),clearance:amount("event")};
 }
-// The agreed Clearance Sale KPI includes STORE Regular POS only on 25–29 Dec 2026.
+// The agreed Clearance Sale KPI includes STORE Regular POS only on 25–31 Dec 2026.
 // The canonical report is closed-day WIB only; intersect, never extend its cutoff.
 export function clearanceKpiPeriod(p:Period):Period|null{
  if(!p.from.endsWith("-01")||p.from.slice(0,7)!==p.to.slice(0,7))return null;
- const from=p.from>"2026-12-25"?p.from:"2026-12-25",to=p.to<"2026-12-29"?p.to:"2026-12-29";
+ const from=p.from>"2026-12-25"?p.from:"2026-12-25",to=p.to<"2026-12-31"?p.to:"2026-12-31";
  return from<=to?{from,to}:null;
 }
 export async function loadKpiClearanceRegular(db:ReturnType<typeof createClient>,data:CombinedReport):Promise<number|null>{
@@ -47,8 +47,8 @@ export function kpiClearanceNote(data:CombinedReport):string|null{
  if(!clearanceKpiPeriod(data))return null;
  const actual=kpiActual(data);
  return actual.store===null||actual.clearance===null
-  ?"Alokasi POS Reguler STORE 25–29 Des 2026 belum dapat diverifikasi; aktual kedua channel dan subtotal reguler ditahan. Total KPI tercatat tetap berdasarkan omzet sumber. Hari berjalan tidak termasuk."
-  :"Clearance Sale 25–29 Des 2026 mencakup POS Event + POS Reguler STORE selama event ("+money(data.kpi_clearance_regular??null)+" dialihkan dari Offline Reguler, bukan tambahan omzet). Hanya hari yang sudah tutup; pencapaian live event terpisah.";
+  ?"Alokasi POS Reguler STORE 25–31 Des 2026 belum dapat diverifikasi; aktual kedua channel dan subtotal reguler ditahan. Total KPI tercatat tetap berdasarkan omzet sumber. Hari berjalan tidak termasuk."
+  :"Clearance Sale 25–31 Des 2026 mencakup POS Event + POS Reguler STORE selama event ("+money(data.kpi_clearance_regular??null)+" dialihkan dari Offline Reguler, bukan tambahan omzet). Hanya hari yang sudah tutup; pencapaian live event terpisah.";
 }
 
 const attainment=(v:number|null,t:number|null)=>v!==null&&t!==null&&t>0?v/t*100:null;
