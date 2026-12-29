@@ -439,8 +439,8 @@ export default function SalesDashboardPage() {
 
             {!loading && report && (
               <>
-                <WmsInsightHero title="Penjualan bersih" value={money(summary?.net_sales)}
-                  description={dateLabel(report.start_date)+" – "+dateLabel(report.end_date)+" · laporan iSeller · sesuai filter"}
+                <WmsInsightHero title="Penjualan Bersih iSeller" value={money(summary?.net_sales)}
+                  description={dateLabel(report.start_date)+" – "+dateLabel(report.end_date)+" · laporan produk iSeller · bukan omzet seller marketplace"}
                   detail={[{label:"Penjualan kotor",value:money(summary?.gross_sales),note:"Sebelum potongan dan refund"},{label:"Unit terjual",value:integer(summary?.units_sold)+" pcs",note:"Jumlah unit pada periode ini"}]}
                   ratio={{label:"Net / gross",value:summary?.net_sales!=null&&num(summary.gross_sales)>0?100*num(summary.net_sales)/num(summary.gross_sales):null}}/>
                 <section className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
@@ -710,9 +710,7 @@ export default function SalesDashboardPage() {
 
                 <p className="mt-6 text-xs leading-6 text-slate-500">
                   Sumber: laporan penjualan iSeller.
-                  Penjualan bersih mengikuti perhitungan
-                  iSeller dan belum dikurangi HPP,
-                  biaya marketplace, maupun iklan.
+                  Penjualan Bersih iSeller dari laporan produk dapat mengurangi voucher yang ditanggung platform. Untuk omzet seller sebelum fee dan potongan marketplace, gunakan Performa Penjualan → Omzet Seller & Setoran. HPP dan iklan dihitung terpisah.
                   Data POS yang belum teridentifikasi
                   tetap dipisahkan dari Bazar/Event; Pengguna lama mungkin belum tersedia.
                 </p>
