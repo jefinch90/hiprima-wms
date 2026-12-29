@@ -116,7 +116,108 @@ const tableReason=(r:PlanningRow)=>{
 const tableLabel=(r:PlanningRow)=>({NEED:"Perlu ditinjau",REVIEW:"Perlu pemeriksaan",INCOMING:"Ada pesanan masuk",NO_NEED:"Belum perlu tambahan"}[planningStatus(r)]);
 const tableMoq=(r:PlanningRow)=>r.vendor_moq_type==="PER_PRODUCT"?"per produk":r.vendor_moq_type==="PER_COLOR"?"per warna":r.vendor_moq_type==="BY_REQUEST"?"sesuai permintaan":r.vendor_moq_type||"—";
 
+type QuickState = "empty" | "urgent" | "buffer" | "review" | "safe";
+type QuickFilter = "urgent" | "empty" | "soon" | "buffer" | "review" | "safe" | "all";
+const quickLabel: Record<QuickState,string> = {empty:"Stok kosong",urgent:"Habis sebelum produksi tiba",buffer:"Tambah cadangan",review:"Perlu review",safe:"Cukup menurut simulasi"};
+function quickCategory(r:PlanningRow):QuickState {
+  if(planningStatus(r)==="REVIEW") return "review";
+  const cover=decisionSCD(r),lt=decisionNum(decisionFields(r).vendor_lead_time_days),gap=decisionRiskQty(r);
+  if(cover===null || lt===null || lt<=0 || gap===null || !Number.isFinite(cover)) return "review";
+  if(cover===0) return "empty";
+  if(cover<lt) return "urgent";
+  return (planningQty(r.v4_net_need_before_moq)??0)>0?"buffer":"safe";
+}
+const quickUrgent=(r:PlanningRow)=>["empty","urgent"].includes(quickCategory(r));
+const quickMatch=(r:PlanningRow,f:QuickFilter)=>f==="all"||(f==="urgent"?quickUrgent(r):f==="soon"?quickCategory(r)==="urgent":quickCategory(r)===f);
+const quickCode=(r:PlanningRow)=>tableText((r as PlanningRow & {product_code?:unknown}).product_code);
+function quickKey(r:PlanningRow):string{
+ const code=quickCode(r),vendor=tableText(r.vendor_name);
+ return code&&vendor?JSON.stringify([code,vendor]):JSON.stringify(["unmapped",tableText(r.variant_id),tableText(r.sku_master)]);
+}
+function quickGroups(rows:PlanningRow[]){
+ const groups=new Map<string,PlanningRow[]>();
+ for(const r of rows){const key=quickKey(r);const arr=groups.get(key);if(arr)arr.push(r);else groups.set(key,[r]);}
+ return Array.from(groups,([key,variants])=>({key,variants,title:tableText(variants[0]?.product_name)||tableText(variants[0]?.sku_master)||"Produk belum teridentifikasi",code:quickCode(variants[0]),vendor:tableText(variants[0]?.vendor_name),risk:variants.filter(quickUrgent).length,empty:variants.filter(r=>quickCategory(r)==="empty").length,riskQty:variants.reduce((n,r)=>n+(quickUrgent(r)?decisionRiskQty(r)??0:0),0),need:variants.reduce((n,r)=>n+(quickCategory(r)!=="review"?planningQty(r.v4_net_need_before_moq)??0:0),0),incoming:variants.reduce((n,r)=>n+(planningQty(r.v4_incoming_po_final_units)??0),0),aRisk:variants.filter(r=>quickUrgent(r)&&decisionFields(r).abc_class==="A").length}));
+}
+type QuickGroup=ReturnType<typeof quickGroups>[number];
+const coverText=(r:PlanningRow)=>{const v=decisionSCD(r);return v===null||!Number.isFinite(v)?"—":v===0?"Kosong":v<1?"< 1 hari":format(Math.round(v*10)/10)+" hari";};
+const riskTone=(r:PlanningRow)=>["empty","urgent"].includes(quickCategory(r))?"text-red-700":quickCategory(r)==="review"?"text-amber-800":"text-slate-800";
+const qtyText=(v:number|null)=>v===null?"—":format(v)+" pcs";
+function QuickProductionView({rows,busy,complete,error,progress,refresh,onTechnical,onTransfer,canTransfer}:{rows:PlanningRow[];busy:boolean;complete:boolean;error:string;progress:string;refresh:()=>void;onTechnical:()=>void;onTransfer:(selection:PlanningRow[])=>boolean;canTransfer:boolean}) {
+ const [scope,setScope]=useState<QuickFilter>("urgent");
+ const [search,setSearch]=useState("");
+ const [vendor,setVendor]=useState("");
+ const [limit,setLimit]=useState(12);
+ const [groupId,setGroupId]=useState<string|null>(null);
+ const [step,setStep]=useState<1|2|3>(1);
+ const [picked,setPicked]=useState<string[]>([]);
+ const [stockChecked,setStockChecked]=useState(false);
+ const [poChecked,setPoChecked]=useState(false);
+ const [notice,setNotice]=useState("");
+ const ready=complete&&!busy&&!error;
+ const groups=useMemo(()=>quickGroups(rows),[rows]);
+ const counts=useMemo(()=>rows.reduce((n,r)=>{n[quickCategory(r)]++;return n;},{empty:0,urgent:0,buffer:0,review:0,safe:0}),[rows]);
+ const totalIncoming=rows.reduce((s,r)=>s+(planningQty(r.v4_incoming_po_final_units)??0),0);
+ const vendors=useMemo(()=>Array.from(new Set(groups.map(g=>g.vendor).filter(Boolean))).sort((a,b)=>a.localeCompare(b,"id")),[groups]);
+ const filtered=useMemo(()=>groups.filter(g=>(!vendor||g.vendor===vendor)&&g.variants.some(r=>quickMatch(r,scope))&&(!search.trim()||[g.title,g.code,g.vendor,...g.variants.map(r=>r.sku_master??"")].some(x=>x.toLowerCase().includes(search.trim().toLowerCase())))).sort((a,b)=>scope==="urgent"||scope==="empty"||scope==="soon"?b.riskQty-a.riskQty||b.aRisk-a.aRisk||b.empty-a.empty||a.title.localeCompare(b.title):scope==="buffer"?b.need-a.need||a.title.localeCompare(b.title):a.title.localeCompare(b.title)),[groups,scope,search,vendor]);
+ const group=groups.find(g=>g.key===groupId);
+ const selected=group?.variants.filter(r=>picked.includes(r.variant_id??"")&&planningStatus(r)==="NEED"&&quickCategory(r)!=="review")??[];
+ const selectedNeed=selected.reduce((s,r)=>s+(planningQty(r.v4_net_need_before_moq)??0),0);
+ const selectedIncoming=selected.reduce((s,r)=>s+(planningQty(r.v4_incoming_po_final_units)??0),0);
+ const moq=selectionMoq(selected,rows);
+ const moqReady=moq.length>0&&moq.every(g=>!g.note&&g.min!==null&&g.qty>=g.min);
+ const selectionValid=ready&&selected.length>0&&selected.length===picked.length&&selectedNeed>0;
+ const canSubmit=selectionValid&&stockChecked&&poChecked&&canTransfer&&moqReady;
+ const selectScope=(f:QuickFilter)=>{setScope(f);setLimit(12);};
+ const changeStep=(s:1|2|3)=>{setStep(s);setNotice("");if(typeof window!=="undefined")window.scrollTo({top:0,behavior:"smooth"});};
+ const choose=(g:QuickGroup)=>{
+  setGroupId(g.key);setPicked(g.variants.filter(r=>quickMatch(r,scope)&&planningStatus(r)==="NEED"&&quickCategory(r)!=="review"&&!!r.variant_id).map(r=>r.variant_id!));
+  setStockChecked(false);setPoChecked(false);changeStep(2);
+ };
+ const returnList=()=>{setGroupId(null);setPicked([]);setStockChecked(false);setPoChecked(false);changeStep(1);};
+ const updatePicked=(r:PlanningRow,checked:boolean)=>{if(!r.variant_id||planningStatus(r)!=="NEED"||quickCategory(r)==="review")return;setPicked(old=>checked?Array.from(new Set([...old,r.variant_id!])):old.filter(id=>id!==r.variant_id));setStockChecked(false);setPoChecked(false);};
+ const refreshSafe=()=>{returnList();refresh();};
+ const steps=["Prioritas","Cek stok & PO","Draft review"];
+ const tabs:{key:QuickFilter;label:string}[]=[{key:"urgent",label:"Segera"},{key:"buffer",label:"Cadangan"},{key:"review",label:"Review"},{key:"safe",label:"Cukup"},{key:"all",label:"Semua"}];
+ return <main data-wms-module="production" data-wms-production-view="quick" className="min-w-0 w-full max-w-full overflow-x-hidden bg-slate-50 px-3 py-4 sm:px-6">
+ <div className="mx-auto max-w-[1500px] space-y-3">
+ <header className="relative isolate overflow-hidden rounded-2xl bg-gradient-to-br from-[#07393f] via-[#09615e] to-[#0f766e] p-3! text-white shadow-sm md:p-7!">
+ <span aria-hidden="true" className="pointer-events-none absolute -right-12 -top-28 h-72 w-72 rounded-full border border-white/15 shadow-[0_0_0_25px_rgba(255,255,255,0.035),0_0_0_50px_rgba(255,255,255,0.025)]"/>
+ <div className="relative flex flex-col gap-2.5 sm:gap-4 sm:flex-row sm:items-start sm:justify-between"><div className="min-w-0"><p className="text-[11px] font-semibold tracking-[.18em] text-teal-100">HI.PRIMA / PRODUCTION INTELLIGENCE</p><h1 data-wms-page-title="" className="mt-2 text-2xl font-bold tracking-tight md:text-3xl">Plan Produksi</h1><p className="mt-2 text-sm text-teal-50">Cegah stok habis. <span className="font-semibold">Simulasi, bukan PO final.</span></p></div>
+ <div className="flex flex-wrap gap-2"><button type="button" onClick={refreshSafe} disabled={busy} className="min-h-9 rounded-xl bg-white px-3 py-1.5 text-xs sm:px-4 sm:py-2 sm:text-sm font-semibold text-teal-900 disabled:opacity-50">{busy?"Memuat data…":"Perbarui data"}</button><button type="button" onClick={onTechnical} className="min-h-9 rounded-xl border border-white/30 bg-white/10 px-3 py-1.5 text-xs sm:py-2 sm:text-sm font-medium">Tampilan detail</button></div></div></header>
+ <div className="grid grid-cols-3 gap-1.5 sm:gap-3" aria-label="Tahapan produksi">{steps.map((label,i)=><div key={label} aria-current={step===i+1?"step":undefined} className={"flex min-w-0 items-center gap-1.5 rounded-xl border px-2 py-2.5 text-[10px] font-semibold sm:gap-2 sm:px-4 sm:text-sm "+(step>=i+1?"border-teal-200 bg-teal-50 text-teal-900":"border-slate-200 bg-slate-100 text-slate-600")}><span className={"grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs "+(step>=i+1?"bg-teal-700 text-white":"bg-slate-200 text-slate-600")}>{step>i+1?"✓":i+1}</span><span>{label}</span></div>)}</div>
+ <div className="rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-xs leading-snug sm:p-3.5 text-amber-950 sm:text-sm"><strong className="block">{ready&&totalIncoming===0?"Belum ada PO Final tercatat pada SKU yang dianalisis":"Periksa stok dan PO berjalan sebelum membuat draft"}</strong>Forecast iSeller belum mencakup POS WMS. Cek stok fisik, PO berjalan dan ETA; saldo belum resmi pada PREPARATION.</div>
+ {!ready?<section className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-700" role={error?"alert":"status"}>{error?<><p className="font-semibold text-red-700">{error}</p><p className="mt-2">Data belum lengkap. Jangan digunakan untuk membuat PO.</p><button type="button" onClick={refreshSafe} disabled={busy} className="mt-3 rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white">Coba lagi</button></>:<p>{busy?progress||"Menyiapkan rekomendasi lengkap…":"Perbarui data untuk mulai."}</p>}</section>:step===1?<>
+ <section className="grid grid-cols-3 gap-1.5 sm:gap-3" aria-label="Ringkasan prioritas">{([{label:"Sudah kosong",value:counts.empty,scope:"empty",tone:"border-t-red-600 text-red-700"},{label:"Habis sebelum barang tiba",value:counts.urgent,scope:"soon",tone:"border-t-amber-500 text-amber-800"},{label:"Tambah cadangan",value:counts.buffer,scope:"buffer",tone:"border-t-teal-600 text-teal-800"}] as const).map(k=><button type="button" key={k.label} aria-pressed={scope===k.scope} onClick={()=>selectScope(k.scope)} className={"min-w-0 rounded-xl border border-slate-200 border-t-4 bg-white p-2 text-left shadow-sm sm:p-4 "+k.tone+(scope===k.scope?" ring-2 ring-teal-200":"")}><span className="block min-h-[1.5rem] text-[10px] font-semibold leading-tight text-slate-600 sm:min-h-0 sm:text-sm">{k.label}</span><span className="mt-0.5 block text-2xl font-bold tabular-nums sm:text-3xl">{format(k.value)}</span><span className="block text-[10px] text-slate-500 sm:text-xs">SKU</span></button>)}</section>
+ <div className="flex flex-wrap justify-between gap-1 text-xs text-slate-600"><span><strong>{format(rows.length)}</strong> SKU dianalisis · <strong>{format(groups.filter(g=>g.risk>0).length)}</strong> model berisiko</span><span>{format(counts.safe)} cukup · {format(counts.review)} perlu review/kebijakan</span></div>
+ <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><div className="space-y-2 border-b border-slate-200 p-3 sm:p-4"><div><h2 className="text-lg font-bold tracking-tight text-slate-900">Prioritas tindakan</h2><p className="mt-1 text-xs text-slate-600">Pilih model untuk melihat warna, ukuran dan kebutuhan masing-masing SKU.</p></div><div className="flex flex-wrap gap-1">{tabs.map(t=><button type="button" key={t.key} aria-pressed={scope===t.key} onClick={()=>selectScope(t.key)} className={"rounded-lg px-2.5 py-1.5 text-xs font-semibold sm:px-3 sm:py-2 "+(scope===t.key?"bg-teal-700 text-white":"bg-slate-100 text-slate-700")}>{t.label}</button>)}</div><div className="flex flex-col gap-2 sm:flex-row"><input type="search" aria-label="Cari model, SKU atau vendor" value={search} onChange={e=>{setSearch(e.target.value);setLimit(12);}} placeholder="Cari model, SKU, vendor" className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2.5 text-sm"/><select aria-label="Filter vendor" value={vendor} onChange={e=>{setVendor(e.target.value);setLimit(12);}} className="max-w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"><option value="">Semua vendor</option>{vendors.map(x=><option key={x}>{x}</option>)}</select></div></div>
+ <div className="divide-y divide-slate-200">{filtered.slice(0,limit).map((g,i)=>{
+ const risk=g.variants.filter(quickUrgent);const cover= risk.length?Math.min(...risk.map(r=>decisionSCD(r)??Infinity)):null;const lt=Array.from(new Set(g.variants.filter(r=>quickCategory(r)!=="review").map(r=>decisionNum(decisionFields(r).vendor_lead_time_days)).filter((v):v is number=>v!==null)));
+ const coverLabel=cover===null||!Number.isFinite(cover)?"—":cover===0?"Kosong":cover<1?"< 1 hari":format(Math.round(cover*10)/10)+" hari";
+ return <article key={g.key} className="p-4 hover:bg-slate-50"><div className="grid items-center gap-3 md:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))_auto]"><div className="flex min-w-0 items-start gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-teal-50 text-xs font-bold text-teal-800">{i+1}</span><div className="min-w-0"><h3 className="break-words text-base font-bold text-slate-900">{g.title}</h3><p className="mt-0.5 break-words text-xs text-slate-500">{g.code||"Kode belum ada"} · {g.vendor||"Vendor belum terverifikasi"}</p><p className={"mt-1 text-xs font-medium "+(g.risk?"text-red-700":"text-slate-600")}>{g.risk?format(g.risk)+" varian berisiko"+(g.empty?" · "+format(g.empty)+" kosong":""):format(g.variants.filter(r=>quickMatch(r,scope)).length)+" varian"}</p></div></div>
+ <div className="grid grid-cols-2 gap-3 md:contents">{[{label:"Habis tercepat",value:coverLabel,color:g.risk?"text-red-700":"text-slate-800"},{label:"Lead time vendor",value:lt.length===1?format(lt[0])+" hari":lt.length>1?"Berbeda":"—",color:"text-slate-800"},{label:"Potensi kekurangan",value:g.variants.every(r=>quickCategory(r)==="review")?"—":qtyText(g.riskQty),color:"text-slate-800"},{label:"Usulan awal*",value:g.variants.every(r=>quickCategory(r)==="review")?"—":qtyText(g.need),color:"text-teal-800"}].map(m=><div key={m.label} className="min-w-0"><p className="text-[11px] text-slate-500">{m.label}</p><p className={"mt-1 text-base font-bold tabular-nums "+m.color}>{m.value}</p></div>)}</div>
+ <button type="button" onClick={()=>choose(g)} className="min-h-10 rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white md:whitespace-nowrap">Review →</button></div></article>;
+ })}</div>{filtered.length===0&&<p className="p-5 text-sm text-slate-600">Tidak ada model yang sesuai filter.</p>}{limit<filtered.length&&<div className="border-t border-slate-200 p-3 text-center"><button type="button" onClick={()=>setLimit(x=>x+12)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold">Tampilkan lebih banyak ({format(filtered.length-limit)} model)</button></div>}<p className="border-t border-slate-200 p-4 text-xs leading-relaxed text-slate-500">*Usulan seluruh varian layak per model, sebelum MOQ; kebutuhan sudah dikurangi PO Final yang tercatat. Potensi kekurangan selama lead time dihitung tanpa incoming. ETA harus dicek terpisah.</p></section>
+ </>:!group?<section className="rounded-xl bg-white p-5 text-sm">Data model berubah. <button type="button" onClick={returnList} className="text-teal-800 underline">Kembali ke prioritas</button></section>:step===2?
+ <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4"><div><button type="button" onClick={returnList} className="mb-2 text-sm font-semibold text-teal-800">← Prioritas</button><h2 className="text-xl font-bold">{group.title}</h2><p className="mt-1 text-xs text-slate-600">{group.code} · {group.vendor||"Vendor belum terverifikasi"}</p></div><Link href="/production-planning/orders/" target="_blank" rel="noopener noreferrer" className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-900">Cek PO &amp; Tracking ↗</Link></div>
+ <p className="py-3 text-xs leading-relaxed text-slate-600">Pilih SKU yang perlu diproduksi. Data PO di bawah hanya incoming Final dari WMS. Tanggal tiba diperiksa di PO &amp; Tracking; tidak diisikan atau disimpulkan di sini.</p><div className="divide-y divide-slate-200">{[...group.variants].sort((a,b)=>(decisionSCD(a)??Infinity)-(decisionSCD(b)??Infinity)||tableText(a.sku_master).localeCompare(tableText(b.sku_master))).map(r=>{const eligible=planningStatus(r)==="NEED"&&quickCategory(r)!=="review";const incoming=planningQty(r.v4_incoming_po_final_units);return <article key={r.variant_id??r.sku_master} className="py-3"><div className="flex items-start justify-between gap-3"><label className="flex min-w-0 items-start gap-2"><input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-teal-700" aria-label={"Pilih "+(r.sku_master??"SKU")} checked={picked.includes(r.variant_id??"")} disabled={!eligible} onChange={e=>updatePicked(r,e.target.checked)}/><span className="min-w-0"><span className="block break-all font-semibold">{r.sku_master||"SKU belum tersedia"}</span><span className={"mt-1 block text-xs "+riskTone(r)}>{quickLabel[quickCategory(r)]}{decisionSCD(r)!==null?" · "+coverText(r):""}</span></span></label><span className="shrink-0 text-sm font-bold text-teal-800">{quickCategory(r)==="review"?"Review":qtyText(planningQty(r.v4_net_need_before_moq))}</span></div>
+ <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3"><div className="rounded-lg bg-slate-50 p-2.5"><p className="text-[11px] text-slate-500">Stok normal</p><p className="font-semibold">{qtyText(planningQty(r.v4_stock_normal_units))}</p></div><div className="rounded-lg bg-slate-50 p-2.5"><p className="text-[11px] text-slate-500">PO Final tercatat</p><p className="font-semibold">{qtyText(incoming)}</p></div><div className="col-span-2 rounded-lg bg-slate-50 p-2.5 sm:col-span-1"><p className="text-[11px] text-slate-500">Tanggal tiba</p><p className={"text-sm font-medium "+((incoming??0)>0&&quickUrgent(r)?"text-amber-800":"text-slate-600")}>{(incoming??0)>0?(quickUrgent(r)?"Cek ETA segera":"Cek PO Tracking"):"Tidak tercatat"}</p></div></div>{!eligible&&quickCategory(r)==="review"&&<p className="mt-2 text-xs text-amber-800">{tableReason(r)}</p>}</article>;})}</div>
+ <div className="mt-4 rounded-xl border border-teal-200 bg-teal-50 p-4"><div className="flex items-baseline justify-between gap-3"><span className="text-sm font-semibold text-teal-900">Sisa usulan · {format(selected.length)} SKU</span><strong className="text-xl font-bold text-teal-800">{qtyText(selectedNeed)}</strong></div><p className="mt-1 text-xs text-teal-900">Sudah dikurangi incoming Final {qtyText(selectedIncoming)} yang tercatat. Belum tentu mencakup semua PO berjalan.</p></div>
+ <div className="mt-4 space-y-2 text-sm"><label className="flex items-start gap-2"><input type="checkbox" checked={stockChecked} onChange={e=>setStockChecked(e.target.checked)} className="mt-1 h-4 w-4 shrink-0 accent-teal-700"/><span>Stok normal SKU terpilih sudah diperiksa.</span></label><label className="flex items-start gap-2"><input type="checkbox" checked={poChecked} onChange={e=>setPoChecked(e.target.checked)} className="mt-1 h-4 w-4 shrink-0 accent-teal-700"/><span>Seluruh PO berjalan dan ETA sudah dicocokkan; tidak ada PO yang belum tercatat untuk SKU terpilih.</span></label></div>
+ <button type="button" disabled={!selectionValid} onClick={()=>changeStep(3)} className="mt-4 w-full rounded-xl bg-teal-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-40">Preview draft →</button><p className="mt-2 text-xs text-slate-500">Preview tidak menulis transaksi. Untuk meneruskan pilihan, kedua pemeriksaan harus selesai.</p></section>:
+ <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"><button type="button" onClick={()=>changeStep(2)} className="mb-2 text-sm font-semibold text-teal-800">← Cek stok &amp; PO</button><h2 className="text-xl font-bold">Draft review · {group.title}</h2><p className="mt-1 text-sm text-slate-600">{group.vendor||"Vendor belum tersedia"} · {format(selected.length)} SKU · hanya preview</p>
+ {(!stockChecked||!poChecked)&&<div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Belum siap diteruskan. Lengkapi pemeriksaan stok dan PO/ETA pada tahap sebelumnya.</div>}
+ <div className="mt-3 divide-y divide-slate-200">{selected.map(r=><div key={r.variant_id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="break-all font-semibold">{r.sku_master}</p><p className="mt-1 text-xs text-slate-600">Stok {qtyText(planningQty(r.v4_stock_normal_units))} · PO Final {qtyText(planningQty(r.v4_incoming_po_final_units))}</p></div><strong className="shrink-0 text-teal-800">{qtyText(planningQty(r.v4_net_need_before_moq))}</strong></div>)}</div>
+ <div className="mt-3 rounded-xl border border-teal-200 bg-teal-50 p-4"><p className="font-semibold text-teal-900">Pemeriksaan MOQ</p>{moq.map((m,i)=><div key={i} className="mt-2 flex flex-wrap justify-between gap-1 text-xs text-teal-900"><span>{m.scope} · {m.min===null?"Perlu konfirmasi":format(m.min)+" pcs minimum"}</span><strong>{m.note||m.min===null?"Perlu review":m.qty>=m.min?"Terpenuhi":"Kurang "+format(m.min-m.qty)+" pcs"}</strong></div>)}<div className="mt-3 flex items-baseline justify-between gap-3 border-t border-teal-200 pt-3"><span className="font-semibold text-teal-900">Usulan draft</span><strong className="text-2xl font-bold text-teal-800">{qtyText(selectedNeed)}</strong></div></div>
+ {selected.some(r=>quickUrgent(r))&&<p className="mt-3 text-xs font-semibold leading-relaxed text-amber-900">Ada varian berisiko habis sebelum barang tiba. Cek kemungkinan percepatan vendor atau suplai alternatif.</p>}
+ {!moqReady&&<p className="mt-2 text-xs text-amber-900">MOQ belum siap. Gunakan tampilan detail/Draft Review untuk validasi vendor atau cakupan MOQ; jumlah tidak dibulatkan otomatis.</p>}{!canTransfer&&<p className="mt-2 text-xs text-amber-900">Untuk meneruskan pilihan, gunakan parameter simulasi standar 30 hari / 7 hari.</p>}
+ <button type="button" disabled={!canSubmit} onClick={()=>{if(!canSubmit)return;if(!onTransfer(selected))setNotice("Pilihan belum dapat diteruskan. Perbarui data atau buka Draft Review secara manual.");}} className="mt-4 w-full rounded-xl bg-teal-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-40">Lanjut ke Draft Review →</button>{notice&&<p className="mt-2 text-xs text-slate-600" role="status">{notice}</p>}<p className="mt-2 text-xs leading-relaxed text-slate-500">Pilihan diteruskan ke alur Draft Review yang sudah ada. Belum membuat PO, belum approval dan tidak mengubah stok.</p></section>}
+ <div className="flex flex-wrap gap-2 text-xs text-slate-600"><Link className="rounded-lg border border-slate-200 bg-white px-3 py-2 font-medium" href="/production-planning/v4/review/">Draft Produksi</Link><Link className="rounded-lg border border-slate-200 bg-white px-3 py-2 font-medium" href="/production-planning/v4/operations/">Persetujuan Produksi</Link><Link className="rounded-lg border border-slate-200 bg-white px-3 py-2 font-medium" href="/production-planning/orders/">PO &amp; Tracking</Link><Link className="rounded-lg border border-slate-200 bg-white px-3 py-2 font-medium" href="/production-planning/vendors/">Vendor</Link></div>
+ </div></main>;
+}
+
 export default function SmartPlanningV4Page() {
+  const [quickMode,setQuickMode]=useState(true);
   const [r10Freeze,setR10Freeze]=useState(true);
 
   const [rows, setRows] = useState<PlanningRow[]>([]);
@@ -301,14 +402,16 @@ export default function SmartPlanningV4Page() {
     setWorkspaceNotice("");
     setWorkspacePicked(old=>checked?Array.from(new Set([...old,...ids])):old.filter(id=>!ids.includes(id)));
   };
-  const workspaceTransfer = () => {
-    if(!workspaceCanTransfer || !workspaceSnapshot || !workspaceChoices.length || workspaceChoices.length!==workspacePicked.length)return;
+  const transferRows = (selection:PlanningRow[], expectedCount:number) => {
+    if(!workspaceCanTransfer || !workspaceSnapshot || !selection.length || selection.length!==expectedCount || selection.some(r=>planningStatus(r)!=="NEED"||!r.variant_id||!rows.includes(r)) || new Set(selection.map(r=>r.variant_id)).size!==selection.length)return false;
     try {
-      const payload={version:1,actor:workspaceSnapshot.actor,at:Date.now(),lead:30,review:7,lines:workspaceChoices.map(r=>({id:r.variant_id,sku:r.sku_master,vendor:r.vendor_name,qty:planningQty(r.v4_net_need_before_moq),stock:planningQty(r.v4_stock_normal_units),incoming:planningQty(r.v4_incoming_po_final_units)}))};
+      const payload={version:1,actor:workspaceSnapshot.actor,at:Date.now(),lead:30,review:7,lines:selection.map(r=>({id:r.variant_id,sku:r.sku_master,vendor:r.vendor_name,qty:planningQty(r.v4_net_need_before_moq),stock:planningQty(r.v4_stock_normal_units),incoming:planningQty(r.v4_incoming_po_final_units)}))};
       window.sessionStorage.setItem("hiprima.planning.v68.shortlist.v1",JSON.stringify(payload));
       window.location.assign("/production-planning/v4/review/?from=workspace");
-    }catch{setWorkspaceNotice("Pilihan belum dapat diteruskan. Coba lagi atau buka Draft Review secara manual.");}
+      return true;
+    }catch{setWorkspaceNotice("Pilihan belum dapat diteruskan. Coba lagi atau buka Draft Review secara manual.");return false;}
   };
+  const workspaceTransfer = () => transferRows(workspaceChoices,workspacePicked.length);
   const [tableVendor,setTableVendor]=useState("");
   const [tableZero,setTableZero]=useState(false);
   const [tableSort,setTableSort]=useState<TableSortKey>("priority");
@@ -337,11 +440,13 @@ export default function SmartPlanningV4Page() {
   const r7Groups=r7Columns.reduce<{label:string;count:number}[]>((groups,c)=>{const k=c.key||"";const label=!k||k==="product"?"PRODUK":k==="vendor"?"VENDOR":["s7","s30","s90","trend90","trend7","abc","ads","forecast"].includes(k)?"DEMAND":["stock","incoming","scd"].includes(k)?"STOCK":["lifecycle","risk","status"].includes(k)?"KEPUTUSAN":"PRODUCTION";const last=groups[groups.length-1];if(last?.label===label)last.count++;else groups.push({label,count:1});return groups;},[]);
 
 
+  if(quickMode)return <QuickProductionView rows={rows} busy={busy} complete={complete} error={error} progress={progress} refresh={runSimulation} canTransfer={!!workspaceCanTransfer} onTechnical={()=>setQuickMode(false)} onTransfer={selection=>transferRows(selection,selection.length)}/>;
   return (
     <main data-wms-module="production" className="min-w-0 w-full max-w-full overflow-x-hidden px-4 py-6 md:px-8">
       <div className="mx-auto flex max-w-[1600px] min-w-0 flex-col gap-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
+            <button type="button" onClick={()=>setQuickMode(true)} className="mb-2 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-sm font-semibold text-teal-900">← Tampilan ringkas</button>
             <p className="text-sm font-medium text-slate-500">
               HI.PRIMA WMS / PERENCANAAN PRODUKSI
             </p>
