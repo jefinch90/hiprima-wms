@@ -98,3 +98,27 @@
 .marketplace-shell .market-pagination button{min-height:34px;min-width:34px;padding:4px;font-size:20px}
 @media(min-width:701px) and (max-width:900px){.marketplace-shell .market-filters .sp-period label{min-width:150px;max-width:100%}.marketplace-shell .market-filters .sp-period label input{box-sizing:border-box;max-width:100%;min-width:0;width:100%}.marketplace-shell .market-filters .sp-period{align-items:end}}
 .marketplace-shell .mp-actual-neutral{color:#175e5b}
+
+/* Higher contrast Marketplace workspace masthead; no business logic changes. */
+.marketplace-shell .market-hero-header{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;justify-content:space-between;padding:19px 23px;min-height:105px;gap:16px;background:linear-gradient(110deg,#0d4649 0%,#117568 58%,#0c8b70 100%);border:1px solid #166b63;border-radius:16px;box-shadow:0 7px 20px #0c514917;color:#fff}
+.marketplace-shell .market-hero-header:after{content:"";position:absolute;z-index:-1;pointer-events:none;width:280px;height:280px;right:-48px;top:-114px;border:24px solid #ffffff12;border-radius:50%;box-shadow:0 0 0 24px #ffffff09,0 0 0 50px #ffffff06}
+.marketplace-shell .market-title{display:flex;align-items:center;gap:14px;min-width:0}.marketplace-shell .market-title>div{min-width:0}
+.marketplace-shell .market-hero-icon{display:grid;place-items:center;width:57px;height:57px;border-radius:15px;background:#ffffff16;border:1px solid #ffffff3b;flex:0 0 57px;color:#def9ee;box-shadow:0 4px 12px #082f3615}
+.marketplace-shell .market-hero-header small{color:#bcecdf!important;letter-spacing:1.1px;font-size:10px;font-weight:750;display:block}
+.marketplace-shell .market-hero-header h1{color:#fff!important;font-size:clamp(23px,2.15vw,32px);line-height:1.2;letter-spacing:-.035em;margin:2px 0!important;font-weight:800;text-shadow:0 1px 1px #093b3650}
+.marketplace-shell .market-hero-header p{color:#d6f2e9!important;font-size:13px;margin:3px 0 0!important;line-height:1.4}
+.marketplace-shell .market-hero-header .sp-headbtn{flex-shrink:0;gap:8px;align-items:center}
+.marketplace-shell .market-hero-header .sp-headbtn button{background:#ffffffec!important;color:#135c53!important;border:1px solid #ffffffb0!important;box-shadow:0 3px 7px #063c3320;border-radius:9px;font-weight:750;padding:10px 13px}
+.marketplace-shell .market-hero-header .sp-headbtn button:hover{background:#fff!important}
+.marketplace-shell .market-tabs{gap:8px;padding:0;border:0;background:transparent;margin:0 0 4px}
+.marketplace-shell .market-tabs button{display:flex!important;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;padding:11px 13px!important;min-height:62px;background:#fff!important;border:1px solid #d0e5de!important;color:#315c59!important;border-radius:12px;box-shadow:0 2px 6px #103f4207;text-align:left;transition:background .16s,border-color .16s}
+.marketplace-shell .market-tabs button:hover{background:#edf8f3!important;border-color:#95d1bd!important}
+.marketplace-shell .market-tab-icon{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;background:#e6f4ef;color:#167769;border-radius:10px}
+.marketplace-shell .market-tab-label{display:grid;gap:3px;font-size:13px;min-width:0;line-height:1.25}
+.marketplace-shell .market-tab-label small{font-size:10px;color:#6a8c83;opacity:1}
+.marketplace-shell .market-tabs button[aria-selected=true]{background:linear-gradient(110deg,#12685e,#168273)!important;border-color:#12685e!important;color:#fff!important;box-shadow:0 4px 12px #0d5d5030}
+.marketplace-shell .market-tabs button[aria-selected=true] .market-tab-icon{background:#ffffff1d;color:#e2fbf2}
+.marketplace-shell .market-tabs button[aria-selected=true] small{color:#d0eee6}
+.marketplace-shell .market-tabs button:focus-visible,.marketplace-shell .market-hero-header button:focus-visible{outline:3px solid #efbd55;outline-offset:2px}
+@media(max-width:700px){.marketplace-shell .market-hero-header{min-height:0;display:grid;gap:12px;padding:15px;border-radius:13px}.marketplace-shell .market-title{gap:10px}.marketplace-shell .market-hero-icon{flex-basis:44px;width:44px;height:44px;border-radius:12px}.marketplace-shell .market-hero-icon svg{width:23px;height:23px}.marketplace-shell .market-hero-header h1{font-size:22px}.marketplace-shell .market-hero-header p{font-size:11px}.marketplace-shell .market-hero-header small{font-size:9px;letter-spacing:.65px}.marketplace-shell .market-hero-header .sp-headbtn{width:100%;gap:6px}.marketplace-shell .market-hero-header .sp-headbtn button{padding:7px 8px;font-size:11px;min-height:33px}.marketplace-shell .market-tabs{gap:7px}.marketplace-shell .market-tabs button{min-height:54px;padding:8px 7px!important;gap:7px}.marketplace-shell .market-tab-icon{width:30px;height:30px;flex-basis:30px;border-radius:8px}.marketplace-shell .market-tab-icon svg{width:16px;height:16px}.marketplace-shell .market-tab-label{font-size:11px;line-height:1.25}.marketplace-shell .market-tab-label small{font-size:9px}.marketplace-shell .market-hero-header:after{right:-125px;top:-120px}}
+@media(max-width:350px){.marketplace-shell .market-hero-header{padding:12px}.marketplace-shell .market-hero-header h1{font-size:20px}.marketplace-shell .market-hero-icon{width:38px;height:38px;flex-basis:38px;border-radius:9px}.marketplace-shell .market-tabs button{padding:6px!important;gap:5px}.marketplace-shell .market-tab-icon{width:25px;height:25px;flex-basis:25px}.marketplace-shell .market-tab-label{font-size:10px}}
