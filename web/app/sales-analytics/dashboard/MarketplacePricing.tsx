@@ -80,6 +80,8 @@ function ActualMarketplacePricing({from,to,accountFilter,auditOnly=false}:{from:
  useEffect(()=>{if(selected&&window.matchMedia('(max-width:850px)').matches){requestAnimationFrame(()=>document.querySelector('.mp-detail')?.scrollIntoView({behavior:'smooth',block:'start'}))}},[selected]);
  const setMode=(v:'product'|'transaction')=>{setView(v);setInput('');setSearch('');setStatus('all');setPage(0);setSelected(null)};
  const s=data?.summary, coverage=s?ratio(s.matched_units,s.settled_units):null,feePct=s?ratio(s.deductions,s.settled_seller):null, margin=s?ratio(s.matched_profit,s.matched_seller):null,days=1+Math.round((Date.parse(to)-Date.parse(from))/86400000);
+ const estimatedTotalProfit=s?.seller_total!=null&&s.seller_total>=0&&margin!=null&&Number.isFinite(margin)?s.seller_total*margin/100:null;
+ const marginPrecise=margin==null?'—':new Intl.NumberFormat('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2}).format(margin)+'%';
  const filteredView=data?.view===view&&data.account===account?data.rows:[];
  const productAvg=(r:Row)=>r.units_settled!=null&&r.units_settled>0&&r.seller!=null?r.seller/r.units_settled:null;
  if(auditOnly)return <section className="mp-root" aria-label="Audit rekonsiliasi sumber">{error&&<div role="alert" className="mp-warning">{error}</div>}{busy&&<div role="status" className="mp-panel mp-loading">Memuat audit marketplace…</div>}{data&&<details className="mp-panel mp-audit" open>
@@ -95,7 +97,7 @@ function ActualMarketplacePricing({from,to,accountFilter,auditOnly=false}:{from:
     </div>
    </details>}</section>;
  return <section className="mp-root" aria-label="Potongan dan margin marketplace">
-  <header className="mp-hero"><div><small>PRICING INTELLIGENCE · MARKETPLACE</small><h2>Margin &amp; Strategi Harga</h2><p>Biaya aktual dan profitabilitas SKU, tanpa mencampur dana pending.</p></div><div className="mp-date">{day(from)} – {day(to)}</div></header>
+  <header className="mp-hero mp-hero-projection"><div className="mp-hero-title"><small>PRICING INTELLIGENCE · MARKETPLACE</small><h2>Margin &amp; Strategi Harga</h2><div className="mp-date">{day(from)} – {day(to)}</div></div>{s&&<div className="mp-projection" aria-label="Proyeksi laba total sebelum iklan"><div className="mp-projection-top"><span>Proyeksi laba total · sebelum iklan</span><span className="mp-projection-status">ESTIMASI</span></div><strong>{money(estimatedTotalProfit)}</strong><p>{estimatedTotalProfit==null?'Belum ada dasar margin terverifikasi yang cukup.':<>Margin terverifikasi {marginPrecise} × omzet seller {money(s.seller_total)}.</>}</p><div className="mp-projection-note">Bukan laba final. Mengasumsikan margin sama pada seluruh omzet periode terpilih.</div></div>}</header>
   {error&&<div role="alert" className="mp-warning"><TriangleAlert size={17}/>{error} <button onClick={()=>setRevision(x=>x+1)}>Coba ulang</button></div>}
   {busy&&<div role="status" className="mp-panel mp-loading">Memuat data pricing…</div>}
   {!!s&&<><div className="mp-cards">
