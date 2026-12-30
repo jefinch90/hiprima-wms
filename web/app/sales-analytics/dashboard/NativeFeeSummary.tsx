@@ -1,0 +1,14 @@
+"use client";
+import {useEffect,useMemo,useState} from 'react';
+import {createClient} from '@/utils/supabase/client';
+type NativeSummary={from:string;to:string;account:string;counts:{account:string;total_orders:number;matched_orders:number;matched_seller:number|null;matched_paid:number|null;source_kind?:string|null}[];programs:{account:string;program_name:string;charged_orders:number;net_deduction:number}[]};
+const nf=new Intl.NumberFormat('id-ID',{maximumFractionDigits:0});const money=(x:number|null)=>x==null?'—':'Rp'+nf.format(x);
+export default function NativeFeeSummary({from,to,account}:{from:string;to:string;account:string}){
+ const db=useMemo(()=>createClient(),[]),[open,setOpen]=useState(false),[data,setData]=useState<NativeSummary|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ useEffect(()=>{if(!open)return;let live=true;setBusy(true);setData(null);setError('');void(async()=>{try{const r=await db.rpc('wms_marketplace_native_fee_summary_v1',{lo:from,hi:to,p_account:account});if(!live)return;const x=r.data;if(r.error||!x||x.from!==from||x.to!==to||x.account!==account||!Array.isArray(x.counts)||!Array.isArray(x.programs))throw Error(r.error?.message||'Laporan biaya belum tersedia');setData(x)}catch(e){if(live)setError(e instanceof Error?e.message:String(e))}finally{if(live)setBusy(false)}})();return()=>{live=false}},[db,from,to,account,open]);
+ return <details className="mp-panel mp-native-summary" open={open} onToggle={e=>setOpen(e.currentTarget.open)}><summary>Program & biaya marketplace terverifikasi <span>Detail per order →</span></summary>
+ {busy&&<p role="status">Memuat biaya asli…</p>}{error&&<p role="alert">{error}</p>}{data&&<><p className="mp-foot">Order yang seluruhnya cair dan nilai setoran cocok dengan laporan sumber. Biaya program sudah bagian dari settlement; jangan dihitung dua kali atau dibagi ke setiap SKU tanpa dasar.</p>
+ <div className="mp-native-counts">{data.counts.map(c=><div key={c.account}><b>{c.account}</b><span>{nf.format(c.matched_orders)}/{nf.format(c.total_orders)} order cair bertaut sumber fee</span>{c.matched_orders===0?<small>Laporan asli belum tersedia / cocok.</small>:<small>{c.source_kind==='tiktok_finance_sheet'?'Worksheet Finance statis, belum ekspor asli':'Export asli Shopee'} · Omzet cocok {money(c.matched_seller)}</small>}</div>)}</div>
+ {data.programs.length?<div className="mp-native-programs">{data.programs.map(r=><div key={r.account+r.program_name}><div><b>{r.program_name}</b><small>{r.account} · {nf.format(r.charged_orders)} order</small></div><strong>{money(r.net_deduction)}</strong></div>)}</div>:<p className="mp-foot">Belum ada biaya program terverifikasi untuk periode/akun ini.</p>}
+ <p className="mp-foot">Biaya negatif adalah pembalikan. Komponen yang tidak ada di sumber asli tidak dianggap nol. Data ini tidak mencakup biaya pending atau kampanye iklan yang dilaporkan terpisah.</p></>}</details>
+}

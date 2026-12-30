@@ -3,9 +3,11 @@ import {useEffect,useMemo,useState} from 'react';
 import {createClient} from '@/utils/supabase/client';
 import {ChevronLeft,ChevronRight,Search,RefreshCw,TrendingUp,TriangleAlert} from 'lucide-react';
 import './pricing.css';
+import PortfolioPricing from './PortfolioPricing';
+import NativeFeeSummary from './NativeFeeSummary';
 
 type V=number|null;
-type Row={account:string;sku:string;sku_key?:string;product:string;variant?:string;order_ref?:string;order_date?:string;status?:'complete'|'pending';units?:number;units_settled?:V;matched_units?:V;matched_rows?:number;settled_rows?:number;seller:V;paid:V;fee:V;fee_pct:V;pending?:V;hpp:V;unit_hpp?:V;profit:V;margin:V;admin:V;commission:V;shipping:V;tax:V;residual:V;discount?:V;promo?:V;discount_reported?:V;promo_reported?:V;verified?:boolean;native_order?:{paid:number;release_date:string;fees:Record<string,string>}|null};
+type Row={account:string;sku:string;sku_key?:string;product:string;variant?:string;order_ref?:string;order_date?:string;status?:'complete'|'pending';units?:number;units_settled?:V;matched_units?:V;matched_rows?:number;settled_rows?:number;seller:V;paid:V;fee:V;fee_pct:V;pending?:V;hpp:V;unit_hpp?:V;profit:V;margin:V;admin:V;commission:V;shipping:V;tax:V;residual:V;discount?:V;promo?:V;discount_reported?:V;promo_reported?:V;verified?:boolean;native_order?:{paid:number;release_date:string|null;fees:Record<string,string>;source_kind?:string;source_payment_date?:string|null}|null};
 type Summary={source_rows:number;seller_total:V;settled_seller:V;paid:V;deductions:V;pending:V;settled_units:V;settled_rows:number;matched_units:V;matched_rows:number;matched_seller:V;matched_paid:V;matched_hpp:V;matched_profit:V;admin:V;commission:V;shipping:V;tax:V;residual:V;discount_reported:V;promo_reported:V};
 type Audit={account:string;checked_at:string;release_from:string;release_to:string;order_year:number;orders_total:number;matched_orders:number;pending_orders:number;missing_orders:number;pending_value:number;missing_value:number};
 type Result={native_audit?:Audit[];from:string;to:string;view:'product'|'transaction';account:string;summary:Summary;accounts:string[];payout_days:number;total:number;rows:Row[]};
@@ -49,8 +51,8 @@ function Details({r,target,onClose}:{r:Row;target:number;onClose:()=>void}){
    <Line name="Promosi dilaporkan" value={money(tx?r.promo:r.promo_reported)}/>
    <p>{tx?'Sudah tercermin dalam omzet seller.':'Seluruh status dalam kelompok SKU. Sudah tercermin dalam omzet seller.'} Jangan dikurangi ulang. Nama program spesifik tidak tersedia dari payout iSeller.</p>
   </details>
-  {tx&&<details className="mp-promo"><summary>Program & biaya asli marketplace · seluruh order</summary>
-   {r.native_order?<><p>Shopee · setoran dilepas {day(r.native_order.release_date)}. Terverifikasi terhadap total setoran order {money(r.native_order.paid)}.</p>
+  {tx&&<details className="mp-promo"><summary>Program & biaya marketplace terverifikasi · seluruh order</summary>
+   {r.native_order?<><p>{r.native_order.source_kind==='tiktok_finance_sheet'?'TikTok · sumber worksheet Finance bertanggal; belum ada tanggal release terkonfirmasi.':'Shopee · setoran dilepas '+day(r.native_order.release_date??undefined)+'.'} Terverifikasi terhadap total setoran order {money(r.native_order.paid)}.</p>
    {Object.keys(r.native_order.fees).length?Object.entries(r.native_order.fees).map(([name,amount])=><Line key={name} name={name} value={money(-Number(amount))}/>):<p>Tidak ada nominal biaya program nonnol yang tercatat.</p>}
    <p>Nominal potongan di atas mencakup seluruh order, bukan satu SKU. Tidak dijumlahkan atau dikurangkan ulang; nominal negatif adalah pembalikan.</p></>:<p>Belum ada laporan native yang cocok. Jenis program tidak diasumsikan.</p>}
   </details>}
@@ -62,7 +64,7 @@ function Details({r,target,onClose}:{r:Row;target:number;onClose:()=>void}){
  </aside>;
 }
 
-export default function MarketplacePricing({from,to,accountFilter,auditOnly=false}:{from:string;to:string;accountFilter?:string;auditOnly?:boolean}){
+function ActualMarketplacePricing({from,to,accountFilter,auditOnly=false}:{from:string;to:string;accountFilter?:string;auditOnly?:boolean}){
  const db=useMemo(()=>createClient(),[]);
  const [view,setView]=useState<'product'|'transaction'>('product'),[localAccount,setAccount]=useState(''),[input,setInput]=useState(''),[search,setSearch]=useState(''),[status,setStatus]=useState('all'),[sort,setSort]=useState('seller'),[page,setPage]=useState(0),[target,setTarget]=useState(30),[revision,setRevision]=useState(0);
  const account=accountFilter??localAccount;
@@ -99,13 +101,14 @@ export default function MarketplacePricing({from,to,accountFilter,auditOnly=fals
   {!!s&&<><div className="mp-cards">
     <article className="mp-card"><small>Omzet seller sebelum fee</small><strong>{money(s.seller_total)}</strong><div className="mp-segment"><i style={{width:Math.max(0,Math.min(100,ratio(s.settled_seller,s.seller_total)??0))+'%'}}/></div><p>Omzet pesanan cair {money(s.settled_seller)} · Pending {money(s.pending)}</p></article>
     <article className="mp-card"><small>Potongan aktual marketplace</small><strong className="mp-fee">{money(s.deductions)}</strong><span className="mp-tag warn">{pct(feePct)} fee efektif</span><p>Dari omzet pesanan cair · Dana setoran aktual <b>{money(s.paid)}</b></p></article>
-    <article className="mp-card mp-card-margin"><small>Margin bersih sebelum iklan*</small><strong className='mp-margin mp-actual-neutral'>{pct(margin)}</strong><p><b>{money(s.matched_profit)}</b> laba setelah HPP &amp; fee<br/>{count(s.matched_units)} / {count(s.settled_units)} unit cair dengan HPP valid</p></article>
+    <article className="mp-card mp-card-margin"><small>Margin aktual terverifikasi*</small><strong className='mp-margin mp-actual-neutral'>{pct(margin)}</strong><p><b>{money(s.matched_profit)}</b> laba setelah HPP &amp; fee<br/>Dasar omzet {money(s.matched_seller)}<br/>{count(s.matched_units)} / {count(s.settled_units)} unit cair dengan HPP valid</p></article>
    </div>
    <div className="mp-flow-title"><strong>Alur nilai dengan margin terverifikasi*</strong><span>Subset cair · HPP historis valid</span></div>
    <div className="mp-panel mp-flow">{[['Omzet seller',s.matched_seller],['− Fee aktual',difference(s.matched_seller,s.matched_paid)],['= Dana setoran',s.matched_paid],['− HPP',s.matched_hpp],['= Laba sebelum iklan',s.matched_profit]].map(([k,v],i)=><div key={String(k)} className={i===4?'mp-flow-final':''}><small>{k}</small><b>{money(v as V)}</b></div>)}</div>
    <div className="mp-warning"><TriangleAlert size={17}/><span><b>* Cakupan HPP {pct(coverage)} unit cair.</b> {count(Math.max(0,(s.settled_units??0)-(s.matched_units??0)))} unit / {count(s.settled_rows-s.matched_rows)} baris cair belum memenuhi validasi margin. Pending dan HPP tidak valid tidak diasumsikan nol. Cakupan payout {data!.payout_days}/{days} hari. Biaya iklan terpisah belum dikurangi; pemotongan iklan langsung dari setoran perlu rekonsiliasi.</span></div>
 
   </>}
+  <NativeFeeSummary from={from} to={to} account={account}/>
   <section className="mp-panel mp-tablepanel"><div className="mp-detail-head"><div><h3>Rincian profitabilitas</h3><p>Bandingkan SKU per akun; klik baris untuk melihat rincian potongan atau promo.</p></div><div className="mp-tabs" role="tablist" aria-label="Jenis rincian"><button role="tab" aria-selected={view==='product'} onClick={()=>setMode('product')}>Per Produk / SKU</button><button role="tab" aria-selected={view==='transaction'} onClick={()=>setMode('transaction')}>Per Transaksi</button></div></div>
   <div className="mp-toolbar">
    <form onSubmit={e=>{e.preventDefault();setSearch(input.trim());setPage(0)}}><input aria-label="Cari SKU atau produk atau order" maxLength={100} placeholder={view==='product'?'Cari SKU atau produk…':'Cari SKU, produk, nomor order…'} value={input} onChange={e=>setInput(e.target.value)}/><button aria-label="Cari" type="submit"><Search size={16}/></button>{search&&<button type="button" onClick={()=>{setInput('');setSearch('');setPage(0)}} aria-label="Hapus pencarian">×</button>}</form>
@@ -132,3 +135,10 @@ export default function MarketplacePricing({from,to,accountFilter,auditOnly=fals
  </section>;
 }
 
+
+export default function MarketplacePricing(props:{from:string;to:string;accountFilter?:string;auditOnly?:boolean;mode?:'actual'|'portfolio';onModeChange?:(v:'actual'|'portfolio')=>void}){
+ const [local,setLocal]=useState<'actual'|'portfolio'>('actual'),mode=props.mode??local;
+ const set=(v:'actual'|'portfolio')=>{setLocal(v);props.onModeChange?.(v)};
+ if(props.auditOnly)return <ActualMarketplacePricing {...props}/>;
+ return <div className="market-price-workspace"><div className="market-price-tabs" role="tablist" aria-label="Jenis analisis margin"><button role="tab" aria-selected={mode==='actual'} onClick={()=>set('actual')}>Margin aktual</button><button role="tab" aria-selected={mode==='portfolio'} onClick={()=>set('portfolio')}>Strategi portofolio</button></div>{mode==='portfolio'?<PortfolioPricing from={props.from} to={props.to} accountFilter={props.accountFilter??''}/>:<ActualMarketplacePricing {...props}/>}</div>
+}
