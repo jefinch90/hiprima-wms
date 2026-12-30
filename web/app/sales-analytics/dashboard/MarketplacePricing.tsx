@@ -30,6 +30,8 @@ function Line({name,value,accent}:{name:string;value:string;accent?:string}){
 function Details({r,target,onClose}:{r:Row;target:number;onClose:()=>void}){
  const tx=r.order_ref!=null, complete=tx?r.status==='complete':(r.settled_rows??0)>0;
  const title=tx?'Rincian transaksi (baris SKU)':'Rincian produk / SKU';
+ const u=r.units_settled??0, unitCost=!tx&&r.hpp!=null&&r.hpp>0&&u>0&&r.margin!=null?r.hpp/u:null, ratioFee=r.fee_pct, denom=ratioFee==null?null:1-(ratioFee+target)/100;
+ const suggested=unitCost!=null&&ratioFee!=null&&ratioFee>=0&&denom!=null&&denom>0?Math.ceil(unitCost/denom/1000)*1000:null;const currentAvg=!tx&&r.seller!=null&&u>0?r.seller/u:null;
  return <aside className="mp-detail" aria-label={title}>
   <div className="mp-detail-head"><div><small>{title}</small><h3>{label(r)}</h3><p>{r.sku} · {r.account}{tx?' · '+day(r.order_date!):''}</p>{tx&&<p className="mp-ref">Order {r.order_ref}</p>}</div><button className="mp-close" aria-label="Tutup rincian" onClick={onClose}>×</button></div>
   <Line name={tx?'Omzet seller sebelum fee':'Omzet seller (pesanan cair)'} value={money(r.seller)}/>
@@ -55,29 +57,43 @@ function Details({r,target,onClose}:{r:Row;target:number;onClose:()=>void}){
   <Line name="Dana setoran aktual" value={money(r.paid)}/>
   <Line name={tx?'HPP historis × '+count(r.units)+' pcs':'HPP total (pesanan cair)'} value={money(r.hpp)}/>
   <div className="mp-profit"><div><small>LABA SEBELUM IKLAN</small><strong>{money(r.profit)}</strong></div><div className={'mp-profit-pct '+positiveClass(r.margin,target)}>{pct(r.margin)}</div></div>
+  {!tx&&<section className="mp-strategy"><h4>Simulasi strategi harga</h4><Line name="Harga seller rata-rata / pcs" value={money(currentAvg)}/><Line name="HPP rata-rata terverifikasi / pcs" value={money(unitCost)}/><Line name="Target margin sebelum iklan" value={pct(target)}/><Line name="Estimasi harga seller minimum" value={money(suggested)} accent="mp-strategy-value"/><p>{suggested==null?'Harga minimum belum tersedia karena HPP, fee, atau target tidak valid.':r.margin!=null&&r.margin>=target?'Margin saat ini memenuhi target; tidak perlu otomatis menurunkan harga.':'Tinjau harga, promo seller, fee, dan HPP untuk mencapai target.'} Perkiraan memakai persentase potongan efektif historis seolah tetap, dibulatkan ke atas Rp1.000. Angka adalah harga seller setelah promo, bukan harga coret atau rekomendasi otomatis. Biaya tetap/iklan belum disimulasikan.</p></section>}
   <p className="mp-foot">{r.margin!=null?(r.margin>=target?'Memenuhi':'Di bawah')+' target simulasi '+pct(target)+'. ':complete?'Margin belum tersedia: HPP atau dasar penjualan belum lengkap. ':'Margin aktual menunggu setoran. '}Fee efektif = omzet seller − setoran. Angka 0 adalah nominal terlapor, bukan bukti bebas biaya. Biaya iklan yang tercatat terpisah belum dikurangi. Jika iklan sudah terpotong dari setoran, nilai laba perlu rekonsiliasi.</p>
  </aside>;
 }
 
-export default function MarketplacePricing({from,to}:{from:string;to:string}){
+export default function MarketplacePricing({from,to,accountFilter,auditOnly=false}:{from:string;to:string;accountFilter?:string;auditOnly?:boolean}){
  const db=useMemo(()=>createClient(),[]);
- const [view,setView]=useState<'product'|'transaction'>('product'),[account,setAccount]=useState(''),[input,setInput]=useState(''),[search,setSearch]=useState(''),[status,setStatus]=useState('all'),[sort,setSort]=useState('seller'),[page,setPage]=useState(0),[target,setTarget]=useState(30),[revision,setRevision]=useState(0);
+ const [view,setView]=useState<'product'|'transaction'>('product'),[localAccount,setAccount]=useState(''),[input,setInput]=useState(''),[search,setSearch]=useState(''),[status,setStatus]=useState('all'),[sort,setSort]=useState('seller'),[page,setPage]=useState(0),[target,setTarget]=useState(30),[revision,setRevision]=useState(0);
+ const account=accountFilter??localAccount;
  const [data,setData]=useState<Result|null>(null),[accounts,setAccounts]=useState<string[]>([]),[busy,setBusy]=useState(true),[error,setError]=useState(''),[selected,setSelected]=useState<Row|null>(null);
  useEffect(()=>{let live=true;setBusy(true);setError('');setData(null);setSelected(null);
   void (async()=>{try{
-   const r=await db.rpc('wms_marketplace_pricing_v1',{lo:from,hi:to,p_account:account,p_view:view,p_search:search,p_status:view==='product'?'all':status,p_sort:sort,p_offset:page*pageSize,p_limit:pageSize});
+   const r=await db.rpc('wms_marketplace_pricing_v1',{lo:from,hi:to,p_account:account,p_view:view,p_search:search,p_status:view==='product'?'all':status,p_sort:sort,p_offset:auditOnly?0:page*pageSize,p_limit:auditOnly?1:pageSize});
    if(!live)return;if(r.error||!r.data||!Array.isArray(r.data.rows)||!r.data.summary||!Array.isArray(r.data.accounts))throw Error(r.error?.message||'Laporan tidak tersedia');
    const next=r.data as Result;if(view!==next.view||from!==next.from||to!==next.to||next.account!==account)throw Error('Respons filter berubah, muat ulang');
    setData(next);setAccounts(next.accounts);
   }catch(e){if(live)setError(e instanceof Error?e.message:String(e));}finally{if(live)setBusy(false)}})();return()=>{live=false};
- },[db,from,to,view,account,search,status,sort,page,revision]);
+ },[db,from,to,view,account,search,status,sort,page,revision,auditOnly]);
  useEffect(()=>{if(selected&&window.matchMedia('(max-width:850px)').matches){requestAnimationFrame(()=>document.querySelector('.mp-detail')?.scrollIntoView({behavior:'smooth',block:'start'}))}},[selected]);
  const setMode=(v:'product'|'transaction')=>{setView(v);setInput('');setSearch('');setStatus('all');setPage(0);setSelected(null)};
  const s=data?.summary, coverage=s?ratio(s.matched_units,s.settled_units):null,feePct=s?ratio(s.deductions,s.settled_seller):null, margin=s?ratio(s.matched_profit,s.matched_seller):null,days=1+Math.round((Date.parse(to)-Date.parse(from))/86400000);
  const filteredView=data?.view===view&&data.account===account?data.rows:[];
  const productAvg=(r:Row)=>r.units_settled!=null&&r.units_settled>0&&r.seller!=null?r.seller/r.units_settled:null;
+ if(auditOnly)return <section className="mp-root" aria-label="Audit rekonsiliasi sumber">{error&&<div role="alert" className="mp-warning">{error}</div>}{busy&&<div role="status" className="mp-panel mp-loading">Memuat audit marketplace…</div>}{data&&<details className="mp-panel mp-audit" open>
+    <summary><span><strong>Audit rekonsiliasi sumber</strong><small>Selisih tidak menambah omzet · snapshot seluruh akun, bukan filter periode</small></span><span className="mp-tag warn">Lihat audit →</span></summary>
+    <div className="mp-audit-content">
+    {(data!.native_audit??[]).length===0?<p>Belum ada snapshot rekonsiliasi marketplace yang tersimpan.</p>:(data!.native_audit??[]).map(a=><article className="mp-audit-card" key={a.account}>
+     <div className="mp-detail-head"><div><strong>{a.account}</strong><p>Tanggal cair: {day(a.release_from)} – {day(a.release_to)} · Order tahun {a.order_year}</p></div><span className="mp-tag good">{pct(ratio(a.matched_orders,a.orders_total))} cocok</span></div>
+     <div className="mp-audit-bar"><i style={{width:(ratio(a.matched_orders,a.orders_total)??0)+'%'}}/></div>
+     <div className="mp-audit-grid"><div><small>Order cocok</small><strong>{count(a.matched_orders)} / {count(a.orders_total)}</strong></div><div><small>Pending di iSeller</small><strong>{count(a.pending_orders)}</strong><small>{money(a.pending_value)}</small></div><div><small>Belum ada di payout iSeller</small><strong>{count(a.missing_orders)}</strong><small>{money(a.missing_value)}</small></div><div><small>Selisih setoran bersih · ditahan</small><strong className="mp-fee">{money(a.pending_value+a.missing_value)}</strong></div></div>
+     <p className="mp-foot">Snapshot diperiksa {new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'medium',timeStyle:'short'}).format(new Date(a.checked_at))} WIB. Termasuk refund dan adjustment; bukan omzet tambahan.</p>
+    </article>)}
+    <p className="mp-foot">Toko lain: laporan asli belum tersedia atau belum tervalidasi. iSeller tetap menjadi sumber omzet gabungan; biaya asli dipakai untuk detail terverifikasi, tidak dijumlahkan ulang.</p>
+    </div>
+   </details>}</section>;
  return <section className="mp-root" aria-label="Potongan dan margin marketplace">
-  <header className="mp-hero"><div><small>PRICING INTELLIGENCE · MARKETPLACE</small><h2>Potongan &amp; Margin Sebelum Iklan</h2><p>Biaya aktual dan profitabilitas SKU, tanpa mencampur dana pending.</p></div><div className="mp-date">{day(from)} – {day(to)}</div></header>
+  <header className="mp-hero"><div><small>PRICING INTELLIGENCE · MARKETPLACE</small><h2>Margin &amp; Strategi Harga</h2><p>Biaya aktual dan profitabilitas SKU, tanpa mencampur dana pending.</p></div><div className="mp-date">{day(from)} – {day(to)}</div></header>
   {error&&<div role="alert" className="mp-warning"><TriangleAlert size={17}/>{error} <button onClick={()=>setRevision(x=>x+1)}>Coba ulang</button></div>}
   {busy&&<div role="status" className="mp-panel mp-loading">Memuat data pricing…</div>}
   {!!s&&<><div className="mp-cards">
@@ -88,23 +104,12 @@ export default function MarketplacePricing({from,to}:{from:string;to:string}){
    <div className="mp-flow-title"><strong>Alur nilai dengan margin terverifikasi*</strong><span>Subset cair · HPP historis valid</span></div>
    <div className="mp-panel mp-flow">{[['Omzet seller',s.matched_seller],['− Fee aktual',difference(s.matched_seller,s.matched_paid)],['= Dana setoran',s.matched_paid],['− HPP',s.matched_hpp],['= Laba sebelum iklan',s.matched_profit]].map(([k,v],i)=><div key={String(k)} className={i===4?'mp-flow-final':''}><small>{k}</small><b>{money(v as V)}</b></div>)}</div>
    <div className="mp-warning"><TriangleAlert size={17}/><span><b>* Cakupan HPP {pct(coverage)} unit cair.</b> {count(Math.max(0,(s.settled_units??0)-(s.matched_units??0)))} unit / {count(s.settled_rows-s.matched_rows)} baris cair belum memenuhi validasi margin. Pending dan HPP tidak valid tidak diasumsikan nol. Cakupan payout {data!.payout_days}/{days} hari. Biaya iklan terpisah belum dikurangi; pemotongan iklan langsung dari setoran perlu rekonsiliasi.</span></div>
-   <details className="mp-panel mp-audit">
-    <summary><span><strong>Audit rekonsiliasi sumber</strong><small>Selisih tidak menambah omzet · snapshot independen dari filter periode</small></span><span className="mp-tag warn">Lihat audit →</span></summary>
-    <div className="mp-audit-content">
-    {(data!.native_audit??[]).length===0?<p>Belum ada snapshot rekonsiliasi marketplace yang tersimpan.</p>:(data!.native_audit??[]).map(a=><article className="mp-audit-card" key={a.account}>
-     <div className="mp-detail-head"><div><strong>{a.account}</strong><p>Tanggal cair: {day(a.release_from)} – {day(a.release_to)} · Order tahun {a.order_year}</p></div><span className="mp-tag good">{pct(ratio(a.matched_orders,a.orders_total))} cocok</span></div>
-     <div className="mp-audit-bar"><i style={{width:(ratio(a.matched_orders,a.orders_total)??0)+'%'}}/></div>
-     <div className="mp-audit-grid"><div><small>Order cocok</small><strong>{count(a.matched_orders)} / {count(a.orders_total)}</strong></div><div><small>Pending di iSeller</small><strong>{count(a.pending_orders)}</strong><small>{money(a.pending_value)}</small></div><div><small>Belum ada di payout iSeller</small><strong>{count(a.missing_orders)}</strong><small>{money(a.missing_value)}</small></div><div><small>Selisih setoran bersih · ditahan</small><strong className="mp-fee">{money(a.pending_value+a.missing_value)}</strong></div></div>
-     <p className="mp-foot">Snapshot diperiksa {new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'medium',timeStyle:'short'}).format(new Date(a.checked_at))} WIB. Termasuk refund dan adjustment; bukan omzet tambahan.</p>
-    </article>)}
-    <p className="mp-foot">Toko lain: laporan asli belum tersedia atau belum tervalidasi. iSeller tetap menjadi sumber omzet gabungan; biaya asli dipakai untuk detail terverifikasi, tidak dijumlahkan ulang.</p>
-    </div>
-   </details>
+
   </>}
   <section className="mp-panel mp-tablepanel"><div className="mp-detail-head"><div><h3>Rincian profitabilitas</h3><p>Bandingkan SKU per akun; klik baris untuk melihat rincian potongan atau promo.</p></div><div className="mp-tabs" role="tablist" aria-label="Jenis rincian"><button role="tab" aria-selected={view==='product'} onClick={()=>setMode('product')}>Per Produk / SKU</button><button role="tab" aria-selected={view==='transaction'} onClick={()=>setMode('transaction')}>Per Transaksi</button></div></div>
   <div className="mp-toolbar">
    <form onSubmit={e=>{e.preventDefault();setSearch(input.trim());setPage(0)}}><input aria-label="Cari SKU atau produk atau order" maxLength={100} placeholder={view==='product'?'Cari SKU atau produk…':'Cari SKU, produk, nomor order…'} value={input} onChange={e=>setInput(e.target.value)}/><button aria-label="Cari" type="submit"><Search size={16}/></button>{search&&<button type="button" onClick={()=>{setInput('');setSearch('');setPage(0)}} aria-label="Hapus pencarian">×</button>}</form>
-   <select aria-label="Akun marketplace" value={account} onChange={e=>{setAccount(e.target.value);setPage(0)}}><option value="">Semua marketplace</option>{accounts.map(a=><option key={a} value={a}>{a}</option>)}</select>
+   {accountFilter===undefined&&<select aria-label="Akun marketplace" value={account} onChange={e=>{setAccount(e.target.value);setPage(0)}}><option value="">Semua marketplace</option>{accounts.map(a=><option key={a} value={a}>{a}</option>)}</select>}
    {view==='transaction'&&<select aria-label="Status setoran" value={status} onChange={e=>{setStatus(e.target.value);setPage(0)}}><option value="all">Semua status</option><option value="complete">Setoran selesai</option><option value="pending">Pending</option></select>}
    <select aria-label="Urutan pricing" value={sort} onChange={e=>{setSort(e.target.value);setPage(0)}}><option value="seller">Omzet terbesar</option><option value="margin">Margin terendah</option><option value="fee">Fee tertinggi</option></select>
    <label className="mp-target">Target margin (simulasi)<input aria-label="Target margin simulasi" type="number" min={0} max={90} value={target} onChange={e=>setTarget(Math.max(0,Math.min(90,Number(e.target.value)||0)))}/>%</label>
@@ -126,3 +131,4 @@ export default function MarketplacePricing({from,to}:{from:string;to:string}){
   </section>
  </section>;
 }
+
