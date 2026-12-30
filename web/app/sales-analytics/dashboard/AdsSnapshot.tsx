@@ -18,7 +18,7 @@ const mshort=(s:string)=>new Intl.DateTimeFormat('id-ID',{month:'short',timeZone
 const shortWeek=(r:Row)=>r.from.slice(8)+'–'+r.to.slice(8)+' '+mshort(r.to);
 const periodLabel=(r:Row,weekly:boolean)=>weekly?day(r.from)+' – '+day(r.to):month(r.from);
 const headlineMoney=(v:number)=>v>=1e9?'Rp'+num(v/1e9,2)+' M':money(v);
-const settingsKey=(r:Detail)=>r.kind+':'+(r.product_id??r.name);
+const settingsKey=(r:Detail)=>JSON.stringify([r.kind,r.product_id??null,r.name.trim()]);
 const label=(k:Detail['kind'])=>({individual:'Individual',group:'Grup',auto_total:'Otomatis · agregat',auto_detail:'Produk otomatis'}[k]);
 const actionClass=(a:string)=>a.includes('Scale')?'ads-action-good':a.includes('Optimasi')||a.includes('nol')?'ads-action-bad':'ads-action-watch';
 
@@ -77,13 +77,15 @@ export default function AdsSnapshot(){
  useEffect(()=>{let cancel=false;setError('');setData(null);void(async()=>{try{const r=await db.rpc('wms_product_ads_snapshot_v3',{});if(cancel)return;if(r.error)throw new Error(r.error.message);if(!r.data||r.data.status!=='verified_or_snapshot'||!Array.isArray(r.data.rows))throw new Error('Data Ads tidak valid');setData(r.data as Snapshot);}catch(e){if(!cancel)setError(e instanceof Error?e.message:'Gagal memuat data');}})();return()=>{cancel=true};},[db,retry]);
  const months=data?.rows??[],weeks=data?.weekly_rows??[],latestMonth=months[months.length-1],weekly=period==='week-latest'||period.startsWith('week:');
  const rows=weekly?weeks:months,latest=rows[rows.length-1],focus=period==='latest'||period==='week-latest'?latest:rows.find(r=>r.from===(weekly?period.slice(5):period)),selected=period==='all'?months:focus?[focus]:[];
- const settings=new Map((latestMonth?.campaigns??[]).map(r=>[settingsKey(r),r]));
+ const settingRows=latestMonth?.campaigns??[];
+ const settings=new Map(settingRows.filter(r=>settingRows.filter(x=>settingsKey(x)===settingsKey(r)).length===1).map(r=>[settingsKey(r),r]));
  const autoSetting=weeks.at(-1)?.campaigns?.find(r=>r.kind==='auto_total'&&r.settings_recent);
  const wrapSettings=(r:Detail):Detail=>{if(!weekly)return r.kind==='auto_total'&&autoSetting?{...r,target:autoSetting.target,budget_unlimited:autoSetting.budget_unlimited,settings_recent:true}:r;const cfg=settings.get(settingsKey(r));return cfg?{...r,target:cfg.target??r.target,budget:cfg.budget??r.budget,budget_unlimited:cfg.budget_unlimited??r.budget_unlimited,settings_recent:true}:r;};
  const previous=focus?rows[rows.findIndex(r=>r.from===focus.from)-1]:undefined;
  const prev=previous&&(!weekly||Date.parse(focus!.from)-Date.parse(previous.to)===86400000)?previous:undefined;
- const previousCampaigns=new Map((prev?.campaigns??[]).map(r=>[settingsKey(r),r]));
- const addWeeklyRecommendation=(r:Detail):Detail=>{const item=wrapSettings(r);if(!weekly||item.spend<=0||item.kind==='auto_total')return item;const old=previousCampaigns.get(settingsKey(item));const current=item.gmv/item.spend;const prior=old&&old.spend>0?old.gmv/old.spend:null;
+ const prevRows=prev?.campaigns??[];
+ const previousCampaigns=new Map(prevRows.filter(r=>prevRows.filter(x=>settingsKey(x)===settingsKey(r)).length===1).map(r=>[settingsKey(r),r]));
+ const addWeeklyRecommendation=(r:Detail):Detail=>{const item=wrapSettings(r);if(!weekly||item.spend<=0||item.kind==='auto_total')return item;if(item.status!=='Berjalan')return {...item,action:'Arsip / jangan reaktifkan',recommendation:'Iklan tidak aktif pada snapshot sumber. Evaluasi dulu penyebab jeda/berakhir dan margin sebelum mempertimbangkan perubahan.'};const old=previousCampaigns.get(settingsKey(item));const current=item.gmv/item.spend;const prior=old&&old.spend>0?old.gmv/old.spend:null;
  if(item.conv===0)return {...item,action:'Review · nol konversi',why:'Belanja iklan tercatat tetapi belum ada konversi selama periode ini.',steps:['Periksa ketersediaan varian dan kualitas halaman produk.','Bandingkan biaya dan trafik dengan periode sebelumnya; jangan naikkan budget dahulu.'],evaluation:'Cek konversi dan CPA pada minggu berikutnya.'};
  if(prior!=null&&current<prior*.85&&item.conv>=3)return {...item,action:'Optimasi',why:'ROAS '+num(prior)+'× → '+num(current)+'× dibanding minggu sebelumnya.',steps:['Cek perubahan stok, harga, promo dan listing.','Pertahankan setting dahulu; uji satu penyebab yang terbukti.'],evaluation:'Evaluasi ROAS dan CPA setelah 3–7 hari; jangan scale jika margin memburuk.'};
  if(prior!=null&&current>=prior&&current>=15&&item.conv>=5)return {...item,action:'Scale bertahap',why:'ROAS '+num(prior)+'× → '+num(current)+'×, dengan '+item.conv+' konversi.',steps:['Pastikan stok dan margin setelah fee/ads sehat.','Jika budget aktual terbukti membatasi trafik, uji satu kenaikan kecil.'],evaluation:'Cek ROAS langsung, CPA dan margin selama 3–7 hari.'};
