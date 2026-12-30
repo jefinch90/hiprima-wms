@@ -9,3 +9,92 @@
 .market-account select{width:100%;max-width:230px;min-width:0;box-sizing:border-box;padding:10px 9px;border:1px solid #cfe1dc;border-radius:8px;background:#fff;color:#1b6560;font-weight:700;font-size:12px;white-space:normal}.market-ads-wait{padding:24px;line-height:1.6}.market-ads-wait h2{font-size:19px;margin:0 0 8px}.market-ads-wait p{color:#577579;max-width:65ch;margin:0 0 12px}
 .mp-strategy{border:1px solid #cee2dc;background:#fff;border-radius:10px;margin-top:10px;padding:12px}.mp-strategy h4{font-size:14px;color:#17665c;margin:0 0 4px}.mp-strategy p{font-size:11px;color:#587378;line-height:1.5;margin:8px 0 0}.mp-strategy-value{color:#176a50;font-size:17px!important}
 @media(max-width:700px){.market-entry{display:grid;grid-template-columns:minmax(0,1fr)}.market-entry>div,.market-entry>button{padding:10px 12px}.market-tabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}.market-tabs button{font-size:12px!important;padding:9px 5px!important;min-height:44px}.market-tabs small{font-size:9px}.sp-filters.pricing-mode .sp-period>.market-account{grid-column:1/-1}.market-account select{max-width:100%;width:100%}.market-ads-wait{padding:16px}}
+
+/* Responsive visual system, scoped to this workspace. */
+.marketplace-shell{--market-ink:#163e41;--market-accent:#176b62;--market-muted:#567276;--market-border:#cfdfda;gap:12px}
+.marketplace-shell .market-tabs button{display:flex;flex-direction:column;gap:2px;align-items:center;justify-content:center}
+.marketplace-shell .market-tabs small{line-height:1.15;margin:0}
+.marketplace-shell .sp-header p{margin:4px 0 0}
+.marketplace-shell .seller-hero{background:linear-gradient(115deg,#103f42,#19665e);color:white;border:1px solid #1a625b}
+.marketplace-shell .seller-hero h2,.marketplace-shell .seller-hero>svg{color:#fff}
+.marketplace-shell .seller-hero small,.marketplace-shell .seller-hero p{color:#d4eee6}
+.marketplace-shell .seller-hero h2{font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+.marketplace-shell .seller-kpi{gap:5px}
+.marketplace-shell .seller-kpi p,.marketplace-shell .seller-hero p{margin:3px 0 0}
+.marketplace-shell .seller-table th,.marketplace-shell .seller-table td{font-variant-numeric:tabular-nums}
+.marketplace-shell .seller-table td:not(:first-child){text-align:right}
+.marketplace-shell .seller-table th:not(:first-child){text-align:right}
+.marketplace-shell .seller-table td small{overflow-wrap:anywhere}
+.marketplace-shell .seller-compare strong{overflow-wrap:normal;white-space:nowrap;font-variant-numeric:tabular-nums;letter-spacing:-.035em;font-size:clamp(14px,1.5vw,21px)}
+.marketplace-shell .seller-compare>div{container-type:inline-size}
+.marketplace-shell .seller-compare strong{font-size:clamp(12px,9.8cqw,21px)}
+.marketplace-shell .seller-tabs button{font-size:12px}
+.marketplace-shell .market-filter-toggle{display:none}
+.marketplace-shell .market-ads-wait{background:#fff;display:grid;justify-items:start;gap:9px}
+.marketplace-shell .market-ads-wait p{margin:0}
+.marketplace-shell .market-ads-icon{background:#e0f2eb;color:#176b62;border-radius:11px;padding:12px;display:grid;place-items:center}
+.marketplace-shell .mp-card>strong,.marketplace-shell .mp-flow b{font-variant-numeric:tabular-nums}
+.marketplace-shell .mp-card{container-type:inline-size}
+.marketplace-shell .mp-card>strong{font-size:clamp(14px,10.25cqw,29px)}
+.marketplace-shell .mp-flow>div{container-type:inline-size}
+.marketplace-shell .mp-flow b{font-size:clamp(11px,10.3cqw,16px)}
+.marketplace-shell .mp-card-margin>strong{font-size:clamp(23px,13cqw,34px)}
+.marketplace-shell .mp-detail .mp-line>strong{flex-shrink:0}
+.marketplace-shell .mp-close{min-width:34px}
+@media(max-width:1050px){.marketplace-shell .mp-results.has-detail{display:flex;flex-direction:column;gap:10px}.marketplace-shell .mp-results.has-detail .mp-detail{order:-1}.marketplace-shell .mp-results.has-detail .mp-list{width:100%}}
+@media(max-width:700px){
+ .marketplace-shell{gap:9px}
+ .marketplace-shell .sp-header{gap:8px}
+ .marketplace-shell .sp-header h1{font-size:24px}
+ .marketplace-shell .sp-header p{font-size:12px}
+ .marketplace-shell .sp-headbtn{width:100%;gap:5px;flex-wrap:nowrap}
+ .marketplace-shell .sp-headbtn button{padding:7px;min-height:36px;min-width:0;white-space:normal;line-height:1.2;flex:1;font-size:11px}
+ .marketplace-shell .market-tabs{margin:0;padding:4px;border-radius:11px}
+ .marketplace-shell .market-tabs button{min-height:42px;font-size:11px!important}
+ .marketplace-shell .market-tabs small{font-size:9px}
+ .marketplace-shell .market-filters{padding:6px;border-radius:12px}
+ .marketplace-shell .market-filter-toggle{width:100%;border:0;background:transparent;display:flex;gap:8px;justify-content:flex-start;text-align:left;padding:5px;min-height:42px}
+ .marketplace-shell .market-filter-toggle span{flex:1;min-width:0;display:grid;gap:2px}
+ .marketplace-shell .market-filter-toggle b{font-size:11px;font-variant-numeric:tabular-nums}
+ .marketplace-shell .market-filter-toggle small{font-size:10px;color:#567276}
+ .marketplace-shell .market-filter-toggle strong{font-size:12px}
+ .marketplace-shell .market-filters:not(.is-expanded)>.sp-period{display:none}
+ .marketplace-shell .market-filters.is-expanded>.sp-period{padding:6px 3px 2px;border-top:1px solid #d2e5df}
+ .marketplace-shell .seller-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .marketplace-shell .seller-kpi{min-height:auto;padding:11px;border-radius:11px;gap:3px}
+ .marketplace-shell .seller-kpi:last-child{grid-column:1/-1}
+ .marketplace-shell .seller-hero{padding:15px;border-radius:13px}
+ .marketplace-shell .seller-kpi svg{width:17px;height:17px}
+ .marketplace-shell .seller-kpi span{font-size:11px}
+ .marketplace-shell .seller-kpi b{font-size:clamp(13px,10.7cqw,24px);letter-spacing:-.035em}
+ .marketplace-shell .seller-kpi:last-child b{font-size:22px}
+ .marketplace-shell .seller-kpi p{font-size:10px;line-height:1.4}
+ .marketplace-shell .seller-hero p{font-size:11px}
+ .marketplace-shell .seller-compare{padding:10px;gap:8px}
+ .marketplace-shell .seller-compare>div{padding:4px}
+ .marketplace-shell .seller-compare span{font-size:11px}
+ .marketplace-shell .seller-compare p{font-size:11px;margin:5px 0}
+ .marketplace-shell .seller-compare strong{font-size:clamp(12px,10.1cqw,20px)}
+ .marketplace-shell .seller-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+ .marketplace-shell .seller-tabs button{padding:7px 4px;white-space:normal;font-size:11px}
+ .marketplace-shell .seller-tablewrap{overflow:visible}
+ .marketplace-shell .seller-table{display:block;width:100%;min-width:0;font-size:12px}
+ .marketplace-shell .seller-table thead{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .marketplace-shell .seller-table tbody{display:grid;gap:8px}
+ .marketplace-shell .seller-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid #d6e6df;border-radius:9px;padding:8px;gap:8px;background:#fbfdfc}
+ .marketplace-shell .seller-table td{display:block;padding:0;border:0;min-width:0!important;white-space:normal!important;text-align:left!important;overflow-wrap:anywhere}
+ .marketplace-shell .seller-table td:first-child{grid-column:1/-1;padding-bottom:6px;border-bottom:1px solid #d6e6df;color:var(--market-ink);font-weight:750}
+ .marketplace-shell .seller-table td:not(:first-child){font-variant-numeric:tabular-nums;overflow-wrap:normal;font-size:clamp(11px,3.3vw,14px)}
+ .marketplace-shell .seller-table td:not(:first-child)::before{content:attr(data-label);display:block;font-size:10px;color:#577478;font-weight:600;line-height:1.3;margin:0 0 3px}
+ .marketplace-shell .seller-import input[type=file]{width:100%;font-size:11px;padding:7px}
+ .marketplace-shell .mp-hero{padding:13px}
+ .marketplace-shell .mp-hero h2{font-size:20px}
+ .marketplace-shell .mp-date{font-size:10px}
+ .marketplace-shell .mp-flow-title{align-items:flex-start}
+ .marketplace-shell .mp-detail .mp-line strong{font-size:12px}
+}
+.marketplace-shell .sp-search{box-sizing:border-box;max-width:100%;width:100%}
+.marketplace-shell .market-pagination{display:flex;justify-content:flex-end;align-items:center;gap:6px;margin-top:8px;color:#577478;font-size:11px}
+.marketplace-shell .market-pagination button{min-height:34px;min-width:34px;padding:4px;font-size:20px}
+@media(min-width:701px) and (max-width:900px){.marketplace-shell .market-filters .sp-period label{min-width:150px;max-width:100%}.marketplace-shell .market-filters .sp-period label input{box-sizing:border-box;max-width:100%;min-width:0;width:100%}.marketplace-shell .market-filters .sp-period{align-items:end}}
+.marketplace-shell .mp-actual-neutral{color:#175e5b}
