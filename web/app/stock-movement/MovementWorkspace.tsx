@@ -57,6 +57,25 @@ import {
 } from "./movementHistory";
 import {WmsSearchField,WmsActionIcon} from "@/components/wms/SearchControls";
 import "./movement.css";
+import "./stock-fx.css";
+import { StockFx } from "./StockFx";
+import { CountMemory, useCountUp } from "@/components/hiprima/lib/motion";
+import type { ComponentProps } from "react";
+
+/* KPI card that counts up when it is really seen (tahap 1). The wrapper is the observed
+   element and the glass card; WmsMetricCard itself is unchanged. */
+function CountMetric({ n, loading, memKey, label, icon, accent }: {
+  n: number; loading: boolean; memKey: string;
+  label: string; icon: ComponentProps<typeof WmsMetricCard>["icon"]; accent: ComponentProps<typeof WmsMetricCard>["accent"];
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const shown = useCountUp(loading ? null : n, ref, 900, memKey);
+  return (
+    <div ref={ref} className="sfx-card sfx-lift mv-kpi" data-loading={loading || undefined}>
+      <WmsMetricCard label={label} value={loading ? "…" : Math.round(shown ?? n).toLocaleString("id-ID")} icon={icon} accent={accent} />
+    </div>
+  );
+}
 
 
 type AppRole =
@@ -798,8 +817,8 @@ ${m.reason || ""}`, m.sales_channel || "—",
       <div className="flex min-h-screen w-full max-w-full">
         <Sidebar />
 
-        <main data-wms-module="movement" className="mv-root min-w-0 max-w-full flex-1 overflow-x-hidden p-4 sm:p-6 md:p-10">
-          <div className="mv-wrap mx-auto w-full min-w-0 max-w-[1400px]">
+        <main data-wms-module="movement" className="mv-root sfx-root min-w-0 max-w-full flex-1 overflow-x-hidden p-4 sm:p-6 md:p-10">
+          <CountMemory><StockFx /><div className="mv-wrap sfx-stagger mx-auto w-full min-w-0 max-w-[1400px]">
             <WmsPageHeader
               eyebrow="PT Prima Berkah Mulia"
               title="Pergerakan Stok"
@@ -903,7 +922,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
 
             <section
               aria-label="Ringkasan histori"
-              className="mv-kpis my-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5"
+              className="mv-kpis sfx-kpis my-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5"
             >
               {[
                 {
@@ -937,10 +956,12 @@ ${m.reason || ""}`, m.sales_channel || "—",
                   accent: "lemon" as const,
                 },
               ].map((card) => (
-                <WmsMetricCard
+                <CountMetric
                   key={card.label}
+                  memKey={"mv-kpi:" + card.label}
+                  n={card.value}
+                  loading={loading}
                   label={card.label}
-                  value={loading ? "…" : formatNumber(card.value)}
                   icon={card.icon}
                   accent={card.accent}
                 />
@@ -968,7 +989,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
               </span>
             </div>
 
-            <section className={`mv-filterbox mb-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 ${filtersOpen ? "is-open" : ""}`}>
+            <section className={`mv-filterbox sfx-card mb-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 ${filtersOpen ? "is-open" : ""}`}>
               {/* HP: filter bisa dibuka-tutup; desktop selalu tampil sebagai satu bar ringkas. */}
               <button type="button" className="mv-filtertoggle" aria-expanded={filtersOpen} aria-controls="mv-filter-form" onClick={() => setFiltersOpen((v) => !v)}>
                 <span>Filter{(() => { const n = [effectiveFilters.search, effectiveFilters.type, effectiveFilters.reference, effectiveFilters.salesChannel, effectiveFilters.outbound, effectiveFilters.dateFrom, effectiveFilters.dateTo].filter(Boolean).length + (warehouseId ? 1 : 0); return n ? ` · ${n} aktif` : ""; })()}</span>
@@ -1100,7 +1121,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
               </form>
             </section>
 
-            <section className="mv-results min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <section className="mv-results sfx-card min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
               <div
                 role="tablist"
                 aria-label="Kategori histori stock movement"
@@ -1175,7 +1196,10 @@ ${m.reason || ""}`, m.sales_channel || "—",
               )}
 
               {loading ? (
-                <WmsLoadingState label="Memuat riwayat pergerakan stok…" />
+                <div role="status" aria-live="polite" className="mv-loading">
+                  <span className="sfx-skel" /><span className="sfx-skel" /><span className="sfx-skel" />
+                  <span className="sr-only">Memuat riwayat pergerakan stok…</span>
+                </div>
               ) : pageRows.length === 0 ? (
                 <WmsEmptyState
                   icon={
@@ -1353,7 +1377,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                 </div>
               </div>
             </section>
-          </div>
+          </div></CountMemory>
         </main>
       </div>
     </div>

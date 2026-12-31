@@ -105,3 +105,44 @@
   }
   #hiprima-inbound-compact.in-root .inbound-grid .rack-summary > span { flex: 0 1 auto; min-width: 0; }
 }
+
+/* ===== Tahap 1 effects (StockFx) ===== */
+/* Header status as the tahap 1 LIVE pill */
+#hiprima-inbound-compact.in-root .in-phase[data-live] { background: #a7f3d0; color: #0b4a43; }
+#hiprima-inbound-compact.in-root .inbound-header.sfx-band { z-index: 25; }
+/* Warehouse picker card (shared WarehouseScope) as a glass card */
+#hiprima-inbound-compact.in-root .in-wh > section {
+  background: rgba(255, 255, 255, .74); -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%);
+  border-color: rgba(255, 255, 255, .85); box-shadow: 0 14px 34px -26px rgba(4, 47, 43, .55), inset 0 1px 0 rgba(255, 255, 255, .9);
+}
+@media (prefers-reduced-transparency: reduce) { #hiprima-inbound-compact.in-root .in-wh > section { background: #fff; backdrop-filter: none; } }
+/* Contrast: helper text under the warehouse picker */
+#hiprima-inbound-compact.in-root .in-wh > section p { color: #4a615d; }
+/* Loading: tahap 1 shimmer instead of a text-only banner */
+#hiprima-inbound-compact.in-root .in-status[data-loading] {
+  min-height: 46px; color: transparent; border-color: transparent;
+  background: linear-gradient(90deg, #e7efec, #f8faf9, #e7efec); background-size: 200% 100%; animation: sfx-shine 1.2s linear infinite;
+}
+/* Buttons: soft shadow on hover */
+#hiprima-inbound-compact.in-root :is(.in-searchrow > button, .inbound-action-buttons button, .inbound-header a) { transition: box-shadow .2s ease, filter .2s ease; }
+#hiprima-inbound-compact.in-root :is(.in-searchrow > button, .inbound-action-buttons button, .inbound-header a):not(:disabled):hover { box-shadow: 0 8px 18px -12px rgba(11, 74, 67, .6); filter: brightness(1.04); }
+/* Touch targets: at least 44 px on touch-size screens */
+@media (max-width: 1023.98px) {
+  #hiprima-inbound-compact.in-root .in-wh select { min-height: 44px !important; }
+  #hiprima-inbound-compact.in-root .inbound-document > button,
+  #hiprima-inbound-compact.in-root .inbound-grid-actions .flex.justify-end > button,
+  #hiprima-inbound-compact.in-root .inbound-list-toolbar button { min-height: 44px; }
+  #hiprima-inbound-compact.in-root .inbound-grid-actions button.underline,
+  #hiprima-inbound-compact.in-root .inbound-grid-actions .underline { min-height: 44px; display: inline-flex; align-items: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #hiprima-inbound-compact.in-root .in-status[data-loading] { animation: none; }
+}
+/* Count-up numbers sit inside the metric value, not the small label style */
+#hiprima-inbound-compact.in-root .inbound-metric strong .sfx-num { display: inline; font-size: inherit; color: inherit; line-height: inherit; font-weight: inherit; }
+/* Shrunk header on scroll: one row */
+#hiprima-inbound-compact.in-root[data-sfx-scrolled] .inbound-header { flex-wrap: nowrap; align-items: center; }
+#hiprima-inbound-compact.in-root[data-sfx-scrolled] .inbound-header > div:last-child { flex-wrap: nowrap; }
+@media (max-width: 640px) {
+  #hiprima-inbound-compact.in-root[data-sfx-scrolled] .inbound-header .in-phase { display: none; }
+}
