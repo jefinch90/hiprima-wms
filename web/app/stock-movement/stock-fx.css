@@ -74,6 +74,8 @@
 /* Keep the page height steady while the header shrinks (see StockFx); no scroll anchoring jumps */
 .sfx-root { overflow-anchor: none; }
 .sfx-root[data-sfx-scrolled] :is(.sfx-band, header[data-wms-hero]) { margin-bottom: var(--sfx-band-gap, 0px) !important; }
+.sfx-root[data-sfx-measure] :is(.sfx-band, header[data-wms-hero]),
+.sfx-root[data-sfx-measure] :is(.sfx-band, header[data-wms-hero]) * { transition: none !important; }
 .sfx-root[data-sfx-scrolled] :is(.sfx-band, header[data-wms-hero]) {
   padding-top: 10px !important; padding-bottom: 10px !important; border-radius: 0 0 18px 18px;
   box-shadow: 0 -24px 0 0 #0b4a43, 0 18px 36px -20px rgba(4, 47, 43, .85);

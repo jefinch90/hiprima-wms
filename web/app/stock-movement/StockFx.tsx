@@ -34,17 +34,22 @@ export function StockFx() {
     let band: HTMLElement | null = null;
     let full = 0;
     let base = 0;
-    let width = window.innerWidth;
+    /* Full-size height, read with the header's animations switched off so a running shrink or
+     * grow (or a rotation mid-scroll) never gives a short value. Nothing is painted in between. */
+    const measure = () => {
+      if (!band) return;
+      const was = !!root.dataset.sfxScrolled;
+      root.dataset.sfxMeasure = "1";
+      delete root.dataset.sfxScrolled;
+      full = band.offsetHeight;
+      base = parseFloat(getComputedStyle(band).marginBottom) || 0;
+      if (was) { root.dataset.sfxScrolled = "1"; void band.offsetHeight; }
+      delete root.dataset.sfxMeasure;
+    };
     const sync = () => {
       if (!band) return;
-      const h = band.offsetHeight;
-      if (!root.dataset.sfxScrolled) {
-        full = h;
-        base = parseFloat(getComputedStyle(band).marginBottom) || 0;
-        root.style.removeProperty("--sfx-band-gap");
-      } else {
-        root.style.setProperty("--sfx-band-gap", `${Math.max(0, base + full - h)}px`);
-      }
+      if (!root.dataset.sfxScrolled) { root.style.removeProperty("--sfx-band-gap"); return; }
+      root.style.setProperty("--sfx-band-gap", `${Math.max(0, base + full - band.offsetHeight)}px`);
     };
     const ro = "ResizeObserver" in window ? new ResizeObserver(sync) : null;
     const pick = () => {
@@ -52,23 +57,25 @@ export function StockFx() {
       if (b === band) return;
       if (band) ro?.unobserve(band);
       band = b;
-      if (b) { ro?.observe(b, { box: "border-box" }); if (!root.dataset.sfxScrolled) sync(); }
+      if (b) { ro?.observe(b, { box: "border-box" }); if (root.dataset.sfxScrolled) { measure(); sync(); } }
     };
     const onScroll = () => {
       pick();
       const y = window.scrollY;
-      const was = !!root.dataset.sfxScrolled;
-      if (y > 140) root.dataset.sfxScrolled = "1";
-      else if (y < 40) delete root.dataset.sfxScrolled;
-      if (was !== !!root.dataset.sfxScrolled) sync();
+      if (y > 140 && !root.dataset.sfxScrolled) { measure(); root.dataset.sfxScrolled = "1"; sync(); }
+      else if (y < 40 && root.dataset.sfxScrolled) { delete root.dataset.sfxScrolled; sync(); }
       setShowTop(y > 700);
     };
-    const onResize = () => {
-      if (window.innerWidth === width) return; /* phone address bar showing or hiding: no change */
-      width = window.innerWidth;
-      if (root.dataset.sfxScrolled) { delete root.dataset.sfxScrolled; sync(); }
-      onScroll();
-    };
+    /* Page width changes (rotation, sidebar pin or unpin, window resize) re-measure the full header.
+     * The phone address bar showing or hiding only changes the height, so it is ignored. */
+    let width = root.clientWidth;
+    const widthRo = "ResizeObserver" in window ? new ResizeObserver(() => {
+      if (root.clientWidth === width) return;
+      width = root.clientWidth;
+      if (root.dataset.sfxScrolled) { measure(); sync(); }
+    }) : null;
+    widthRo?.observe(root);
+    const onResize = () => { if (!widthRo && root.dataset.sfxScrolled) { measure(); sync(); } };
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onResize, { passive: true });
     onScroll();
@@ -76,6 +83,8 @@ export function StockFx() {
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onResize);
       ro?.disconnect();
+      widthRo?.disconnect();
+      delete root.dataset.sfxMeasure;
       delete root.dataset.sfxScrolled;
       root.style.removeProperty("--sfx-band-gap");
     });
