@@ -59,12 +59,14 @@ export function Bullet({ value, hasTarget }: { value: number | null; hasTarget: 
   const tone = hasTarget ? achievementTone(value) : 'none';
   const max = 125;
   const w = value === null ? 0 : Math.min(value, max) / max * 100;
+  const over = hasTarget && value !== null && value > max;
   return (
     <div className={`hp-bullet hp-tone-${tone}`} aria-hidden="true">
       <div className="hp-bullet__band" style={{ width: `${90 / max * 100}%` }} />
       {hasTarget && <div className="hp-bullet__fill" style={{ width: `${w}%` }} />}
       {!hasTarget && <div className="hp-bullet__none" />}
       {hasTarget && <div className="hp-bullet__mark" style={{ left: `${100 / max * 100}%` }} />}
+      {over && <span className="hp-bullet__over"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6" /></svg></span>}
     </div>
   );
 }
@@ -185,27 +187,36 @@ export function BarRows({ rows, format }: { rows: { label: string; value: number
   );
 }
 
-/** Batang bertumpuk per hari (komposisi omzet per sumber). Tiap hari bisa difokus; detail di tooltip. */
-export function StackedBars({ labels, series, format, ariaLabel }: {
-  labels: string[]; series: Series[]; format: (v: number | null) => string; ariaLabel: string;
+/** Batang bertumpuk per hari (komposisi omzet per sumber). Tiap hari bisa difokus; detail di tooltip.
+ *  Total hari = — bila semua sumber null (bukan Rp0). `partial[i]` menandai cakupan sumber belum lengkap. */
+export function StackedBars({ labels, series, format, fullFormat, partial, ariaLabel }: {
+  labels: string[]; series: Series[]; format: (v: number | null) => string; fullFormat?: (v: number | null) => string; partial?: boolean[]; ariaLabel: string;
 }) {
   const [hover, setHover] = useState<number | null>(null);
-  const totals = labels.map((_, i) => series.reduce((s, x) => s + (x.values[i] ?? 0), 0));
-  const max = Math.max(...totals, 1);
+  const [full, setFull] = useState(false);
+  const totals = labels.map((_, i) => (series.every((x) => x.values[i] == null) ? null : series.reduce((s, x) => s + (x.values[i] ?? 0), 0)));
+  const max = Math.max(...totals.map((t) => t ?? 0), 1);
   const cur = hover ?? labels.length - 1;
+  const show = full && fullFormat ? fullFormat : format;
+  const spoken = fullFormat ?? format;
+  const val = (v: number | null | undefined, f: (v: number | null) => string) => (v == null ? '—' : f(v));
+  const totalText = (i: number, f: (v: number | null) => string) => (totals[i] == null ? 'belum tersedia' : f(totals[i]) + (partial?.[i] ? ' (parsial)' : ''));
   return (
     <div className="hp-stack-chart" role="group" aria-label={ariaLabel}>
-      <div className="hp-stack-chart__read" aria-hidden="true">
-        <span className="hp-stack-chart__day"><em>{labels[cur]}</em><b>{format(totals[cur])}</b></span>
-        {series.map((s) => <span key={s.key}><i className={`hp-dot ${s.className}`} />{s.label} <b>{s.values[cur] == null ? '—' : format(s.values[cur])}</b></span>)}
+      <div className="hp-stack-chart__top">
+        <div className="hp-stack-chart__read" aria-hidden="true">
+          <span className="hp-stack-chart__day"><em>{labels[cur]}</em><b>{totals[cur] == null ? 'Belum tersedia' : show(totals[cur])}</b>{partial?.[cur] && totals[cur] != null && <em className="is-partial">parsial</em>}</span>
+          {series.map((s) => <span key={s.key}><i className={`hp-dot ${s.className}`} />{s.label} <b>{val(s.values[cur], show)}</b></span>)}
+        </div>
+        {fullFormat && <button type="button" className="hp-chip-btn is-light hp-stack-chart__full" aria-pressed={full} onClick={() => setFull(!full)}>{full ? 'Tampilkan ringkas' : 'Nominal lengkap'}</button>}
       </div>
       <div className="hp-stack-chart__plot">
         {labels.map((l, i) => (
           <button type="button" key={l + i} className={`hp-stack-chart__col ${hover === i ? 'is-on' : ''}`}
             onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(i)} onBlur={() => setHover(null)}
-            aria-label={`${l}: total ${format(totals[i])}; ${series.map((s) => `${s.label} ${s.values[i] == null ? '—' : format(s.values[i])}`).join('; ')}`}>
+            aria-label={`${l}: total ${totalText(i, spoken)}; ${series.map((s) => `${s.label} ${val(s.values[i], spoken)}`).join('; ')}`}>
             <span className="hp-stack-chart__slot" aria-hidden="true" />
-            <span className="hp-stack-chart__bar" style={{ height: `${(totals[i] / max) * 100}%`, ['--i' as string]: i }}>
+            <span className="hp-stack-chart__bar" style={{ height: `${((totals[i] ?? 0) / max) * 100}%`, ['--i' as string]: i }}>
               {series.map((s) => (s.values[i] ?? 0) > 0 && <i key={s.key} className={s.className} style={{ flexGrow: s.values[i] ?? 0 }} />)}
             </span>
             <span className="hp-stack-chart__x">{l}</span>

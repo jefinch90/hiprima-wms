@@ -43,6 +43,10 @@ export function CombinedSummary({data,onSeller,onOperations,onHistorical}:{data:
  const pctFee=fee!=null&&mp.settled_seller!=null&&mp.settled_seller>0?new Intl.NumberFormat("id-ID",{maximumFractionDigits:2}).format(fee/mp.settled_seller*100)+"%":"—";
  const incomplete=(d:Point)=>d.product_days<d.days||d.payout_days<d.days;
  const sorted=[...data.channels].sort((a,b)=>(b.amount??0)-(a.amount??0));
+ // Donut hanya bila porsi bisa direkonsiliasi ke omzet tercatat: tanpa koreksi negatif dan jumlah sektor = total.
+ const slices=sorted.map((c,i)=>({c,i})).filter(({c})=>c.amount!=null&&c.amount>0);
+ const sliceSum=slices.reduce((n,{c})=>n+(c.amount??0),0),hasNegative=data.channels.some(c=>c.amount!=null&&c.amount<0);
+ const donutOk=!hasNegative&&data.total!=null&&data.total>0&&Math.abs(sliceSum-data.total)<1;
  return <div className="hp-body">
   <section className="hp-combined hp-tilt" aria-labelledby="cmb-t">
    <div className="hp-combined__main">
@@ -75,7 +79,8 @@ export function CombinedSummary({data,onSeller,onOperations,onHistorical}:{data:
   <div className="hp-grid hp-grid--3-2">
    <Card title="Kontribusi per channel" icon="chart" id="mix" sub="Pilih dasar yang konsisten: satu sumber per channel.">
     <div className="hp-mixwrap">
-     <Donut ariaLabel="Porsi omzet per channel" center={<Rp v={data.total} animate/>} sub="Omzet tercatat" segments={sorted.map((c,i)=>({key:c.kind+"/"+c.label,label:name(c),value:Math.max(0,c.amount??0),className:`s-c${(i%8)+1}`}))}/>
+     {donutOk?<Donut ariaLabel="Porsi omzet per channel" center={<Rp v={data.total} animate/>} sub={partial?"Tercatat · belum final":"Omzet tercatat"} segments={slices.map(({c,i})=>({key:c.kind+"/"+c.label,label:name(c),value:c.amount,className:`s-c${(i%8)+1}`}))}/>
+      :<div className="hp-mix__nochart" role="note"><Icon name="alert" size={20}/><b>Grafik porsi tidak digambar</b><span>{hasNegative?"Ada koreksi bernilai negatif.":"Jumlah channel belum sama dengan omzet tercatat."} Daftar nominal per channel tetap lengkap.</span></div>}
      <div>
       <div className="hp-mix__head" aria-hidden="true"><span>Channel</span><span>Omzet tercatat</span><span>Porsi</span></div>
       <ul className="hp-mix">{sorted.map((c,i)=>{const share=c.amount!=null&&data.total!=null&&data.total>0?c.amount/data.total*100:null;return <li key={c.kind+"/"+c.label} className={`s-c${(i%8)+1}`}>
@@ -99,7 +104,7 @@ export function CombinedSummary({data,onSeller,onOperations,onHistorical}:{data:
   <MonthlyKPITarget data={data}/>
   <Card title={`Tren ${periodDays<=31?"harian":"bulanan"}`} icon="chart" id="trend" sub="Komposisi omzet tercatat sepanjang periode.">
    {negative?<p className="hp-help hp-help--bad" role="alert">Ada koreksi bernilai negatif; gunakan Excel untuk angka tren lengkap.</p>:data.chart.length===0?<StateBlock state="empty" compact/>:
-    <StackedBars ariaLabel={`Komposisi omzet ${periodDays<=31?"harian":"bulanan"} per sumber`} format={rpCompact} labels={data.chart.map(d=>rangeLabel(d)+(incomplete(d)?"*":""))}
+    <StackedBars ariaLabel={`Komposisi omzet ${periodDays<=31?"harian":"bulanan"} per sumber`} format={rpCompact} fullFormat={money} partial={data.chart.map(incomplete)} labels={data.chart.map(d=>rangeLabel(d)+(incomplete(d)?"*":""))}
      series={([["marketplace","Marketplace","s-teal"],["pos","POS WMS","s-shopee"],["direct","Website/WA","s-mint"],["bazar","Bazar iSeller","s-amber"],["store_history","Histori Store","s-slate"]] as const).map(([key,label,cls])=>({key,label,className:cls,values:data.chart.map(d=>d[key])}))}/>}
    <div className="hp-card__foot">
     <p className="hp-help">{data.chart.some(incomplete)?"* Cakupan sumber belum lengkap, bukan dianggap nol.":"Tren menunjukkan omzet tercatat, bukan angka audit."}<span className="hp-show-sm"> Geser untuk tanggal lainnya.</span></p>
@@ -107,7 +112,7 @@ export function CombinedSummary({data,onSeller,onOperations,onHistorical}:{data:
    </div>
   </Card>
   <footer className="hp-source hp-source--row">
-   <span>Sumber: payout iSeller, ledger POS WMS, laporan produk Bazar, histori Store iSeller hingga 19 Des 2026, Website/WhatsApp. Snapshot {stamp(data.as_of)}.</span>
+   <span>Sumber: payout iSeller, ledger POS WMS, laporan produk Bazar, histori Store iSeller hingga 19 Des 2026, Website/WhatsApp. Snapshot {stamp(data.as_of)}. Ketuk angka bergaris titik untuk melihat nominal lengkap.</span>
    <span className="hp-source__links"><button type="button" className="hp-chip-btn is-light" onClick={onHistorical}><Icon name="history" size={13}/>Histori iSeller</button></span>
   </footer>
  </div>

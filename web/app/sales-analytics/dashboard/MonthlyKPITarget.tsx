@@ -108,7 +108,7 @@ export default function MonthlyKPITarget({data}:{data:CombinedReport}){
    <div className="hp-chtable" role="table" aria-label="Performa per channel">
     <div className="hp-chtable__head" role="row">
      <span role="columnheader">Channel</span>
-     <span role="columnheader">Capaian terhadap target <i className="hp-chtable__scale"><em>0%</em><em>50%</em><em>100%</em></i></span>
+     <span role="columnheader">Capaian terhadap target <i className="hp-chtable__scale">{[0,50,100,125].map(v=><em key={v} style={{left:`${v/125*100}%`}}>{v}%</em>)}</i></span>
      <span role="columnheader" className="r">Aktual</span>
      <span role="columnheader" className="r">Target</span>
      <span role="columnheader" className="r">Selisih target</span>
@@ -125,7 +125,7 @@ export default function MonthlyKPITarget({data}:{data:CombinedReport}){
      </div>
     })}
    </div>
-   <div className="hp-legend hp-legend--bullet"><span><i className="hp-swatch is-band"/>Ambang 90%</span><span><i className="hp-swatch is-mark"/>Target 100%</span><span>Melebihi 100% · panjang bar dibatasi</span></div>
+   <div className="hp-legend hp-legend--bullet"><span><i className="hp-swatch is-band"/>Ambang 90%</span><span><i className="hp-swatch is-mark"/>Target 100%</span><span>Bar penuh = 125% · di atas itu diberi panah</span></div>
    {editing&&<div className="hp-linkrow"><Button variant="primary" icon="check" disabled={busy} onClick={()=>void save()}>Simpan target bulanan</Button></div>}
    <div className="hp-regular">
     <span className="hp-regular__t"><b>Total reguler</b><small>Tanpa clearance offline</small></span>

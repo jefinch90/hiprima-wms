@@ -105,15 +105,25 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, idBase }:
 
 /** Nilai rupiah ringkas dengan nilai lengkap pada tooltip & screen reader. */
 export function Rp({ v, className = '', animate }: { v: number | null | undefined; className?: string; animate?: boolean }) {
+  const [open, setOpen] = useState(false);
   const full = rpFull(v);
-  if (animate) return <RpCount v={v} className={className} full={full} />;
-  return <span className={`hp-num ${className}`} title={full} aria-label={full}>{rpCompact(v)}</span>;
+  if (v === null || v === undefined || Number.isNaN(v)) return <span className={`hp-num ${className}`} title={full} aria-label={full}>{rpCompact(v)}</span>;
+  const toggle = () => setOpen((o) => !o);
+  // Ketuk / Enter / Spasi menampilkan nominal lengkap di tempat (tanpa tooltip yang bisa terpotong di HP).
+  return (
+    <span role="button" tabIndex={0} className={`hp-num hp-rp ${open ? 'is-full' : ''} ${className}`} title={open ? 'Tampilkan ringkas' : full}
+      aria-label={full} aria-pressed={open}
+      onClick={(e) => { e.stopPropagation(); toggle(); }}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); toggle(); } }}>
+      {open ? full : animate ? <RpCount v={v} /> : rpCompact(v)}
+    </span>
+  );
 }
 
-/** Varian Rp dengan angka menghitung naik. aria-label tetap nilai akhir. */
-function RpCount({ v, className, full }: { v: number | null | undefined; className: string; full: string }) {
+/** Angka ringkas yang menghitung naik. aria-label tetap nilai akhir (di elemen induk). */
+function RpCount({ v }: { v: number }) {
   const shown = useCountUp(v);
-  return <span className={`hp-num ${className}`} title={full} aria-label={full}>{rpCompact(shown == null ? v : Math.round(shown))}</span>;
+  return <>{rpCompact(shown == null ? v : Math.round(shown))}</>;
 }
 
 export function Kpi({ label, value, hint, badge, tone, big }: {
