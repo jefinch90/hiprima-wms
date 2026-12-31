@@ -340,6 +340,7 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
     {label:"Ringkasan Finance",href:"/finance/",visible:true,exact:true},
     {label:"Pusat Tindakan",href:"/action-center/",visible:true},
     {label:"Audit Penjualan",href:"/finance-audit/",visible:true},
+    {label:"Impor Marketplace",href:"/finance/marketplace-import/",visible:true},
     {label:"Riwayat Transaksi",href:"/finance/transactions/",visible:true},
     {label:"Analisis Penjualan",href:"/finance/sales/",visible:true},
     {label:"Valuasi & Stok",href:"/finance/stock/",visible:true},

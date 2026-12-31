@@ -18,6 +18,7 @@ const money=(x:unknown)=>x==null?"Belum tercatat":"Rp"+number(x);
 const str=(x:unknown)=>x==null?"—":String(x);
 const day=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const cards=[
+ {title:"Impor Marketplace",desc:"Unggah laporan asli seller center; validasi otomatis.",link:"/finance/marketplace-import/",label:"Impor laporan",icon:Download,write:true},
  {title:"Audit & Rekonsiliasi",desc:"Cocokkan kas, EDC, QRIS, transfer dan unggah bukti.",link:"/finance-audit/",label:"Mulai audit",icon:ClipboardCheck,write:true},
  {title:"Riwayat Transaksi",desc:"Detail struk, void, retur, GIFT dan diskon.",link:"/finance/transactions/",label:"Lihat transaksi",icon:FileText},
  {title:"Analisis Penjualan",desc:"Omzet bersih, HPP historis, laba dan margin.",link:"/finance/sales/",label:"Lihat laporan",icon:ChartNoAxesCombined},
@@ -28,6 +29,7 @@ const cards=[
 const matrix=[
  ["Pusat Tindakan","Perkara Finance saja","Tindak lanjuti audit"],
  ["Audit Penjualan","Reguler & Event","Catat audit & bukti"],
+ ["Impor Marketplace","Settlement dan Ads Shopee","Unggah dan validasi"],
  ["Riwayat transaksi","Struk, void/retur, promo","Baca-saja"],
  ["Analisis Penjualan","Omzet, HPP, laba/margin","Baca-saja"],
  ["Valuasi & Stok","Utama, Store, Event","Baca-saja"],
@@ -79,7 +81,7 @@ export default function FinanceWorkspace({view}:{view:FinanceView}){
  <section className="fw-hero"><div><span>FOKUS HARI INI</span><h2>Mulai pemeriksaan shift</h2><p>Cocokkan transaksi POS dengan kas fisik dan bukti pembayaran. Event dan Reguler tetap terpisah.</p><Link href="/finance-audit/" className="fw-hero-btn">Buka Audit Penjualan <ArrowRight size={17}/></Link></div><ClipboardCheck aria-hidden size={102} strokeWidth={1.2}/></section>
  <div className="fw-title"><h2>Perlu perhatian</h2><button className="fw-btn" onClick={refresh} disabled={alertLoading}><RefreshCw size={14}/> Muat ulang</button></div>
  {alertLoading?<div className="fw-panel">Memeriksa tugas Finance…</div>:alertError||alertData?.failures.includes("Audit Finance")?<div className="fw-warn">Tugas belum berhasil diperiksa.</div>:alerts.length?<div className="fw-alerts">{alerts.slice(0,6).map(x=><Link key={x.id} href={x.href} className="fw-alert"><AlertTriangle size={24}/><div><b>{x.title}</b><p>{x.detail}</p></div><ArrowRight size={15}/></Link>)}</div>:<div className="fw-panel">Tidak ada tugas Finance yang perlu ditindaklanjuti.</div>}
- <div className="fw-title"><h2>Menu kerja Finance</h2><span>6 menu inti</span></div><div className="fw-grid">{cards.map(c=><Link key={c.title} href={c.link} className="fw-card"><div className="fw-cardtop"><span className="fw-icon"><c.icon size={22}/></span><span className="fw-badge">{c.write?"AUDIT":"BACA-SAJA"}</span></div><h3>{c.title}</h3><p>{c.desc}</p><span className="fw-link">{c.label}<ArrowRight size={15}/></span></Link>)}</div>
+ <div className="fw-title"><h2>Menu kerja Finance</h2><span>7 menu inti</span></div><div className="fw-grid">{cards.map(c=><Link key={c.title} href={c.link} className="fw-card"><div className="fw-cardtop"><span className="fw-icon"><c.icon size={22}/></span><span className="fw-badge">{c.write?"AUDIT":"BACA-SAJA"}</span></div><h3>{c.title}</h3><p>{c.desc}</p><span className="fw-link">{c.label}<ArrowRight size={15}/></span></Link>)}</div>
  {access.owner&&<Link className="fw-btn" href="/finance/access/">Kelola role Finance <ArrowRight size={16}/></Link>}</>:view==="access"?<>
  <section className="fw-panel"><h2>Pengaturan Role Finance</h2><p>Pilih akun aktif. Hak gudang sebelumnya dilepas hanya bila Owner menyimpan perubahan. Akun dengan shift atau penugasan kasir Event aktif ditolak.</p><div className="fw-filters"><label>Pilih akun<select value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Pilih akun</option>{accounts.map(a=><option key={a.id} value={a.id}>{a.name||"Akun"} · {a.role}</option>)}</select></label><button className="fw-primary" disabled={!target||busy} onClick={()=>saveRole()}>{target?.role==="finance"?"Aktifkan akses Finance":"Simpan role & akses"}</button>{target?.role==="finance"&&<button className="fw-btn" disabled={busy} onClick={()=>saveRole(true)}>Cabut ke Viewer</button>}</div>{status&&<p role="status">{status}</p>}</section>
  <div className="fw-title"><h2>Matriks hak akses</h2></div><div className="fw-tablewrap"><table className="fw-table"><thead><tr><th>Modul</th><th>Lihat / Export</th><th>Aksi</th></tr></thead><tbody>{matrix.map((x,i)=><tr key={x[0]}><td><b>{x[0]}</b><p>{x[1]}</p></td><td>{i===7?"Tidak":"✓ Ya"}</td><td>{x[2]}</td></tr>)}</tbody></table></div></>:<>
