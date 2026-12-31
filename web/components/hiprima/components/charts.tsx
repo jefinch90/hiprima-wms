@@ -32,33 +32,42 @@ export function Gauge({ value, size = 220, label = 'Pencapaian', countKey }: { v
 
 
 /** Donat bersegmen dengan total di tengah. Nilai segmen dibaca dari props, tidak dihitung ulang. */
-export function Donut({ segments, center, sub, size = 168, ariaLabel }: {
+export function Donut({ segments, center, sub, size = 168, ariaLabel, countKey }: {
   segments: { key: string; label: string; value: number | null; className: string }[]; center: ReactNode; sub?: ReactNode; size?: number; ariaLabel: string;
+  /** pengenal stabil untuk melanjutkan segmen dari nilai sebelumnya setelah ganti periode; bawaan dari ariaLabel */ countKey?: string;
 }) {
   const total = segments.reduce((a, x) => a + (x.value ?? 0), 0) || 1;
   const r = 70, c = 2 * Math.PI * r, gap = segments.length > 1 ? 6 : 0;
   const starts = segments.map((_, i) => segments.slice(0, i).reduce((a, x) => a + ((x.value ?? 0) / total) * c, 0));
-  // Segmen tergambar dari 0 ke penuh dengan waktu dan aturan yang sama dengan angka tengah (useCountUp):
-  // mulai saat donut benar-benar dilihat, bukan saat dipasang. Setelah penuh, perubahan data bergeser halus.
-  const box = useRef<HTMLElement>(null);
-  const prog = useCountUp(1, box, 900) ?? 1;
-  const segStyle = prog >= 1 ? { animation: 'none', transition: 'stroke-dasharray .6s ease, stroke-dashoffset .6s ease' } : { animation: 'none', transition: 'none' };
+  // Tiap segmen beranimasi dengan useCountUp yang sama seperti angka tengah: mulai saat donut benar-benar dilihat,
+  // dan saat periode berganti lanjut dari panjang/posisi sebelumnya (ingatan per layar), bukan dari ring kosong.
+  const memBase = 'donut:' + (countKey ?? ariaLabel);
   return (
-    <figure ref={box} className="hp-donut" style={{ width: size, height: size }} role="img" aria-label={ariaLabel}>
+    <figure className="hp-donut" style={{ width: size, height: size }} role="img" aria-label={ariaLabel}>
       <svg viewBox="0 0 180 180" aria-hidden="true">
         <circle cx="90" cy="90" r={r} className="hp-donut__track" />
         {segments.map((x, i) => {
           const len = ((x.value ?? 0) / total) * c;
           const round = len > gap + 18;
-          const seg = Math.max(len - gap - (round ? 16 : 0), 0.5) * prog;
-          const off = (starts[i] + (round ? 8 : 0)) * prog;
-          return <circle key={x.key} cx="90" cy="90" r={r} className={`hp-donut__seg ${x.className}`} style={{ ['--i' as string]: i, strokeLinecap: round && prog > .08 ? 'round' : 'butt', opacity: prog > 0 ? 1 : 0, ...segStyle }}
-            strokeDasharray={`${seg} ${c}`} strokeDashoffset={-off} transform="rotate(-90 90 90)" />;
+          const seg = Math.max(len - gap - (round ? 16 : 0), 0.5);
+          const off = starts[i] + (round ? 8 : 0);
+          return <DonutSeg key={x.key} r={r} c={c} seg={seg} off={off} round={round} className={x.className} memKey={memBase + ':' + x.key} />;
         })}
       </svg>
       <figcaption><b>{center}</b>{sub && <small>{sub}</small>}</figcaption>
     </figure>
   );
+}
+
+/** Satu segmen donut: panjang dan posisi dianimasikan bersama (sekali per data, saat terlihat, lanjut dari nilai sebelumnya). */
+function DonutSeg({ r, c, seg, off, round, className, memKey }: { r: number; c: number; seg: number; off: number; round: boolean; className: string; memKey: string }) {
+  // Dua elemen diamati (g dan circle) karena pengamat visibilitas mencatat satu hook per elemen.
+  const g = useRef<SVGGElement>(null), el = useRef<SVGCircleElement>(null);
+  const len = useCountUp(seg, g, 900, memKey + ':len') ?? seg;
+  const pos = useCountUp(off, el, 900, memKey + ':off') ?? off;
+  return <g ref={g}><circle ref={el} cx="90" cy="90" r={r} className={`hp-donut__seg ${className}`}
+    style={{ strokeLinecap: round && len > 2 ? 'round' : 'butt', opacity: len > 0.05 ? 1 : 0, animation: 'none', transition: 'none' }}
+    strokeDasharray={`${len} ${c}`} strokeDashoffset={-pos} transform="rotate(-90 90 90)" /></g>;
 }
 
 /** Bullet bar: isi = pencapaian, garis = target 100%. Tanpa target → bar netral, bukan 0%. */
