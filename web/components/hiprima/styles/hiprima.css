@@ -1313,3 +1313,16 @@ button.hp-viewnav__item:hover { transform: translateY(-1px); box-shadow: 0 12px 
 .hp-mix__nochart b { color: var(--ink); font-size: 13.5px; }
 .hp-mix__nochart svg { color: var(--warn); }
 @container hp (max-width: 720px) { .hp-mix__nochart { width: 100%; min-height: 0; } }
+/* Integrasi WMS: Audit & Impor (form impor payout live) */
+.hp-check { display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; cursor: pointer; }
+.hp-check input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--teal-700); flex: none; }
+.hp-import__footers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@container hp (max-width: 720px) { .hp-import__footers { grid-template-columns: 1fr; } }
+.hp-app .hp-input-text { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--card); font-size: 16px; font-variant-numeric: tabular-nums; }
+label.hp-btn { cursor: pointer; } label.hp-btn.is-disabled { opacity: .5; pointer-events: none; }
+a.hp-linkcard { color: inherit; text-decoration: none; }
+.hp-tab:disabled { cursor: not-allowed; opacity: .6; }
+.hp-mini.is-warn { background: var(--warn-bg); border-color: #f0dcaf; }
+.hp-mini .hp-lbl svg { vertical-align: -2px; }
+.hp-card > .hp-kpi2 { margin-top: 4px; }
+.hp-card > .hp-alert, .hp-card > .hp-help { margin-top: 12px; }

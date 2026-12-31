@@ -78,15 +78,15 @@ export function Segmented<T extends string>({ options, value, onChange, label, o
 }
 
 /** Tab utama (role=tablist) dengan panah kiri/kanan. */
-export function Tabs<T extends string>({ tabs, value, onChange, label, idBase }: {
-  tabs: { id: T; label: string; icon?: IconName; sub?: string }[]; value: T; onChange: (v: T) => void; label: string; idBase: string;
+export function Tabs<T extends string>({ tabs, value, onChange, label, idBase, disabled }: {
+  tabs: { id: T; label: string; icon?: IconName; sub?: string }[]; value: T; onChange: (v: T) => void; label: string; idBase: string; disabled?: boolean;
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   return (
     <div className="hp-tabs" role="tablist" aria-label={label}>
       {tabs.map((t, i) => (
         <button key={t.id} ref={(el) => { refs.current[i] = el; }} role="tab" type="button" id={`${idBase}-tab-${t.id}`}
-          aria-controls={`${idBase}-panel-${t.id}`} aria-selected={t.id === value} tabIndex={t.id === value ? 0 : -1}
+          aria-controls={`${idBase}-panel-${t.id}`} aria-selected={t.id === value} tabIndex={t.id === value ? 0 : -1} disabled={disabled}
           className={`hp-tab ${t.id === value ? 'is-on' : ''}`} onClick={() => onChange(t.id)}
           onKeyDown={(e) => {
             const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
