@@ -68,6 +68,7 @@
 .mv-root .mv-table .mv-c-qty { font-variant-numeric: tabular-nums; }
 .mv-root .mv-table .mv-c-qty.is-in { color: var(--mv-in); }
 .mv-root .mv-table .mv-c-qty.is-out { color: var(--mv-out); }
+.mv-root .mv-table .mv-c-qty.is-neutral { color: var(--mv-ink-2); }
 .mv-root .mv-table tbody tr { transition: background .15s ease; }
 .mv-root .mv-table tbody tr:hover { background: rgba(94, 234, 212, .07); }
 .mv-root .mv-pager { padding: 12px 18px; }

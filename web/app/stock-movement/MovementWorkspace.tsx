@@ -94,6 +94,10 @@ const movementLabels: Record<string, string> = {
   return_out: "Retur Keluar",
 };
 
+const qtyToneIn = new Set(["opening", "inbound", "adjustment_in", "return_in"]);
+const qtyToneOut = new Set(["outbound", "adjustment_out", "return_out"]);
+const qtyTone = (type: string) => qtyToneIn.has(type) ? "is-in" : qtyToneOut.has(type) ? "is-out" : "is-neutral";
+
 const movementPageSize = 500;
 const outboundFilterLabels = {sale:"Penjualan",non_sale:"Non-penjualan",unknown:"Belum terklasifikasi"} as const;
 const tabLabels: Record<MovementTab, string> = {
@@ -967,7 +971,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
             <section className={`mv-filterbox mb-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 ${filtersOpen ? "is-open" : ""}`}>
               {/* HP: filter bisa dibuka-tutup; desktop selalu tampil sebagai satu bar ringkas. */}
               <button type="button" className="mv-filtertoggle" aria-expanded={filtersOpen} aria-controls="mv-filter-form" onClick={() => setFiltersOpen((v) => !v)}>
-                <span>Filter{(() => { const n = [filters.search, filters.type, filters.reference, filters.salesChannel, filters.outbound, filters.dateFrom, filters.dateTo].filter(Boolean).length + (warehouseId ? 1 : 0); return n ? ` · ${n} aktif` : ""; })()}</span>
+                <span>Filter{(() => { const n = [effectiveFilters.search, effectiveFilters.type, effectiveFilters.reference, effectiveFilters.salesChannel, effectiveFilters.outbound, effectiveFilters.dateFrom, effectiveFilters.dateTo].filter(Boolean).length + (warehouseId ? 1 : 0); return n ? ` · ${n} aktif` : ""; })()}</span>
                 <span aria-hidden="true" className="mv-filtertoggle__caret">▾</span>
               </button>
               <form
@@ -1266,7 +1270,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                               {movement.product_code}
                             </div>
                           </td>
-                          <td className={`mv-c-qty px-3 py-4 text-right font-bold ${Number(movement.quantity) < 0 ? "is-out" : Number(movement.quantity) > 0 ? "is-in" : ""}`} data-l="Qty">
+                          <td className={`mv-c-qty px-3 py-4 text-right font-bold ${qtyTone(movement.movement_type)}`} data-l="Qty">
                             {formatNumber(movement.quantity)}
                           </td>
                           <td className="mv-c-move break-words px-3 py-4" data-l="Pergerakan">
