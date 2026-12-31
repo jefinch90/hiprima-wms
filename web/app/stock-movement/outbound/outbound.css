@@ -1,0 +1,131 @@
+/* Barang Keluar: tahap 1 layout, same pattern as Barang Masuk. Scoped to the
+   outbound page root (id + class so these rules win over the page's inline
+   compact styles). Layout follows the content width (container query), so a
+   pinned sidebar is accounted for. Display only. */
+#hiprima-outbound-compact.ob-root {
+  --ob-ink: #0f2e2b; --ob-ink-2: #3d5a56; --ob-ink-3: #6b817d;
+  --ob-line: #dfe8e5; --ob-teal: #0f6e60; --ob-teal-900: #0b4a43; --ob-mint: #e7f6f1;
+  background: #f6faf8;
+  container-type: inline-size; container-name: outbound;
+}
+#hiprima-outbound-compact.ob-root .ob-wrap { max-width: 1680px; gap: 12px; }
+
+/* Header */
+#hiprima-outbound-compact.ob-root .outbound-header {
+  border-radius: 20px; background: linear-gradient(120deg, #0b3b36 0%, #0f5249 55%, #0b3b36 100%) !important;
+  box-shadow: 0 18px 40px -30px rgba(4, 47, 43, .8);
+}
+#hiprima-outbound-compact.ob-root .outbound-header p:first-child { color: #a7f3d0 !important; letter-spacing: .14em; }
+
+/* Sections */
+#hiprima-outbound-compact.ob-root .outbound-document,
+#hiprima-outbound-compact.ob-root .outbound-search,
+#hiprima-outbound-compact.ob-root .ob-picking,
+#hiprima-outbound-compact.ob-root .ob-daily { border-radius: 18px; border-color: var(--ob-line); box-shadow: 0 12px 30px -28px rgba(4, 47, 43, .55); }
+#hiprima-outbound-compact.ob-root .ob-picking,
+#hiprima-outbound-compact.ob-root .ob-daily { padding: 14px 18px; }
+#hiprima-outbound-compact.ob-root .ob-picking h2,
+#hiprima-outbound-compact.ob-root .ob-daily h2 { font-size: 16px; }
+#hiprima-outbound-compact.ob-root .outbound-fields label,
+#hiprima-outbound-compact.ob-root .outbound-fields > div { font-size: 13px !important; color: var(--ob-ink-2); }
+#hiprima-outbound-compact.ob-root .outbound-document input,
+#hiprima-outbound-compact.ob-root .outbound-document select,
+#hiprima-outbound-compact.ob-root .outbound-search input { border-radius: 12px; border-color: #cfdcd8; }
+#hiprima-outbound-compact.ob-root .outbound-find:not(:disabled) { background: var(--ob-teal); border-radius: 12px; }
+
+/* Basket panel */
+#hiprima-outbound-compact.ob-root .out-premium { border-radius: 18px; background: #f1f6f4; border-color: var(--ob-line); }
+#hiprima-outbound-compact.ob-root .out-premium .op-head { border-radius: 14px; background: linear-gradient(120deg, #0b3b36, #0f5249); }
+#hiprima-outbound-compact.ob-root .out-premium .op-metric,
+#hiprima-outbound-compact.ob-root .out-premium .op-panel { border-radius: 14px; border-color: var(--ob-line); }
+#hiprima-outbound-compact.ob-root .out-premium .op-scroll { border-radius: 12px; }
+#hiprima-outbound-compact.ob-root .out-premium .op-filter { border-radius: 999px; }
+#hiprima-outbound-compact.ob-root .out-premium .op-search { border-radius: 12px; }
+#hiprima-outbound-compact.ob-root .out-premium .op-actions { background: #f1f6f4; }
+#hiprima-outbound-compact.ob-root .out-premium .op-buttons button { border-radius: 12px; }
+#hiprima-outbound-compact.ob-root .out-premium .op-post:not(:disabled) { background: var(--ob-teal); }
+/* Qty field fits 6 digits */
+#hiprima-outbound-compact.ob-root .out-premium .op-qty input { width: 68px; }
+
+/* With "Detail tambahan" open the basket has two more columns (order, note):
+   give them a fixed share and narrow the product name, so rack and remaining
+   stock stay readable. */
+@media (min-width: 801px) {
+  #hiprima-outbound-compact.ob-root .out-premium .op-grid:has(th:nth-child(9)) th:nth-child(1) { width: 12%; }
+  #hiprima-outbound-compact.ob-root .out-premium .op-grid:has(th:nth-child(9)) th:nth-child(2) { width: 13%; }
+  #hiprima-outbound-compact.ob-root .out-premium .op-grid:has(th:nth-child(9)) th:nth-child(4) { width: 8%; }
+  #hiprima-outbound-compact.ob-root .out-premium .op-grid:has(th:nth-child(9)) th:nth-child(5) { width: 125px; }
+  #hiprima-outbound-compact.ob-root .out-premium .op-grid:has(th:nth-child(9)) th:nth-child(7),
+  #hiprima-outbound-compact.ob-root .out-premium .op-grid:has(th:nth-child(9)) th:nth-child(8) { width: 11%; }
+}
+
+/* Wide content: transaction + search on the left, basket on the right. Only
+   when the basket still gets ~880px, so quantities and labels stay readable. */
+@container outbound (min-width: 1300px) {
+  #hiprima-outbound-compact.ob-root .ob-wrap { grid-template-columns: minmax(360px, 400px) minmax(0, 1fr); align-items: start; }
+  #hiprima-outbound-compact.ob-root .ob-wrap > * { grid-column: 1 / -1; }
+  #hiprima-outbound-compact.ob-root .ob-wrap > .outbound-form { grid-column: 1; }
+  #hiprima-outbound-compact.ob-root .ob-wrap > .out-premium { grid-column: 2; }
+  #hiprima-outbound-compact.ob-root .outbound-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #hiprima-outbound-compact.ob-root .outbound-search .outbound-search-row { grid-template-columns: minmax(0, 1fr); }
+  #hiprima-outbound-compact.ob-root .outbound-search .outbound-qc { grid-column: 1 / -1; }
+  #hiprima-outbound-compact.ob-root .outbound-search .outbound-qc-switch { flex: 1; }
+  #hiprima-outbound-compact.ob-root .outbound-search button.outbound-qc-option { flex: 1; }
+}
+@container outbound (min-width: 1600px) {
+  #hiprima-outbound-compact.ob-root .ob-wrap { grid-template-columns: minmax(400px, 460px) minmax(0, 1fr); }
+}
+
+/* HP: the qty field keeps room for 6 digits beside the − / + buttons */
+@media (max-width: 800px) {
+  #hiprima-outbound-compact.ob-root .out-premium .op-qty { max-width: 100%; gap: 3px; }
+  #hiprima-outbound-compact.ob-root .out-premium .op-qty input { width: 66px; min-width: 66px; padding: 0 2px !important; }
+  #hiprima-outbound-compact.ob-root .out-premium .op-step { width: 34px; height: 44px; }
+}
+
+/* ===== Tahap 1 effects (StockFx) and full-check fixes ===== */
+#hiprima-outbound-compact.ob-root .ob-phase[data-live] { background: #a7f3d0 !important; color: #0b4a43 !important; }
+#hiprima-outbound-compact.ob-root .outbound-header.sfx-band { z-index: 25; }
+/* Metric values: count-up number keeps the value style, not the small label style */
+#hiprima-outbound-compact.ob-root .out-premium .op-metric strong .sfx-num { display: inline; font-size: inherit; color: inherit; line-height: inherit; font-weight: inherit; }
+/* Loading: tahap 1 shimmer for the daily recap summary */
+#hiprima-outbound-compact.ob-root .ob-daily-sum[data-loading] { color: transparent; height: 18px; max-width: 260px; border-radius: 8px;
+  background: linear-gradient(90deg, #e7efec, #f8faf9, #e7efec); background-size: 200% 100%; animation: sfx-shine 1.2s linear infinite; }
+/* Buttons: soft shadow on hover */
+#hiprima-outbound-compact.ob-root :is(.outbound-find, .op-buttons button, .ob-picking button, .ob-daily button, .outbound-header :is(a, button)) { transition: box-shadow .2s ease, filter .2s ease; }
+#hiprima-outbound-compact.ob-root :is(.outbound-find, .op-buttons button, .ob-picking button, .ob-daily button, .outbound-header :is(a, button)):not(:disabled):hover { box-shadow: 0 8px 18px -12px rgba(11, 74, 67, .6); filter: brightness(1.04); }
+/* Shrunk header on scroll: one row, title 19px (beats the inline 26px !important) */
+#hiprima-outbound-compact.ob-root[data-sfx-scrolled] .outbound-header { padding-top: 10px !important; padding-bottom: 10px !important; }
+#hiprima-outbound-compact.ob-root[data-sfx-scrolled] .outbound-header > div { flex-wrap: nowrap; align-items: center; }
+#hiprima-outbound-compact.ob-root[data-sfx-scrolled] .outbound-header h1 { font-size: 19px !important; margin-top: 0 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Touch targets: at least 44 px on touch-size screens */
+@media (max-width: 1023.98px) {
+  #hiprima-outbound-compact.ob-root .outbound-header :is(a, button) { min-height: 44px !important; }
+  #hiprima-outbound-compact.ob-root .out-premium .op-filter { min-height: 44px; padding-left: 12px; padding-right: 12px; }
+  #hiprima-outbound-compact.ob-root .outbound-search .wms-search-field > .wms-search-clear { width: 44px; height: 44px !important; min-height: 44px !important; }
+  #hiprima-outbound-compact.ob-root .out-premium .op-detail summary { min-height: 44px; display: flex; align-items: center; }
+  #hiprima-outbound-compact.ob-root .out-premium .op-remove { width: 44px; height: 44px; }
+  #hiprima-outbound-compact.ob-root .outbound-document button.text-xs { min-height: 44px; }
+}
+@media (max-width: 800px) {
+  /* Qty gets its own full row on the card so 44 px − / + buttons and a 6-digit value fit */
+  #hiprima-outbound-compact.ob-root .out-premium .op-grid td[data-label="Qty"] { grid-column: 1 / -1; }
+  #hiprima-outbound-compact.ob-root .out-premium .op-qty { display: flex; width: 100%; max-width: 260px; }
+  #hiprima-outbound-compact.ob-root .out-premium .op-qty input { flex: 1 1 auto; width: auto; min-width: 72px; }
+  #hiprima-outbound-compact.ob-root .out-premium .op-step { width: 44px; height: 44px; flex: none; }
+}
+/* HP, header shrunk: compact status pill, icon-only Muat ulang and Kembali (44 px) */
+@media (max-width: 640px) {
+  #hiprima-outbound-compact.ob-root[data-sfx-scrolled] .outbound-header { padding-left: 14px !important; padding-right: 10px !important; }
+  #hiprima-outbound-compact.ob-root[data-sfx-scrolled] .outbound-header > div > div:last-child > div { flex-wrap: nowrap; gap: 6px; }
+  #hiprima-outbound-compact.ob-root[data-sfx-scrolled] .outbound-header .ob-phase { padding: 5px 9px; font-size: 11px; }
+  #hiprima-outbound-compact.ob-root[data-sfx-scrolled] .outbound-header :is(a, button) { font-size: 0 !important; width: 44px; padding: 0 !important; justify-content: center; display: inline-flex; align-items: center; }
+  #hiprima-outbound-compact.ob-root[data-sfx-scrolled] .outbound-header :is(a, button) svg { margin: 0 !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #hiprima-outbound-compact.ob-root .ob-daily-sum[data-loading] { animation: none; }
+}
+@media (max-width: 640px) {
+  /* Shrunk header keeps status and Kembali; Muat ulang stays in the full header at the top */
+  #hiprima-outbound-compact.ob-root[data-sfx-scrolled] .outbound-header button { display: none !important; }
+}
