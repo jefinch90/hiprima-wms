@@ -22,12 +22,21 @@ const updated=(s:string)=>new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',ti
 const periodLabel=(r:Row,weekly:boolean)=>r.from===r.to?day(r.from):weekly?day(r.from)+' – '+day(r.to):month(r.from);
 const settingsKey=(r:Detail)=>JSON.stringify([r.kind,r.product_id??null,r.name.trim()]);
 const label=(k:Detail['kind'])=>({individual:'Individual',group:'Grup',auto_total:'Otomatis · agregat',auto_detail:'Produk otomatis'}[k]);
-// Count-up KPI: berjalan saat kelompok KPI benar-benar terlihat di layar dan saat periode berubah ketika terlihat.
+// Count-up KPI: berjalan saat kelompok KPI benar-benar dilihat (sebagian besar terlihat dan gulir sudah berhenti), dan saat periode berubah ketika terlihat.
 // Bila periode berubah saat kelompok di luar layar, animasi ditunda sampai terlihat. Nilai akhir sama; null tetap —.
 const SeenCtx=createContext(true);
 function Seen({className,children}:{className:string;children:ReactNode}){
+ // Mulai hanya bila sebagian besar kelompok terlihat (≥60% kelompok, atau ≥60% tinggi layar untuk kelompok tinggi)
+ // dan pengguna sudah berhenti menggulir ±180 ms. Bila tergulir lewat sebelum berhenti, animasi tidak dimulai.
  const ref=useRef<HTMLDivElement>(null),[seen,setSeen]=useState(false);
- useEffect(()=>{const el=ref.current;if(!el)return;if(typeof IntersectionObserver==='undefined'){const t=setTimeout(()=>setSeen(true),0);return()=>clearTimeout(t)}const io=new IntersectionObserver(es=>es.forEach(e=>setSeen(e.isIntersecting&&e.intersectionRatio>=.35)),{threshold:[0,.35,.6,1]});io.observe(el);return()=>io.disconnect()},[]);
+ useEffect(()=>{const el=ref.current;if(!el)return;
+  if(typeof IntersectionObserver==='undefined'){const t=setTimeout(()=>setSeen(true),0);return()=>clearTimeout(t)}
+  let inView=false,timer:ReturnType<typeof setTimeout>|undefined;
+  const settle=()=>{clearTimeout(timer);if(inView)timer=setTimeout(()=>{if(inView)setSeen(true)},180)};
+  const io=new IntersectionObserver(es=>es.forEach(e=>{const vh=window.innerHeight||1;inView=e.isIntersecting&&(e.intersectionRatio>=.6||e.intersectionRect.height>=vh*.6);if(inView)settle();else{clearTimeout(timer);setSeen(false)}}),{threshold:[0,.2,.4,.6,.8,1]});
+  io.observe(el);window.addEventListener('scroll',settle,{passive:true,capture:true});
+  return()=>{io.disconnect();clearTimeout(timer);window.removeEventListener('scroll',settle,{capture:true})}
+ },[]);
  return <div ref={ref} className={className}><SeenCtx.Provider value={seen}>{children}</SeenCtx.Provider></div>;
 }
 function useSeenCountUp(target:number|null|undefined,duration=900){
