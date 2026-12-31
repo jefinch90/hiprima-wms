@@ -36,12 +36,12 @@ export function Badge({ tone = 'neutral', children, icon }: { tone?: 'neutral' |
   return <span className={`hp-badge hp-badge--t-${tone}`}>{icon && <Icon name={icon} size={13} />}{children}</span>;
 }
 
-export function Button({ children, icon, variant = 'ghost', onClick, disabled, title, type = 'button', ariaPressed, className = '' }: {
+export function Button({ children, icon, variant = 'ghost', onClick, disabled, title, type = 'button', ariaPressed, ariaLabel, className = '' }: {
   children?: ReactNode; icon?: IconName; variant?: 'primary' | 'ghost' | 'onDark' | 'quiet' | 'link'; onClick?: () => void; disabled?: boolean; title?: string;
-  type?: 'button' | 'submit'; ariaPressed?: boolean; className?: string;
+  type?: 'button' | 'submit'; ariaPressed?: boolean; ariaLabel?: string; className?: string;
 }) {
   return (
-    <button type={type} className={`hp-btn hp-btn--${variant} ${className}`} onClick={onClick} disabled={disabled} title={title} aria-pressed={ariaPressed}>
+    <button type={type} className={`hp-btn hp-btn--${variant} ${className}`} onClick={onClick} disabled={disabled} title={title} aria-label={ariaLabel} aria-pressed={ariaPressed}>
       {icon && <Icon name={icon} size={16} />}{children && <span>{children}</span>}
     </button>
   );

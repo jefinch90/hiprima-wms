@@ -1219,7 +1219,13 @@ button.hp-viewnav__item:hover { transform: translateY(-1px); box-shadow: 0 12px 
 .hp-scrolled .hp-screen > .hp-band { border-radius: 0 0 18px 18px; box-shadow: 0 -24px 0 0 #0b4a43, 0 18px 36px -20px rgba(4,47,43,.85); background: linear-gradient(120deg, #0b4a43, #11806f); }
 
 @container hp (max-width: 720px) {
-  .hp-scrolled .hp-band.hp-band--mp .hp-band__controls { display: none; }
+  .hp-scrolled .hp-band.hp-band--mp .hp-band__inner { flex-wrap: nowrap; align-items: center; }
+  .hp-scrolled .hp-band.hp-band--mp .hp-band__title { min-width: 0; }
+  .hp-scrolled .hp-band.hp-band--mp h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hp-scrolled .hp-band.hp-band--mp .hp-band__controls { width: auto; flex: none; gap: 6px; flex-wrap: nowrap; }
+  .hp-scrolled .hp-band.hp-band--mp .hp-band__controls > * { flex: none; }
+  .hp-scrolled .hp-band.hp-band--mp .hp-band__controls :is(.hp-btn, .hp-backlink) { width: 40px; min-width: 40px; min-height: 40px; height: 40px; padding: 0; justify-content: center; }
+  .hp-scrolled .hp-band.hp-band--mp .hp-band__controls :is(.hp-btn > span, .hp-band__btxt) { display: none; }
   .hp-scrolled .hp-screen > .hp-band { padding-top: 8px; padding-bottom: 8px; }
   .hp-scrolled .hp-band h1 { font-size: 17px; }
   .hp-scrolled .hp-band .hp-btn { min-height: 34px; padding: 0 10px; }
@@ -1380,3 +1386,19 @@ a.hp-linkcard { color: inherit; text-decoration: none; }
 .hp-adshead .hp-period { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 10px; }
 .hp-adshead .hp-period .hp-field { flex: 0 1 240px; }
 .hp-app .hp-help--block { display: block; }
+
+/* Distribusi biaya Ads: pilih bagian dan lihat nominal adalah dua kontrol terpisah */
+.s-rest { --c: #94a3b8; }
+.hp-dist__item { cursor: default; }
+.hp-dist__item.is-on { border-color: var(--teal-700); box-shadow: 0 0 0 2px var(--teal-700) inset; }
+.hp-dist__pick { display: grid; gap: 2px; text-align: left; width: 100%; padding: 0; margin: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: 8px; }
+.hp-dist__pick:focus-visible, .hp-curation__pick:focus-visible { outline: 2px solid var(--teal-700); outline-offset: 3px; }
+.hp-dist__pick small { color: var(--ink-3); font-size: 12px; }
+.hp-dist__pick:hover small, .hp-curation__pick:hover span { text-decoration: underline; }
+.hp-dist__amt { display: flex; gap: 6px; align-items: baseline; font-size: 12.5px; color: var(--ink-3); margin-top: 4px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.hp-dist__amt .hp-num { color: var(--ink); font-weight: 700; font-size: 14px; }
+.hp-dist__item--rest { border-style: dashed; background: transparent; }
+.hp-dist__item--rest .hp-dist__amt { border-top: 0; padding-top: 0; margin-top: 2px; }
+.hp-curation__pick { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 0; margin: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 6px; }
+/* Di bawah lg, toolbar WMS (sticky, tinggi ±62px) menutupi header layar; header ringkas menempel tepat di bawahnya. */
+@media (max-width: 1023.98px) { .hp-root .hp-screen > .hp-band { top: var(--hp-sticky-top, 62px); } }

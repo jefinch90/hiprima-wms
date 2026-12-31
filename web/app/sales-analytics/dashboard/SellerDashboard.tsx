@@ -53,8 +53,8 @@ export default function SellerDashboard({onBack,initialPeriod,onPeriodChange,act
    <span className="hp-band__icon" aria-hidden="true"><Icon name="store" size={22}/></span>
    <div className="hp-band__title"><p className="hp-eyebrow">Marketplace intelligence</p><h1>Analisis Marketplace</h1><p className="hp-band__lead">Penjualan, margin, iklan &amp; audit.</p></div>
    <div className="hp-band__controls">
-    <button type="button" className="hp-backlink hp-magnetic" onClick={onBack}><Icon name="back" size={16}/>Performa Penjualan</button>
-    {activeTab==='summary'&&<Button className="hp-magnetic" variant="onDark" icon="download" title="Excel semua akun" disabled={!data||busy} onClick={()=>void exportReport().catch(e=>setErr(String(e)))}><span className="hp-hide-sm">Excel semua akun</span><span className="hp-show-sm">Excel</span></Button>}
+    <button type="button" className="hp-backlink hp-magnetic" aria-label="Kembali ke Performa Penjualan" title="Kembali ke Performa Penjualan" onClick={onBack}><Icon name="back" size={16}/><span className="hp-band__btxt">Performa Penjualan</span></button>
+    {activeTab==='summary'&&<Button className="hp-magnetic" variant="onDark" icon="download" title="Excel semua akun" ariaLabel="Unduh Excel semua akun" disabled={!data||busy} onClick={()=>void exportReport().catch(e=>setErr(String(e)))}><span className="hp-hide-sm">Excel semua akun</span><span className="hp-show-sm">Excel</span></Button>}
    </div>
   </div></header>
   <Tabs idBase="mp" label="Analisis Marketplace" value={activeTab} disabled={posting} onChange={k=>onTabChange?.(k)} tabs={tabList}/>
