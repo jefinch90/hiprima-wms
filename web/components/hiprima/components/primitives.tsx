@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useRef, useState, type ReactNode, type KeyboardEvent, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type KeyboardEvent } from 'react';
 import { useCountUp } from '../lib/motion';
 import { Icon, type IconName } from './Icon';
 import type { DataQuality, LoadState } from '../types/viewModels';
@@ -107,8 +107,10 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, idBase, d
 export function Rp({ v, className = '', animate }: { v: number | null | undefined; className?: string; animate?: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
+  // Hook dipanggil selalu (tidak ikut dilepas saat nominal lengkap dibuka), jadi kembali ke ringkas tidak mengulang hitungan.
+  const shown = useCountUp(animate ? v : null, ref);
   const full = rpFull(v);
-  if (v === null || v === undefined || Number.isNaN(v)) return <span className={`hp-num ${className}`} title={full} aria-label={full}>{rpCompact(v)}</span>;
+  if (v === null || v === undefined || Number.isNaN(v)) return <span ref={ref} className={`hp-num ${className}`} title={full} aria-label={full}>{rpCompact(v)}</span>;
   const toggle = () => setOpen((o) => !o);
   // Ketuk / Enter / Spasi menampilkan nominal lengkap di tempat (tanpa tooltip yang bisa terpotong di HP).
   return (
@@ -116,15 +118,9 @@ export function Rp({ v, className = '', animate }: { v: number | null | undefine
       aria-label={full} aria-pressed={open}
       onClick={(e) => { e.stopPropagation(); toggle(); }}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); toggle(); } }}>
-      {open ? full : animate ? <RpCount v={v} host={ref} /> : rpCompact(v)}
+      {open ? full : animate ? rpCompact(shown == null ? v : Math.round(shown)) : rpCompact(v)}
     </span>
   );
-}
-
-/** Angka ringkas yang menghitung naik saat benar-benar dilihat. aria-label tetap nilai akhir (di elemen induk). */
-function RpCount({ v, host }: { v: number; host: RefObject<HTMLSpanElement | null> }) {
-  const shown = useCountUp(v, host);
-  return <>{rpCompact(shown == null ? v : Math.round(shown))}</>;
 }
 
 export function Kpi({ label, value, hint, badge, tone, big }: {
