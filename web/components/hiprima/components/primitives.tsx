@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useId, useRef, useState, type ReactNode, type KeyboardEvent } from 'react';
-import { useCountUp } from '../lib/motion';
+import { prefersReducedMotion, useCountUp } from '../lib/motion';
 import { Icon, type IconName } from './Icon';
 import type { DataQuality, LoadState } from '../types/viewModels';
 import { rpCompact, rpFull } from '../lib/format';
@@ -173,13 +173,27 @@ export function Drawer({ open, onClose, title, sub, children, footer }: {
   const closeRef = useRef(onClose);
   useEffect(() => { closeRef.current = onClose; });
   const tid = useId();
+  // Tutup dengan animasi keluar: tandai .is-closing ~180 ms, baru panggil onClose (isi drawer tetap utuh selama animasi).
+  // Reduced motion: langsung ditutup.
+  const [closing, setClosing] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const requestClose = useRef(() => {});
+  useEffect(() => {
+    requestClose.current = () => {
+      if (timer.current) return;
+      if (prefersReducedMotion()) { closeRef.current(); return; }
+      setClosing(true);
+      timer.current = setTimeout(() => { timer.current = undefined; setClosing(false); closeRef.current(); }, 180);
+    };
+  });
+  useEffect(() => () => clearTimeout(timer.current), []);
   useEffect(() => {
     if (!open) return;
     lastFocus.current = document.activeElement as HTMLElement;
     const el = ref.current;
     el?.querySelector<HTMLElement>('[data-autofocus], button')?.focus();
     const key = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') { e.stopPropagation(); closeRef.current(); }
+      if (e.key === 'Escape') { e.stopPropagation(); requestClose.current(); }
       if (e.key === 'Tab' && el) {
         const f = Array.from(el.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')).filter((x) => !x.hasAttribute('disabled'));
         if (!f.length) return;
@@ -193,15 +207,15 @@ export function Drawer({ open, onClose, title, sub, children, footer }: {
   }, [open]);
   if (!open) return null;
   return (
-    <div className="hp-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="hp-drawer" role="dialog" aria-modal="true" aria-labelledby={tid} ref={ref}>
+    <div className={`hp-overlay${closing ? ' is-closing' : ''}`} onMouseDown={(e) => { if (e.target === e.currentTarget) requestClose.current(); }}>
+      <div className="hp-drawer" role="dialog" aria-modal="true" aria-labelledby={tid} ref={ref} inert={closing || undefined}>
         <div className="hp-drawer__grip" aria-hidden="true" />
         <header className="hp-drawer__head">
           <div>
             <h2 id={tid} className="hp-drawer__title">{title}</h2>
             {sub && <div className="hp-drawer__sub">{sub}</div>}
           </div>
-          <Button icon="close" variant="quiet" onClick={onClose} title="Tutup (Esc)"><span className="hp-sr">Tutup</span></Button>
+          <Button icon="close" variant="quiet" onClick={() => requestClose.current()} title="Tutup (Esc)"><span className="hp-sr">Tutup</span></Button>
         </header>
         <div className="hp-drawer__body">{children}</div>
         {footer && <footer className="hp-drawer__foot">{footer}</footer>}

@@ -4,7 +4,7 @@ import {createClient} from '@/utils/supabase/client';
 import {Badge,Button,Card,Drawer,Field,QualityBadge,Rp,Segmented,StateBlock} from '@/components/hiprima/components/primitives';
 import {Donut} from '@/components/hiprima/components/charts';
 import {Icon} from '@/components/hiprima/components/Icon';
-import {useCountUp} from '@/components/hiprima/lib/motion';
+import {useCountUp,useGrow} from '@/components/hiprima/lib/motion';
 
 type Detail={n:number;name:string;kind:'individual'|'group'|'auto_total'|'auto_detail';product_id:string|null;status:string;spend:number;gmv:number;direct_gmv:number|null;conv:number;direct_conv:number|null;units:number;direct_units:number|null;impressions?:number;clicks?:number;impressions_display?:string;clicks_display?:string;ctr?:number;cart?:number|null;action?:string;recommendation?:string;why?:string;steps?:string[];evaluation?:string;target?:number;budget?:number;budget_unlimited?:boolean;settings_recent?:boolean;execution?:string};
 type Row={from:string;to:string;attributed_sales:number;spend:number;checked_at:string;native_csv_state:'verified'|'prepared'|'not_confirmed'|'ui_snapshot';source_file?:string;traffic_approx?:boolean;rolling?:boolean;range_snapshot?:boolean;composite?:boolean;orders?:number;seller_omzet:number|null;payout_covered_days:number;direct_sales?:number;impressions?:number;clicks?:number;conv?:number;direct_conv?:number;units?:number;direct_units?:number;campaigns?:Detail[];auto_details?:Detail[]};
@@ -45,7 +45,9 @@ function RoasChart({rows,focus,onSelect,weekly=false}:{rows:Row[];focus?:Row;onS
  const lab=(r:Row)=>r.from===r.to?r.from.slice(8)+' '+mshort(r.from):weekly?shortWeek(r):mshort(r.from)+(r.to.slice(8)!==String(new Date(Number(r.from.slice(0,4)),Number(r.from.slice(5,7)),0).getDate()).padStart(2,'0')?'*':'');
  const tip=hover,tipX=tip!=null?X(tip):0,tipSide=tip==null?'':tipX>W*.62?'is-right':tipX<W*.38?'is-left':'';
  const showVal=slot>=52;
- return <div className="hp-roas-box"><div className="hp-roas" ref={wrap}><div className="hp-roas__inner" style={{width:W}}>
+ // Batang ROAS tumbuh sekali per isi data saat grafik benar-benar dilihat (bukan saat dipasang).
+ const growRef=useRef<HTMLDivElement>(null),grow=useGrow(growRef,rows.map(r=>r.from+':'+r.spend+':'+r.attributed_sales+':'+r.direct_sales).join('|'));
+ return <div className="hp-roas-box" ref={growRef} data-grow={grow}><div className="hp-roas" ref={wrap}><div className="hp-roas__inner" style={{width:W}}>
   <svg width={W} height={H} role="group" aria-label={"Grafik tren ROAS dan ROAS langsung "+(weekly?"mingguan":"bulanan")} onMouseLeave={()=>setHover(null)}>
    {ticks.map(t=><g key={t}><line x1={L} x2={W-R} y1={Y(t)} y2={Y(t)} className="hp-chart__grid"/><text x={L-8} y={Y(t)+4} textAnchor="end" className="hp-chart__axis">{num(t,t%1===0?0:1)}×</text></g>)}
    {vals.map((v,i)=>{const selected=i===current,on=selected||hover===i;return <g key={v.r.from} className={`hp-chart__barg ${on?'is-on':''} ${selected?'is-sel':''}`}>

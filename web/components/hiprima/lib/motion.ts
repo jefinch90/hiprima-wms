@@ -47,8 +47,11 @@ function observer() {
   return io;
 }
 
-/** true selama elemen benar-benar dilihat (lihat aturan di atas); false saat keluar layar. */
-export function useSeenSettled(ref: RefObject<Element | null>): boolean {
+/**
+ * true selama elemen benar-benar dilihat (lihat aturan di atas); false saat keluar layar.
+ * `dep`: ubah nilainya bila elemen baru dipasang setelah komponen (mis. setelah data dimuat), supaya diamati ulang.
+ */
+export function useSeenSettled(ref: RefObject<Element | null>, dep?: unknown): boolean {
   const [seen, setSeen] = useState(false);
   useEffect(() => {
     const el = ref.current;
@@ -58,8 +61,26 @@ export function useSeenSettled(ref: RefObject<Element | null>): boolean {
     watches.set(el, { inView: false, set: setSeen });
     obs.observe(el);
     return () => { obs.unobserve(el); watches.delete(el); };
-  }, [ref]);
+  }, [ref, dep]);
   return seen;
+}
+
+/**
+ * Batang grafik tumbuh sekali per `key` (mis. periode atau isi data) saat wadahnya benar-benar dilihat
+ * (aturan useSeenSettled: terlihat dan scroll berhenti 180 ms), bukan saat dipasang.
+ * `ref` = wadah grafik; pasang hasilnya sebagai `data-grow`: "0" = batang belum tumbuh (skala 0), "1" = tumbuh.
+ * `key` berubah → kembali "0" lalu tumbuh lagi saat terlihat. Reduced motion: langsung "1" (final).
+ */
+export function useGrow(ref: RefObject<Element | null>, key: string): '0' | '1' {
+  // key ikut sebagai dep: wadah yang baru muncul setelah data dimuat tetap diamati.
+  const seen = useSeenSettled(ref, key), reduce = useReducedMotion();
+  const [grown, setGrown] = useState<string | null>(null);
+  useEffect(() => {
+    if (!seen || grown === key || typeof requestAnimationFrame === 'undefined') return;
+    const raf = requestAnimationFrame(() => setGrown(key));
+    return () => cancelAnimationFrame(raf);
+  }, [seen, grown, key]);
+  return reduce || grown === key ? '1' : '0';
 }
 
 /**

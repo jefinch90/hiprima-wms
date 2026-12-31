@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useCountUp } from '../lib/motion';
+import { useCountUp, useGrow } from '../lib/motion';
 import { achievementTone, pct, toneLabel, type Tone } from '../lib/format';
 
 /** Cincin progres (lingkaran penuh = 100%). Warna dari ambang omzet; status juga ditulis sebagai teks. */
@@ -61,8 +61,9 @@ export function Bullet({ value, hasTarget }: { value: number | null; hasTarget: 
   const max = 125;
   const w = value === null ? 0 : Math.min(value, max) / max * 100;
   const over = hasTarget && value !== null && value > max;
+  const box = useRef<HTMLDivElement>(null), grow = useGrow(box, `${hasTarget}:${value}`);
   return (
-    <div className={`hp-bullet hp-tone-${tone}`} aria-hidden="true">
+    <div ref={box} data-grow={grow} className={`hp-bullet hp-tone-${tone}`} aria-hidden="true">
       <div className="hp-bullet__band" style={{ width: `${90 / max * 100}%` }} />
       {hasTarget && <div className="hp-bullet__fill" style={{ width: `${w}%` }} />}
       {!hasTarget && <div className="hp-bullet__none" />}
@@ -202,6 +203,8 @@ export function StackedBars({ labels, series, format, fullFormat, partial, ariaL
   const spoken = fullFormat ?? format;
   const val = (v: number | null | undefined, f: (v: number | null) => string) => (v == null ? '—' : f(v));
   const totalText = (i: number, f: (v: number | null) => string) => (totals[i] == null ? 'belum tersedia' : f(totals[i]) + (partial?.[i] ? ' (parsial)' : ''));
+  // Batang tumbuh sekali per isi data (periode) saat grafik benar-benar dilihat.
+  const plot = useRef<HTMLDivElement>(null), grow = useGrow(plot, labels.join('|') + '#' + totals.join(','));
   return (
     <div className="hp-stack-chart" role="group" aria-label={ariaLabel}>
       <div className="hp-stack-chart__top">
@@ -211,7 +214,7 @@ export function StackedBars({ labels, series, format, fullFormat, partial, ariaL
         </div>
         {fullFormat && <button type="button" className="hp-chip-btn is-light hp-stack-chart__full" aria-pressed={full} onClick={() => setFull(!full)}>{full ? 'Tampilkan ringkas' : 'Nominal lengkap'}</button>}
       </div>
-      <div className="hp-stack-chart__plot">
+      <div className="hp-stack-chart__plot" ref={plot} data-grow={grow}>
         {labels.map((l, i) => (
           <button type="button" key={l + i} className={`hp-stack-chart__col ${hover === i ? 'is-on' : ''}`}
             onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(i)} onBlur={() => setHover(null)}

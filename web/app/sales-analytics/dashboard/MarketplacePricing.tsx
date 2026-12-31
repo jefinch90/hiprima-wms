@@ -1,8 +1,9 @@
 "use client";
-import {useEffect,useMemo,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {createClient} from '@/utils/supabase/client';
 import {Badge,Button,Card,Drawer,Field,Kpi,Pager,QualityBadge,Rp,Segmented,StateBlock} from '@/components/hiprima/components/primitives';
 import {Icon} from '@/components/hiprima/components/Icon';
+import {useGrow} from '@/components/hiprima/lib/motion';
 import PortfolioPricing from './PortfolioPricing';
 import NativeFeeSummary from './NativeFeeSummary';
 
@@ -85,9 +86,11 @@ function ActualMarketplacePricing({from,to,accountFilter,auditOnly=false}:{from:
  const marginPrecise=margin==null?'—':new Intl.NumberFormat('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2}).format(margin)+'%';
  const filteredView=data?.view===view&&data.account===account?data.rows:[];
  const productAvg=(r:Row)=>r.units_settled!=null&&r.units_settled>0&&r.seller!=null?r.seller/r.units_settled:null;
+ // Bar % cocok (audit) dan bar porsi omzet seller selesai tumbuh sekali per isi data saat terlihat.
+ const growKey=from+"~"+to+"~"+(data?.account??"")+"#"+(data?.summary?.seller_total??""),auditRef=useRef<HTMLDivElement>(null),sellerRef=useRef<HTMLDivElement>(null),auditGrow=useGrow(auditRef,growKey),sellerGrow=useGrow(sellerRef,growKey);
  if(auditOnly)return <section className="hp-stack" aria-label="Audit rekonsiliasi sumber">{error&&<div role="alert" className="hp-alert hp-alert--error"><Icon name="alert" size={18}/><div><b>{error}</b></div></div>}{busy&&<StateBlock state="loading" compact/>}{data&&<details className="hp-collapse hp-recon-wrap" open>
     <summary><Icon name="shield" size={16}/><b>Audit rekonsiliasi sumber<small>Selisih tidak menambah omzet · snapshot seluruh akun, bukan filter periode</small></b><Badge tone="warn">Lihat audit</Badge><Icon name="down" size={16} className="hp-collapse__caret"/></summary>
-    <div className="hp-collapse__body hp-stack">
+    <div className="hp-collapse__body hp-stack" ref={auditRef} data-grow={auditGrow}>
     {(data!.native_audit??[]).length===0?<StateBlock state="unavailable" compact title="Belum ada snapshot rekonsiliasi" message="Belum ada snapshot rekonsiliasi marketplace yang tersimpan."/>:(data!.native_audit??[]).map(a=>{const match=ratio(a.matched_orders,a.orders_total);return <div className="hp-recon" key={a.account}>
      <div className="hp-recon__head"><div><b>{a.account}</b><small>Tanggal cair: {day(a.release_from)} – {day(a.release_to)} · Order tahun {a.order_year}</small></div><Badge tone="good">{pct(match)} cocok</Badge></div>
      <div className="hp-meter hp-meter--light" aria-hidden="true"><i style={{width:(match??0)+'%'}}/></div>
@@ -110,7 +113,7 @@ function ActualMarketplacePricing({from,to,accountFilter,auditOnly=false}:{from:
   {error&&<div role="alert" className="hp-alert hp-alert--error"><Icon name="alert" size={18}/><div><b>{error}</b></div><Button variant="link" icon="refresh" onClick={()=>setRevision(x=>x+1)}>Coba ulang</Button></div>}
   {busy&&<StateBlock state="loading" compact/>}
   {!!s&&<><div className="hp-kpis hp-kpis--3col">
-    <div className="hp-kpi"><div className="hp-kpi__label"><span>Omzet seller sebelum fee</span></div><div className="hp-kpi__value"><Rp animate v={s.seller_total}/></div><div className="hp-meter hp-meter--light" aria-hidden="true"><i style={{width:Math.max(0,Math.min(100,ratio(s.settled_seller,s.seller_total)??0))+'%'}}/></div><div className="hp-kpi__hint">Omzet pesanan cair <Rp v={s.settled_seller}/> · Pending <Rp v={s.pending}/></div></div>
+    <div className="hp-kpi"><div className="hp-kpi__label"><span>Omzet seller sebelum fee</span></div><div className="hp-kpi__value"><Rp animate v={s.seller_total}/></div><div className="hp-meter hp-meter--light" aria-hidden="true" ref={sellerRef} data-grow={sellerGrow}><i style={{width:Math.max(0,Math.min(100,ratio(s.settled_seller,s.seller_total)??0))+'%'}}/></div><div className="hp-kpi__hint">Omzet pesanan cair <Rp v={s.settled_seller}/> · Pending <Rp v={s.pending}/></div></div>
     <Kpi tone="warn" label="Potongan aktual marketplace" value={<Rp animate v={s.deductions}/>} badge={<Badge tone="warn">{pct(feePct)} fee efektif</Badge>} hint={<>Dari omzet pesanan cair · Dana setoran aktual <Rp v={s.paid}/></>}/>
     <Kpi label="Margin aktual terverifikasi*" value={pct(margin)} hint={<><Rp v={s.matched_profit}/> laba setelah HPP &amp; fee · dasar omzet <Rp v={s.matched_seller}/> · {count(s.matched_units)} / {count(s.settled_units)} unit cair dengan HPP valid</>}/>
    </div>
