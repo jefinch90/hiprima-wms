@@ -40,19 +40,25 @@ function Seen({className,children}:{className:string;children:ReactNode}){
  return <div ref={ref} className={className}><SeenCtx.Provider value={seen}>{children}</SeenCtx.Provider></div>;
 }
 function useSeenCountUp(target:number|null|undefined,duration=900){
+ // Nilai yang tampil selalu berakhir di target terakhir, termasuk saat animasi terpotong (periode berganti, tergulir keluar, null, reduced motion).
  const active=useContext(SeenCtx),reduce=prefersReducedMotion();
- const [done,setDone]=useState<number|null>(null),[anim,setAnim]=useState<number|null>(null);
+ const [done,setDone]=useState<number|null>(null),[anim,setAnim]=useState<{v:number;to:number}|null>(null);
+ const cur=useRef<number|null>(null);
  const valid=target!=null&&Number.isFinite(target);
  useEffect(()=>{
   if(!active||reduce||!valid||target===done||typeof requestAnimationFrame==='undefined')return;
-  const start=done??0;let raf=0,t0=0;
-  const tick=(t:number)=>{if(!t0)t0=t;const p=Math.min(1,(t-t0)/duration),e=1-Math.pow(1-p,3);if(p<1){setAnim(start+(target-start)*e);raf=requestAnimationFrame(tick)}else{setAnim(null);setDone(target)}};
+  const start=cur.current??0;let raf=0,t0=0;
+  const tick=(t:number)=>{if(!t0)t0=t;const p=Math.min(1,(t-t0)/duration),e=1-Math.pow(1-p,3),v=start+(target-start)*e;cur.current=v;
+   if(p<1){setAnim({v,to:target});raf=requestAnimationFrame(tick)}else{cur.current=target;setAnim(null);setDone(target)}};
   raf=requestAnimationFrame(tick);return()=>cancelAnimationFrame(raf);
  },[active,reduce,valid,target,done,duration]);
- if(!valid)return target;
- if(reduce)return target;
- if(anim!=null)return anim;
- return active&&target!==done?(done??0):target;
+ // Sisa animasi yang terpotong menuju target lama dibersihkan bila target kembali ke nilai yang sudah selesai.
+ const stale=anim!=null&&anim.to!==target&&target===done;
+ useEffect(()=>{if(!stale||typeof requestAnimationFrame==='undefined')return;const raf=requestAnimationFrame(()=>{cur.current=done;setAnim(null)});return()=>cancelAnimationFrame(raf)},[stale,done]);
+ if(!valid||reduce||!active)return target;
+ if(anim&&anim.to===target)return anim.v;
+ if(target===done)return target;
+ return anim?.v??done??0;
 }
 function CountNum({v,k=2,suffix=''}:{v:number|null|undefined;k?:number;suffix?:string}){const shown=useSeenCountUp(v);return <>{v==null||!Number.isFinite(v)?'—':num(shown??v,k)+suffix}</>}
 function RpUp({v}:{v:number|null|undefined}){const shown=useSeenCountUp(v);return <Rp v={v==null||!Number.isFinite(v)?v:shown}/>}
