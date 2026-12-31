@@ -56,6 +56,7 @@ import {
   type RuntimePhase,
 } from "./movementHistory";
 import {WmsSearchField,WmsActionIcon} from "@/components/wms/SearchControls";
+import "./movement.css";
 
 
 type AppRole =
@@ -183,6 +184,7 @@ function ScopedPage({
   const [actorSnapshot, setActorSnapshot] = useState<{rows: MovementRow[]; role: AppRole | null} | null>(null);
   const [printNotice, setPrintNotice] = useState("");
   const [printAllTabs, setPrintAllTabs] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [excelBusy, setExcelBusy] = useState(false);
   const [vendor, setVendor] = useState<VendorPrint | null>(null);
   const [vendorName, setVendorName] = useState("");
@@ -792,8 +794,8 @@ ${m.reason || ""}`, m.sales_channel || "—",
       <div className="flex min-h-screen w-full max-w-full">
         <Sidebar />
 
-        <main data-wms-module="movement" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-4 sm:p-6 md:p-10">
-          <div className="mx-auto w-full min-w-0 max-w-[1400px]">
+        <main data-wms-module="movement" className="mv-root min-w-0 max-w-full flex-1 overflow-x-hidden p-4 sm:p-6 md:p-10">
+          <div className="mv-wrap mx-auto w-full min-w-0 max-w-[1400px]">
             <WmsPageHeader
               eyebrow="PT Prima Berkah Mulia"
               title="Pergerakan Stok"
@@ -824,7 +826,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                 {canWarehouseTransaction && (
                 <nav
                   aria-label="Aksi pergerakan stok"
-                  className={"grid grid-cols-2 gap-2 sm:grid-cols-3 " + (canTrackVendor(userRole) ? "xl:grid-cols-8" : "xl:grid-cols-7")}
+                  className={"mv-quick grid grid-cols-2 gap-2 sm:grid-cols-3 " + (canTrackVendor(userRole) ? "xl:grid-cols-8" : "xl:grid-cols-7")}
                 >
                   {[
                     {
@@ -883,7 +885,6 @@ ${m.reason || ""}`, m.sales_channel || "—",
               )}
             </WmsPageHeader>
 
-            {renderWarehousePicker(false)}
 
 
 
@@ -898,7 +899,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
 
             <section
               aria-label="Ringkasan histori"
-              className="my-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5"
+              className="mv-kpis my-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5"
             >
               {[
                 {
@@ -943,7 +944,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
             </section>
             <div
               role="status"
-              className={`mb-5 flex items-center gap-2 rounded-xl border px-3 py-2.5 text-sm ${
+              className={`mv-recon mb-5 flex items-center gap-2 rounded-xl border px-3 py-2.5 text-sm ${
                 reconciledCount === movements.length
                   ? "border-emerald-200 bg-emerald-50 text-emerald-900"
                   : "border-amber-200 bg-amber-50 text-amber-900"
@@ -963,12 +964,19 @@ ${m.reason || ""}`, m.sales_channel || "—",
               </span>
             </div>
 
-            <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+            <section className={`mv-filterbox mb-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 ${filtersOpen ? "is-open" : ""}`}>
+              {/* HP: filter bisa dibuka-tutup; desktop selalu tampil sebagai satu bar ringkas. */}
+              <button type="button" className="mv-filtertoggle" aria-expanded={filtersOpen} aria-controls="mv-filter-form" onClick={() => setFiltersOpen((v) => !v)}>
+                <span>Filter{(() => { const n = [filters.search, filters.type, filters.reference, filters.salesChannel, filters.outbound, filters.dateFrom, filters.dateTo].filter(Boolean).length + (warehouseId ? 1 : 0); return n ? ` · ${n} aktif` : ""; })()}</span>
+                <span aria-hidden="true" className="mv-filtertoggle__caret">▾</span>
+              </button>
               <form
+                id="mv-filter-form"
                 onSubmit={handleSearch}
-                className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-12"
+                className="mv-filter grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-12"
               >
-                <label className="flex min-w-0 flex-col gap-1 text-xs text-slate-500 sm:col-span-2 2xl:col-span-3">
+                <div className="mv-f mv-f--wh">{renderWarehousePicker(false)}</div>
+                <label className="mv-f mv-f--search flex min-w-0 flex-col gap-1 text-xs text-slate-500 sm:col-span-2 2xl:col-span-3">
                   Cari histori
                   <WmsSearchField
                     value={searchDirty ? searchInput : searchQuery}
@@ -981,7 +989,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                     className="h-11 w-full min-w-0 rounded-xl border border-slate-300 px-4 text-sm text-slate-900 outline-none focus:border-slate-500"
                    onClear={()=>{setSearchInput("");setSearchDirty(true);setSearchSubmitted(true);setCurrentPage(1);setFilters(old=>({...old,search:""}));}} forceClear={!!filters.search}/>
                 </label>
-                <label className="flex min-w-0 flex-col gap-1 text-xs text-slate-500 2xl:col-span-2">
+                <label className="mv-f mv-f--type flex min-w-0 flex-col gap-1 text-xs text-slate-500 2xl:col-span-2">
                   Jenis Transaksi
                   <select
                     value={typeInput}
@@ -1002,7 +1010,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                     ))}
                   </select>
                 </label>
-                {typeInput==="outbound" && <label className="flex min-w-0 flex-col gap-1 text-xs text-slate-500 2xl:col-span-2">
+                {typeInput==="outbound" && <label className="mv-f mv-f--sub flex min-w-0 flex-col gap-1 text-xs text-slate-500 2xl:col-span-2">
                   Tipe Barang Keluar
                   <select aria-label="Tipe Barang Keluar" value={outboundInput}
                     onChange={event=>{const v=event.target.value as MovementFilters["outbound"];setOutboundInput(v);if(v==="non_sale"||v==="unknown")setChannelInput("");}}
@@ -1011,7 +1019,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                     {Object.entries(outboundFilterLabels).map(([key,label])=><option value={key} key={key}>{label}</option>)}
                   </select>
                 </label>}
-                <label className="flex min-w-0 flex-col gap-1 text-xs text-slate-500 2xl:col-span-2">
+                <label className="mv-f flex min-w-0 flex-col gap-1 text-xs text-slate-500 2xl:col-span-2">
                   Referensi
                   <WmsSearchField
                     value={referenceInput}
@@ -1021,7 +1029,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                     className="h-11 w-full min-w-0 rounded-xl border border-slate-300 px-4 text-sm text-slate-900"
                    onClear={()=>{setReferenceInput("");setSearchSubmitted(true);setCurrentPage(1);setFilters(old=>({...old,reference:""}));}} forceClear={!!filters.reference}/>
                 </label>
-                <label className="flex min-w-0 flex-col gap-1 text-xs text-slate-500 2xl:col-span-2">
+                <label className="mv-f flex min-w-0 flex-col gap-1 text-xs text-slate-500 2xl:col-span-2">
                   Kanal Penjualan
                   <select
                     value={channelInput}
@@ -1038,7 +1046,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                     ))}
                   </select>
                 </label>
-                <div className="grid min-w-0 grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-2 2xl:col-span-3">
+                <div className="mv-f mv-f--dates grid min-w-0 grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-2 2xl:col-span-3">
                   <label className="min-w-0 text-xs text-slate-500">
                     Dari Tanggal
                     <input
@@ -1060,7 +1068,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                     />
                   </label>
                 </div>
-                <div className="flex min-w-0 flex-wrap gap-2 sm:col-span-2 2xl:col-span-12">
+                <div className="mv-f mv-f--actions flex min-w-0 flex-wrap gap-2 sm:col-span-2 2xl:col-span-12">
                   <button
                     type="submit"
                     className="min-h-11 rounded-xl bg-wms-teal px-5 py-2 text-sm font-semibold text-white transition hover:bg-wms-ocean"
@@ -1088,11 +1096,11 @@ ${m.reason || ""}`, m.sales_channel || "—",
               </form>
             </section>
 
-            <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <section className="mv-results min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
               <div
                 role="tablist"
                 aria-label="Kategori histori stock movement"
-                className="flex min-w-0 flex-wrap gap-1 border-b border-slate-200 px-3 pt-3 sm:px-5"
+                className="mv-tabs flex min-w-0 flex-wrap gap-1 border-b border-slate-200 px-3 pt-3 sm:px-5"
               >
                 {(Object.keys(tabLabels) as MovementTab[])
                   .filter(
@@ -1125,7 +1133,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                   ))}
               </div>
 
-              <div className="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+              <div className="mv-toolbar flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                 <div>
                   <h2 className="text-lg font-semibold">{printAllTabs ? "Semua kategori histori" : tabLabels[tab]}</h2>
                   <p className="text-sm text-slate-500">
@@ -1190,7 +1198,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                 />
               ) : (
                 <div className="w-full min-w-0 overflow-x-auto">
-                  <table className="w-full min-w-[1240px] table-fixed text-left text-sm">
+                  <table className="mv-table w-full min-w-[1240px] table-fixed text-left text-sm">
                     <colgroup>
                       <col className="w-[5%]" />
                       <col className="w-[11%]" />
@@ -1223,16 +1231,16 @@ ${m.reason || ""}`, m.sales_channel || "—",
                       {pageRows.map((movement) => {const category=selectedTabById.get(movement.movement_id) || tab; return (
                         <tr
                           key={movement.movement_id}
-                          className="align-top hover:bg-slate-50"
+                          className="mv-row align-top hover:bg-slate-50"
                         >
-                          <td className="break-all px-3 py-4 text-xs font-semibold">
+                          <td className="mv-c-no break-all px-3 py-4 text-xs font-semibold">
                             #{movement.movement_no}
                           </td>
-                          <td className="px-3 py-4">
+                          <td className="mv-c-date px-3 py-4">
                             {formatDate(movement.created_at)}
                           </td>
-                          <td className="px-3 py-4">
-                            <span className="inline-flex rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium">
+                          <td className="mv-c-type px-3 py-4">
+                            <span className={`mv-badge mv-badge--${movement.movement_type} inline-flex rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium`}>
                               {movementLabels[movement.movement_type] ??
                                 movement.movement_type}
                             </span>
@@ -1249,23 +1257,23 @@ ${m.reason || ""}`, m.sales_channel || "—",
                               </span>
                             )}
                           </td>
-                          <td className="break-all px-3 py-4 font-semibold">
+                          <td className="mv-c-sku break-all px-3 py-4 font-semibold">
                             {movement.sku}
                           </td>
-                          <td className="break-words px-3 py-4">
+                          <td className="mv-c-prod break-words px-3 py-4">
                             <div>{movement.product_name}</div>
                             <div className="mt-1 text-xs text-slate-400">
                               {movement.product_code}
                             </div>
                           </td>
-                          <td className="px-3 py-4 text-right font-bold">
+                          <td className={`mv-c-qty px-3 py-4 text-right font-bold ${Number(movement.quantity) < 0 ? "is-out" : Number(movement.quantity) > 0 ? "is-in" : ""}`} data-l="Qty">
                             {formatNumber(movement.quantity)}
                           </td>
-                          <td className="break-words px-3 py-4">
+                          <td className="mv-c-move break-words px-3 py-4" data-l="Pergerakan">
                             {movement.from_location ?? "–"} →{" "}
                             {movement.to_location ?? "–"}
                           </td>
-                          <td className="break-words px-3 py-4">
+                          <td className="mv-c-ref break-words px-3 py-4" data-l="Referensi">
                             <div>{movement.reference_no ?? "–"}</div>
                             {movement.movement_type === "return_out" && movement.reference_no &&
                               (userRole === "owner" || userRole === "admin" || userRole === "warehouse_manager" || userRole === "warehouse_staff") && (
@@ -1280,13 +1288,13 @@ ${m.reason || ""}`, m.sales_channel || "—",
                               </div>
                             )}
                           </td>
-                          <td className="break-words px-3 py-4">
+                          <td className="mv-c-ch break-words px-3 py-4" data-l="Kanal">
                             {movement.sales_channel ?? "–"}
                           </td>
-                          <td className="break-words px-3 py-4 text-slate-600">
+                          <td className="mv-c-by break-words px-3 py-4 text-slate-600" data-l="Petugas">
                             {movement.created_by ? actorNames[movement.created_by] || (actorsBusy ? "Memuat…" : "Nama tidak tersedia") : "Tidak tersedia"}
                           </td>
-                          <td className="break-words px-3 py-4 text-slate-500">
+                          <td className="mv-c-note break-words px-3 py-4 text-slate-500" data-l="Catatan">
                             {movement.notes ?? "–"}
                           </td>
                         </tr>
@@ -1296,7 +1304,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                 </div>
               )}
 
-              <div className="flex flex-col gap-4 border-t border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+              <div className="mv-pager flex flex-col gap-4 border-t border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                 <div className="flex flex-wrap items-center gap-3 text-sm text-slate-500">
                   <label htmlFor="movement-page-size">Tampilkan</label>
                   <select
