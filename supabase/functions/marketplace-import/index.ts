@@ -11,13 +11,15 @@ Deno.serve(async req=>{
  if(req.method!=="POST"||req.headers.get("origin")!==allowedOrigin)return json({error:"Permintaan tidak diizinkan"},403);
  const auth=req.headers.get("authorization")??"";
  if(!auth.startsWith("Bearer "))return json({error:"Login diperlukan"},401);
- const url=Deno.env.get("SUPABASE_URL"),key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
- if(!url||!key)return json({error:"Layanan impor belum dikonfigurasi"},503);
+ const url=Deno.env.get("SUPABASE_URL"),key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),anon=Deno.env.get("SUPABASE_ANON_KEY");
+ if(!url||!key||!anon)return json({error:"Layanan impor belum dikonfigurasi"},503);
  const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
- const u=await (db.auth as {getUser(jwt:string):Promise<{data:{user:{id:string}|null};error:unknown}>}).getUser(auth.slice(7));
+ // Use the caller JWT with the existing role-gated RPC. service_role intentionally has no direct profiles SELECT.
+ const caller=createClient(url,anon,{global:{headers:{Authorization:auth}},auth:{persistSession:false,autoRefreshToken:false}});
+ const u=await (caller.auth as {getUser(jwt:string):Promise<{data:{user:{id:string}|null};error:unknown}>}).getUser(auth.slice(7));
  if(u.error||!u.data.user)return json({error:"Sesi tidak valid"},401);
- const a=await db.from("profiles").select("role,is_active").eq("id",u.data.user.id).single();
- if(a.error||!a.data?.is_active||!["owner","admin","finance"].includes(a.data.role))return json({error:"Akses impor ditolak"},403);
+ const a=await caller.rpc("wms_native_import_access_v1");
+ if(a.error||a.data?.allowed!==true)return json({error:"Akses impor ditolak"},403);
  const len=Number(req.headers.get("content-length")??0);if(len>6*1024*1024)return json({error:"File maksimal 5 MB"},413);
  try{
   if(!req.body)return json({error:"File tidak ditemukan"},422);
