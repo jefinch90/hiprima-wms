@@ -4,7 +4,6 @@ import {createClient} from '@/utils/supabase/client';
 import {Badge,Button,Card,Field,Pager,StateBlock} from '@/components/hiprima/components/primitives';
 import {Icon} from '@/components/hiprima/components/Icon';
 import {planPortfolio,rate,type PortfolioResult,type Ranked,type Status} from './portfolioMath';
-import './portfolio.css';
 const nf=new Intl.NumberFormat('id-ID',{maximumFractionDigits:0}),pf=new Intl.NumberFormat('id-ID',{minimumFractionDigits:1,maximumFractionDigits:2});
 const money=(x:number|null|undefined)=>x==null?'—':'Rp'+nf.format(Math.abs(x)<.5?0:x);
 const pct=(x:number|null|undefined)=>x==null?'—':pf.format(x)+'%';
@@ -33,7 +32,7 @@ export default function PortfolioPricing({from,to,accountFilter}:{from:string;to
  if(error||!d||!plan)return <div className="hp-alert hp-alert--error" role="alert"><Icon name="alert" size={18}/><div><b>{error||'Data belum tersedia'}</b></div><Button variant="link" icon="refresh" onClick={()=>setReload(x=>x+1)}>Coba ulang</Button></div>;
  const s=d.summary,base=plan.scenario[0],coverage=rate(s.matched_units,s.settled_units), incomplete=(s.pending_seller??0)!==0||s.matched_rows!==s.settled_rows||d.payout_days!==Math.round((Date.parse(to)-Date.parse(from))/86400000)+1||plan.actual==null,total=s.settled_seller==null&&s.pending_seller==null?null:(s.settled_seller??0)+(s.pending_seller??0);
  const scale=Math.max(45,target*1.15,(base.margin??0)*1.1,(plan.actual??0)*1.1),mk=(v:number|null|undefined)=>`${Math.max(0,Math.min(100,(v??0)/scale*100))}%`;
- return <section className="hp-stack pf-root" aria-label="Strategi harga portofolio">
+ return <section className="hp-stack" aria-label="Strategi harga portofolio">
   <section className="hp-margin" aria-labelledby="mg-t">
    <div className="hp-margin__head">
     <div><p className="hp-margin__eyebrow">Strategi harga portofolio · sebelum iklan</p><h2 id="mg-t">Prioritaskan produk, bukan kenaikan merata</h2></div>

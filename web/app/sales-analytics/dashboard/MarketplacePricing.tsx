@@ -3,7 +3,6 @@ import {useEffect,useMemo,useState} from 'react';
 import {createClient} from '@/utils/supabase/client';
 import {Badge,Button,Card,Drawer,Field,Kpi,Pager,QualityBadge,Rp,Segmented,StateBlock} from '@/components/hiprima/components/primitives';
 import {Icon} from '@/components/hiprima/components/Icon';
-import './pricing.css';
 import PortfolioPricing from './PortfolioPricing';
 import NativeFeeSummary from './NativeFeeSummary';
 
@@ -86,7 +85,7 @@ function ActualMarketplacePricing({from,to,accountFilter,auditOnly=false}:{from:
  const marginPrecise=margin==null?'—':new Intl.NumberFormat('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2}).format(margin)+'%';
  const filteredView=data?.view===view&&data.account===account?data.rows:[];
  const productAvg=(r:Row)=>r.units_settled!=null&&r.units_settled>0&&r.seller!=null?r.seller/r.units_settled:null;
- if(auditOnly)return <section className="hp-stack mp-root" aria-label="Audit rekonsiliasi sumber">{error&&<div role="alert" className="hp-alert hp-alert--error"><Icon name="alert" size={18}/><div><b>{error}</b></div></div>}{busy&&<StateBlock state="loading" compact/>}{data&&<details className="hp-collapse hp-recon-wrap" open>
+ if(auditOnly)return <section className="hp-stack" aria-label="Audit rekonsiliasi sumber">{error&&<div role="alert" className="hp-alert hp-alert--error"><Icon name="alert" size={18}/><div><b>{error}</b></div></div>}{busy&&<StateBlock state="loading" compact/>}{data&&<details className="hp-collapse hp-recon-wrap" open>
     <summary><Icon name="shield" size={16}/><b>Audit rekonsiliasi sumber<small>Selisih tidak menambah omzet · snapshot seluruh akun, bukan filter periode</small></b><Badge tone="warn">Lihat audit</Badge><Icon name="down" size={16} className="hp-collapse__caret"/></summary>
     <div className="hp-collapse__body hp-stack">
     {(data!.native_audit??[]).length===0?<StateBlock state="unavailable" compact title="Belum ada snapshot rekonsiliasi" message="Belum ada snapshot rekonsiliasi marketplace yang tersimpan."/>:(data!.native_audit??[]).map(a=>{const match=ratio(a.matched_orders,a.orders_total);return <div className="hp-recon" key={a.account}>
@@ -98,7 +97,7 @@ function ActualMarketplacePricing({from,to,accountFilter,auditOnly=false}:{from:
     <p className="hp-help">Toko lain: laporan asli belum tersedia atau belum tervalidasi. iSeller tetap menjadi sumber omzet gabungan; biaya asli dipakai untuk detail terverifikasi, tidak dijumlahkan ulang.</p>
     </div>
    </details>}</section>;
- return <section className="hp-stack mp-root" aria-label="Potongan dan margin marketplace">
+ return <section className="hp-stack" aria-label="Potongan dan margin marketplace">
   <section className="hp-profit hp-profit--live hp-tilt" aria-labelledby="pf-t">
    <div className="hp-profit__intro"><p className="hp-eyebrow">Pricing intelligence · marketplace</p><h2 className="hp-profit__h">Margin &amp; Strategi Harga</h2><span className="hp-profit__period"><Icon name="calendar" size={14}/>{day(from)} – {day(to)}</span></div>
    {s&&<div className="hp-profit__card" aria-label="Proyeksi laba total sebelum iklan">

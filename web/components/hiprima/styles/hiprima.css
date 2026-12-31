@@ -1379,3 +1379,4 @@ a.hp-linkcard { color: inherit; text-decoration: none; }
 .hp-card > .hp-seg { margin-top: 4px; }
 .hp-adshead .hp-period { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 10px; }
 .hp-adshead .hp-period .hp-field { flex: 0 1 240px; }
+.hp-app .hp-help--block { display: block; }
