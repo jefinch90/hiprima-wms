@@ -1,10 +1,10 @@
 "use client";
-import {createContext,useContext,useEffect,useMemo,useState,useRef,type ReactNode} from 'react';
+import {useEffect,useMemo,useState,useRef} from 'react';
 import {createClient} from '@/utils/supabase/client';
 import {Badge,Button,Card,Drawer,Field,QualityBadge,Rp,Segmented,StateBlock} from '@/components/hiprima/components/primitives';
 import {Donut} from '@/components/hiprima/components/charts';
 import {Icon} from '@/components/hiprima/components/Icon';
-import {prefersReducedMotion} from '@/components/hiprima/lib/motion';
+import {useCountUp} from '@/components/hiprima/lib/motion';
 
 type Detail={n:number;name:string;kind:'individual'|'group'|'auto_total'|'auto_detail';product_id:string|null;status:string;spend:number;gmv:number;direct_gmv:number|null;conv:number;direct_conv:number|null;units:number;direct_units:number|null;impressions?:number;clicks?:number;impressions_display?:string;clicks_display?:string;ctr?:number;cart?:number|null;action?:string;recommendation?:string;why?:string;steps?:string[];evaluation?:string;target?:number;budget?:number;budget_unlimited?:boolean;settings_recent?:boolean;execution?:string};
 type Row={from:string;to:string;attributed_sales:number;spend:number;checked_at:string;native_csv_state:'verified'|'prepared'|'not_confirmed'|'ui_snapshot';source_file?:string;traffic_approx?:boolean;rolling?:boolean;range_snapshot?:boolean;composite?:boolean;orders?:number;seller_omzet:number|null;payout_covered_days:number;direct_sales?:number;impressions?:number;clicks?:number;conv?:number;direct_conv?:number;units?:number;direct_units?:number;campaigns?:Detail[];auto_details?:Detail[]};
@@ -22,46 +22,9 @@ const updated=(s:string)=>new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',ti
 const periodLabel=(r:Row,weekly:boolean)=>r.from===r.to?day(r.from):weekly?day(r.from)+' – '+day(r.to):month(r.from);
 const settingsKey=(r:Detail)=>JSON.stringify([r.kind,r.product_id??null,r.name.trim()]);
 const label=(k:Detail['kind'])=>({individual:'Individual',group:'Grup',auto_total:'Otomatis · agregat',auto_detail:'Produk otomatis'}[k]);
-// Count-up KPI: berjalan saat kelompok KPI benar-benar dilihat (sebagian besar terlihat dan gulir sudah berhenti), dan saat periode berubah ketika terlihat.
-// Bila periode berubah saat kelompok di luar layar, animasi ditunda sampai terlihat. Nilai akhir sama; null tetap —.
-const SeenCtx=createContext(true);
-function Seen({className,children}:{className:string;children:ReactNode}){
- // Mulai hanya bila sebagian besar kelompok terlihat (≥60% kelompok, atau ≥60% tinggi layar untuk kelompok tinggi)
- // dan pengguna sudah berhenti menggulir ±180 ms. Bila tergulir lewat sebelum berhenti, animasi tidak dimulai.
- const ref=useRef<HTMLDivElement>(null),[seen,setSeen]=useState(false);
- useEffect(()=>{const el=ref.current;if(!el)return;
-  if(typeof IntersectionObserver==='undefined'){const t=setTimeout(()=>setSeen(true),0);return()=>clearTimeout(t)}
-  let inView=false,timer:ReturnType<typeof setTimeout>|undefined;
-  const settle=()=>{clearTimeout(timer);if(inView)timer=setTimeout(()=>{if(inView)setSeen(true)},180)};
-  const io=new IntersectionObserver(es=>es.forEach(e=>{const vh=window.innerHeight||1;inView=e.isIntersecting&&(e.intersectionRatio>=.6||e.intersectionRect.height>=vh*.6);if(inView)settle();else{clearTimeout(timer);setSeen(false)}}),{threshold:[0,.2,.4,.6,.8,1]});
-  io.observe(el);window.addEventListener('scroll',settle,{passive:true,capture:true});
-  return()=>{io.disconnect();clearTimeout(timer);window.removeEventListener('scroll',settle,{capture:true})}
- },[]);
- return <div ref={ref} className={className}><SeenCtx.Provider value={seen}>{children}</SeenCtx.Provider></div>;
-}
-function useSeenCountUp(target:number|null|undefined,duration=900){
- // Nilai yang tampil selalu berakhir di target terakhir, termasuk saat animasi terpotong (periode berganti, tergulir keluar, null, reduced motion).
- const active=useContext(SeenCtx),reduce=prefersReducedMotion();
- const [done,setDone]=useState<number|null>(null),[anim,setAnim]=useState<{v:number;to:number}|null>(null);
- const cur=useRef<number|null>(null);
- const valid=target!=null&&Number.isFinite(target);
- useEffect(()=>{
-  if(!active||reduce||!valid||target===done||typeof requestAnimationFrame==='undefined')return;
-  const start=cur.current??0;let raf=0,t0=0;
-  const tick=(t:number)=>{if(!t0)t0=t;const p=Math.min(1,(t-t0)/duration),e=1-Math.pow(1-p,3),v=start+(target-start)*e;cur.current=v;
-   if(p<1){setAnim({v,to:target});raf=requestAnimationFrame(tick)}else{cur.current=target;setAnim(null);setDone(target)}};
-  raf=requestAnimationFrame(tick);return()=>cancelAnimationFrame(raf);
- },[active,reduce,valid,target,done,duration]);
- // Sisa animasi yang terpotong menuju target lama dibersihkan bila target kembali ke nilai yang sudah selesai.
- const stale=anim!=null&&anim.to!==target&&target===done;
- useEffect(()=>{if(!stale||typeof requestAnimationFrame==='undefined')return;const raf=requestAnimationFrame(()=>{cur.current=done;setAnim(null)});return()=>cancelAnimationFrame(raf)},[stale,done]);
- if(!valid||reduce||!active)return target;
- if(anim&&anim.to===target)return anim.v;
- if(target===done)return target;
- return anim?.v??done??0;
-}
-function CountNum({v,k=2,suffix=''}:{v:number|null|undefined;k?:number;suffix?:string}){const shown=useSeenCountUp(v);return <>{v==null||!Number.isFinite(v)?'—':num(shown??v,k)+suffix}</>}
-function RpUp({v}:{v:number|null|undefined}){const shown=useSeenCountUp(v);return <Rp v={v==null||!Number.isFinite(v)?v:shown}/>}
+// Count-up KPI memakai useCountUp bersama: mulai saat angka benar-benar dilihat (terlihat dan gulir berhenti),
+// dan saat periode berubah ketika terlihat. Nilai akhir selalu target terakhir; null tetap —.
+function CountNum({v,k=2,suffix=''}:{v:number|null|undefined;k?:number;suffix?:string}){const ref=useRef<HTMLSpanElement>(null),shown=useCountUp(v,ref),final=v==null||!Number.isFinite(v)?'—':num(v,k)+suffix;return <span ref={ref} aria-label={final}>{v==null||!Number.isFinite(v)?'—':num(shown??v,k)+suffix}</span>}
 const ratio=(g:number|null|undefined,b:number)=>g==null||b<=0?null:g/b;
 const actionTone=(a:string):'good'|'bad'|'warn'=>a.includes('Scale')?'good':a.includes('Optimasi')||a.includes('nol')?'bad':'warn';
 
@@ -265,18 +228,18 @@ export default function AdsSnapshot(){
    </>}
   </section>
   {error?<div className="hp-alert hp-alert--error" role="alert"><Icon name="alert" size={18}/><div><b>{error}</b></div><Button variant="link" icon="refresh" onClick={()=>setRetry(x=>x+1)}>Coba lagi</Button></div>:!data?<StateBlock state="loading"/>:!months.length?<StateBlock state="empty" title="Belum ada laporan yang disetujui."/>:<>
-  <Seen className="hp-adskpi">
+  <div className="hp-adskpi">
    <div className="hp-adskpi__lead"><small>Performa iklan</small><strong>{selected.length?day(selected[0].from)+(daily?'':' – '+day(selected[selected.length-1].to)):'Belum ada data'}</strong><small>WIB · {daily?'H-1 · '+(verified?'CSV resmi':'Snapshot dashboard, sementara'):weekly?(rolling?'7 hari terakhir · Snapshot dashboard':'7 hari kalender · CSV mingguan'):long30?'30 hari terakhir · H-1':rangeSnapshot?'Bulan berjalan · H-1':'periode sumber'}</small>{prev&&roasChange!=null&&<span className="hp-adskpi__ins">{roasChange>=0?"ROAS naik":"ROAS turun"}{dailySellerChange!=null?dailySellerChange<0?", omzet harian turun":", omzet harian naik":""}</span>}</div>
-   <div className="hp-adskpi__tile"><span className="hp-lbl">Biaya iklan</span><strong><RpUp v={spend}/></strong>{prev&&<em>{signed(dailySpendChange)} / hari vs {vsLabel(prev)}</em>}</div>
-   <div className="hp-adskpi__tile"><span className="hp-lbl">GMV iklan</span><strong><RpUp v={sales}/></strong>{prev&&<em>{signed(dailyGmvChange)} / hari vs {weekly?shortWeek(prev):mshort(prev.from)}</em>}</div>
+   <div className="hp-adskpi__tile"><span className="hp-lbl">Biaya iklan</span><strong><Rp v={spend} animate/></strong>{prev&&<em>{signed(dailySpendChange)} / hari vs {vsLabel(prev)}</em>}</div>
+   <div className="hp-adskpi__tile"><span className="hp-lbl">GMV iklan</span><strong><Rp v={sales} animate/></strong>{prev&&<em>{signed(dailyGmvChange)} / hari vs {weekly?shortWeek(prev):mshort(prev.from)}</em>}</div>
    <div className="hp-adskpi__tile"><span className="hp-lbl">ROAS</span><strong className="hp-num"><CountNum v={ratio(sales,spend)} suffix="×"/></strong>{prev&&<em>{signed(roasChange)} vs {weekly?shortWeek(prev):mshort(prev.from)}</em>}</div>
    <div className="hp-adskpi__tile"><span className="hp-lbl">ROAS langsung</span><strong className="hp-num"><CountNum v={ratio(direct,spend)} suffix="×"/></strong><em>GMV produk diiklankan ÷ biaya</em></div>
-  </Seen>
-  <Seen className="hp-kpi2 hp-kpi2--3">
-   <div className="hp-mini"><span className="hp-lbl">GMV langsung</span><strong><RpUp v={direct}/></strong><small>{direct!=null&&sales>0?num(direct/sales*100)+'% dari atribusi':'Belum diverifikasi'}</small></div>
+  </div>
+  <div className="hp-kpi2 hp-kpi2--3">
+   <div className="hp-mini"><span className="hp-lbl">GMV langsung</span><strong><Rp v={direct} animate/></strong><small>{direct!=null&&sales>0?num(direct/sales*100)+'% dari atribusi':'Belum diverifikasi'}</small></div>
    <div className="hp-mini"><span className="hp-lbl">Konversi</span><strong className="hp-num"><CountNum v={conv} k={0}/></strong><small>{num(directConv,0)} langsung{(daily||rolling)&&focus?.orders!=null?' · '+focus.orders+' pesanan':''} · CTR {clicks!=null&&impressions?((daily||rolling||rangeSnapshot)&&focus?.traffic_approx?'≈':'')+num(clicks/impressions*100)+'%':'—'}</small>{(weekly||daily)&&<small>CVR {clicks&&conv!=null?num(conv/clicks*100)+'%':'—'} · CPA {money(conv?spend/conv:null)}</small>}</div>
    <div className="hp-mini"><span className="hp-lbl">Biaya / omzet seller</span><strong className="hp-num"><CountNum v={seller!=null&&seller>0?spend/seller*100:null} suffix="%"/></strong><small>{seller!=null?<><Rp v={seller}/> omzet sebelum fee</>:daily||rolling||rangeSnapshot?'Omzet seller belum dikaitkan':'Payout belum lengkap'}</small>{prev&&dailySellerChange!=null&&<small><span className={dailySellerChange<0?"is-bad":"is-good"}>Omzet harian {signed(dailySellerChange)}</span> vs {weekly?shortWeek(prev):mshort(prev.from)}</small>}</div>
-  </Seen>
+  </div>
   <p className="hp-help"><Icon name="info" size={13}/>GMV iklan = penjualan yang dikaitkan dengan iklan, bukan omzet seller aktual atau laba. Biaya hanya Iklan Produk Shopee.</p>
   <div className={focus&&agg?"hp-grid hp-grid--2-1":"hp-stack"}>
    <Card title="Tren ROAS" icon="chart" id="ads-trend" sub={daily?'14 hari terakhir':weekly?'Periode 7 hari · dapat tumpang tindih':long30?'Periode 30 hari · dapat tumpang tindih':'Pilih bulan'}>

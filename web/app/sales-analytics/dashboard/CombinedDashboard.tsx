@@ -11,6 +11,7 @@ import {Button,Card,Field,Rp,StateBlock} from "@/components/hiprima/components/p
 import {Donut,StackedBars} from "@/components/hiprima/components/charts";
 import {Icon} from "@/components/hiprima/components/Icon";
 import {HpEffects} from "@/components/hiprima/shell/HpEffects";
+import {CountMemory} from "@/components/hiprima/lib/motion";
 import {rpCompact} from "@/components/hiprima/lib/format";
 import MonthlyKPITarget,{clearanceKpiPeriod,loadKpiClearanceRegular,kpiActual,kpiClearanceNote} from "./MonthlyKPITarget";
 
@@ -51,7 +52,7 @@ export function CombinedSummary({data,onSeller,onOperations,onHistorical}:{data:
   <section className="hp-combined hp-tilt" aria-labelledby="cmb-t">
    <div className="hp-combined__main">
     <div className="hp-combined__label"><h2 id="cmb-t">Omzet gabungan tercatat</h2>{partial?<span className="hp-badge hp-badge--snapshot">Belum final</span>:<span className="hp-badge hp-badge--verified">Cakupan terisi</span>}</div>
-    <p className="hp-combined__value"><Rp v={data.total} animate/></p>
+    <p className="hp-combined__value"><Rp v={data.total} animate countKey="performa.hero.total"/></p>
     <p className="hp-combined__note">Marketplace sebelum fee + POS Reguler &amp; Event + histori Store iSeller + Bazar + Website &amp; WhatsApp.</p>
     <p className="hp-combined__period">{fmtDate(data.from)} – {fmtDate(data.to)} · bukan laba atau saldo bank.</p>
    </div>
@@ -79,7 +80,7 @@ export function CombinedSummary({data,onSeller,onOperations,onHistorical}:{data:
   <div className="hp-grid hp-grid--3-2">
    <Card title="Kontribusi per channel" icon="chart" id="mix" sub="Pilih dasar yang konsisten: satu sumber per channel.">
     <div className="hp-mixwrap">
-     {donutOk?<Donut ariaLabel="Porsi omzet per channel" center={<Rp v={data.total} animate/>} sub={partial?"Tercatat · belum final":"Omzet tercatat"} segments={slices.map(({c,i})=>({key:c.kind+"/"+c.label,label:name(c),value:c.amount,className:`s-c${(i%8)+1}`}))}/>
+     {donutOk?<Donut ariaLabel="Porsi omzet per channel" center={<Rp v={data.total} animate countKey="performa.donut.total"/>} sub={partial?"Tercatat · belum final":"Omzet tercatat"} segments={slices.map(({c,i})=>({key:c.kind+"/"+c.label,label:name(c),value:c.amount,className:`s-c${(i%8)+1}`}))}/>
       :<div className="hp-mix__nochart" role="note"><Icon name="alert" size={20}/><b>Grafik porsi tidak digambar</b><span>{hasNegative?"Ada koreksi bernilai negatif.":"Jumlah channel belum sama dengan omzet tercatat."} Daftar nominal per channel tetap lengkap.</span></div>}
      <div>
       <div className="hp-mix__head" aria-hidden="true"><span>Channel</span><span>Omzet tercatat</span><span>Porsi</span></div>
@@ -93,7 +94,7 @@ export function CombinedSummary({data,onSeller,onOperations,onHistorical}:{data:
    </Card>
    <Card className="hp-set-card" title="Setoran marketplace" icon="wallet" id="set" sub="Hanya cohort pesanan marketplace dalam periode.">
     <div className="hp-settle">
-     <div className="hp-settle__key"><span className="hp-lbl">Dana setoran selesai</span><b><Rp v={mp.paid} animate/></b></div>
+     <div className="hp-settle__key"><span className="hp-lbl">Dana setoran selesai</span><b><Rp v={mp.paid} animate countKey="performa.settle.paid"/></b></div>
      <div><span className="hp-lbl">Omzet menunggu setoran</span><b><Rp v={mp.pending_seller}/></b><small>{fmt(mp.pending_rows)} baris pending · belum menjadi setoran pasti</small></div>
      <div><span className="hp-lbl">Pengurang efektif settlement</span><b><Rp v={fee}/></b><small>{pctFee} dari omzet yang sudah settlement</small></div>
     </div>
@@ -131,7 +132,7 @@ export default function CombinedDashboard({initialPeriod,onPeriodChange,onSeller
  function quick(p:Period){setPeriod(p);void load(p)}
  async function exportReport(){if(!data)return;const {Workbook}=await import("exceljs");const w=new Workbook(),s=w.addWorksheet("Omzet Gabungan"),c=w.addWorksheet("Kontribusi"),t=w.addWorksheet("Tren"),a=w.addWorksheet("Audit");s.addRows([["Periode",data.from,data.to],["Omzet gabungan tercatat",data.total],["Setoran selesai (bukan omzet)",data.marketplace.paid],["Omzet pending",data.marketplace.pending_seller],["Marketplace seller selesai",data.marketplace.settled_seller],["Payout tersedia",data.marketplace.covered.length,days(data)],["Hari produk tersedia",data.product_covered.length,days(data)],["Selisih cakupan",data.marketplace.gap_groups],["Catatan","Marketplace sebelum fee + ledger POS + Bazar iSeller + histori Store iSeller 1 Jan–19 Des 2026 + Website/WhatsApp. POS WMS mulai 20 Des; histori di luar cutoff dan baris POS ambigu dikecualikan. Data tercatat, belum audit final."]]);c.addRow(["Channel","Basis","Omzet tercatat"]);data.channels.forEach(x=>c.addRow([name(x),badge(x),x.amount]));t.addRow(["Periode","Marketplace","POS WMS","Website/WA","Bazar iSeller","Histori Store","Hari payout","Hari produk"]);data.chart.forEach(x=>t.addRow([x.period,x.marketplace,x.pos,x.direct,x.bazar,x.store_history,x.payout_days,x.product_days]));a.addRows([["POS Reguler pertama",data.regular_start],["POS Event pertama",data.event_start],["Alasan dikecualikan","Baris","Nilai tidak dijumlahkan"]]);data.excluded.forEach(x=>a.addRow([x.reason,x.rows,x.amount]));if(data.from.endsWith("-01")&&data.from.slice(0,7)===data.to.slice(0,7)){const k=w.addWorksheet("Target KPI");k.addRow(["Channel","Aktual tercatat","Target bulanan","Pencapaian sementara"]);const x=await db.rpc("wms_sales_kpi_monthly_target_v1",{p_month:data.from,p_op:"get"});const actual=kpiActual(data),tar=x.data?.targets;const list=[["shopee","Shopee"],["tiktok","TikTok Shop"],["store","Offline Reguler"],["whatsapp","WhatsApp"],["website","Website"],["clearance","Clearance Offline"]] as const;for(const [key,label] of list){const av=actual[key],tv=tar?.[key]??null;k.addRow([label,av,tv,av!=null&&tv>0?av/tv:null]);k.getCell("D"+k.rowCount).numFmt="0.0%"}k.addRow(["Bazar tidak masuk KPI",data.channels.find(c=>c.kind==="bazar")?.amount??null]);k.addRow(["Catatan",x.error?"Target belum tersedia; periksa dashboard.":"Pencapaian sementara, belum finalisasi insentif."]);const clearanceNote=kpiClearanceNote(data);if(clearanceNote)k.addRow(["Alokasi Clearance Sale 2026",clearanceNote])}w.worksheets.forEach(sh=>{sh.columns=[{width:44},{width:38},{width:23},{width:24},{width:18},{width:18},{width:18},{width:18}];sh.getRow(1).font={bold:true};sh.views=[{state:"frozen",ySplit:1}]});const b=new Blob([new Uint8Array(await w.xlsx.writeBuffer())],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),u=URL.createObjectURL(b),link=document.createElement("a");link.href=u;link.download=`HiPRIMA-Omzet-Gabungan-${data.from}-${data.to}.xlsx`;link.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
  const isMonth=period.from===defaultPeriod().from&&period.to===defaultPeriod().to,isYear=period.from===yesterday.slice(0,4)+"-01-01"&&period.to===yesterday;
- return <div className="flex min-h-screen"><Sidebar/><main className="flex-1 min-w-0"><div className="hp-root min-h-full"><div className="hp-app"><HpEffects/><div className="hp-screen">
+ return <div className="flex min-h-screen"><Sidebar/><main className="flex-1 min-w-0"><div className="hp-root min-h-full"><div className="hp-app"><CountMemory><HpEffects/><div className="hp-screen">
   <header className="hp-band"><div className="hp-band__inner">
    <div className="hp-band__title"><p className="hp-eyebrow">Sales intelligence</p><h1>Performa Penjualan</h1><p className="hp-band__lead">Satu acuan omzet lintas channel untuk evaluasi perusahaan.</p></div>
    <div className="hp-band__controls"><Button className="hp-magnetic" variant="onDark" icon="download" title="Unduh Excel" disabled={!data||busy} onClick={()=>void exportReport().catch(e=>setError(String(e)))}>Excel</Button></div>
@@ -152,5 +153,5 @@ export default function CombinedDashboard({initialPeriod,onPeriodChange,onSeller
   </form>
   {error&&<div className="hp-alert hp-alert--error" role="alert"><Icon name="alert" size={18}/><div><b>{error}</b></div></div>}
   {data?<CombinedSummary data={data} onSeller={onSeller} onOperations={onOperations} onHistorical={onHistorical}/>:<div className="hp-body">{busy?<StateBlock state="loading"/>:<Card><StateBlock state="empty" compact title="Pilih periode dan tampilkan." message="Omzet gabungan muncul setelah periode ditampilkan."/><div className="hp-linkrow"><Button icon="store" onClick={onSeller}>Analisis Marketplace</Button><Button icon="target" onClick={onOperations}>Detail operasional &amp; target</Button><Button icon="history" onClick={onHistorical}>Histori iSeller</Button></div></Card>}</div>}
- </div></div></div></main></div>
+ </div></CountMemory></div></div></main></div>
 }
