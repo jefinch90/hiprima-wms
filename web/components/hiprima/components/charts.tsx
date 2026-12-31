@@ -7,36 +7,41 @@ import { achievementTone, pct, toneLabel, type Tone } from '../lib/format';
 export function Gauge({ value, size = 220, label = 'Pencapaian', countKey }: { value: number | null; size?: number; label?: string; /** pengenal kartu yang stabil, untuk melanjutkan hitungan setelah ganti periode */ countKey?: string }) {
   const tone: Tone = achievementTone(value);
   const r = 82, c = 2 * Math.PI * r;
-  const shown = value === null ? 0 : Math.max(0, Math.min(value, 100)) / 100;
-  const over = value !== null && value > 100;
+  // Satu nilai animasi untuk angka dan panjang cincin: keduanya bergerak bersama saat benar-benar dilihat,
+  // lanjut dari nilai sebelumnya saat periode berganti (countKey), langsung final dengan reduced motion.
+  const box = useRef<HTMLElement>(null);
+  const live = useCountUp(value, box, 900, countKey);
+  const v = value === null ? null : live ?? value;
+  const shown = v === null ? 0 : Math.max(0, Math.min(v, 100)) / 100;
+  const over = v !== null && v > 100;
+  const still = { animation: 'none', transition: 'none' };
   return (
-    <figure className={`hp-gauge hp-ring hp-tone-${tone}`} style={{ width: size, height: size }} aria-label={`${label} ${pct(value, 2)}, ${toneLabel[tone]}`}>
+    <figure ref={box} className={`hp-gauge hp-ring hp-tone-${tone}`} style={{ width: size, height: size }} aria-label={`${label} ${pct(value, 2)}, ${toneLabel[tone]}`}>
       <svg viewBox="0 0 200 200" role="img" aria-hidden="true">
         <circle cx="100" cy="100" r={r} className="hp-ring__track" />
-        {value !== null && <circle cx="100" cy="100" r={r} className="hp-gauge__val hp-ring__val" strokeDasharray={`${c * shown} ${c}`} transform="rotate(-90 100 100)" />}
-        {over && <circle cx="100" cy="100" r={r + 11} className="hp-ring__over" strokeDasharray={`${c * Math.min((value! - 100) / 100, 1) * ((r + 11) / r)} 999`} transform="rotate(-90 100 100)" />}
+        {value !== null && <circle cx="100" cy="100" r={r} className="hp-gauge__val hp-ring__val" style={still} strokeDasharray={`${c * shown} ${c}`} transform="rotate(-90 100 100)" />}
+        {over && <circle cx="100" cy="100" r={r + 11} className="hp-ring__over" style={still} strokeDasharray={`${c * Math.min((v! - 100) / 100, 1) * ((r + 11) / r)} 999`} transform="rotate(-90 100 100)" />}
       </svg>
       <figcaption className="hp-gauge__cap hp-ring__cap">
-        <PctCount v={value} countKey={countKey} />
+        <span className="hp-gauge__pct">{pct(v, 2)}</span>
         <span className="hp-gauge__status">{toneLabel[tone]}</span>
       </figcaption>
     </figure>
   );
 }
 
-function PctCount({ v, countKey }: { v: number | null; countKey?: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const shown = useCountUp(v, ref, 900, countKey);
-  return <span ref={ref} className="hp-gauge__pct">{pct(shown ?? v, 2)}</span>;
-}
 
 /** Donat bersegmen dengan total di tengah. Nilai segmen dibaca dari props, tidak dihitung ulang. */
-export function Donut({ segments, center, sub, size = 168, ariaLabel }: {
+export function Donut({ segments, center, sub, size = 168, ariaLabel, countKey }: {
   segments: { key: string; label: string; value: number | null; className: string }[]; center: ReactNode; sub?: ReactNode; size?: number; ariaLabel: string;
+  /** pengenal stabil untuk melanjutkan segmen dari nilai sebelumnya setelah ganti periode; bawaan dari ariaLabel */ countKey?: string;
 }) {
   const total = segments.reduce((a, x) => a + (x.value ?? 0), 0) || 1;
   const r = 70, c = 2 * Math.PI * r, gap = segments.length > 1 ? 6 : 0;
   const starts = segments.map((_, i) => segments.slice(0, i).reduce((a, x) => a + ((x.value ?? 0) / total) * c, 0));
+  // Tiap segmen beranimasi dengan useCountUp yang sama seperti angka tengah: mulai saat donut benar-benar dilihat,
+  // dan saat periode berganti lanjut dari panjang/posisi sebelumnya (ingatan per layar), bukan dari ring kosong.
+  const memBase = 'donut:' + (countKey ?? ariaLabel);
   return (
     <figure className="hp-donut" style={{ width: size, height: size }} role="img" aria-label={ariaLabel}>
       <svg viewBox="0 0 180 180" aria-hidden="true">
@@ -46,8 +51,7 @@ export function Donut({ segments, center, sub, size = 168, ariaLabel }: {
           const round = len > gap + 18;
           const seg = Math.max(len - gap - (round ? 16 : 0), 0.5);
           const off = starts[i] + (round ? 8 : 0);
-          return <circle key={x.key} cx="90" cy="90" r={r} className={`hp-donut__seg ${x.className}`} style={{ ['--i' as string]: i, strokeLinecap: round ? 'round' : 'butt' }}
-            strokeDasharray={`${seg} ${c}`} strokeDashoffset={-off} transform="rotate(-90 90 90)" />;
+          return <DonutSeg key={x.key} r={r} c={c} seg={seg} off={off} round={round} className={x.className} memKey={memBase + ':' + x.key} />;
         })}
       </svg>
       <figcaption><b>{center}</b>{sub && <small>{sub}</small>}</figcaption>
@@ -55,17 +59,28 @@ export function Donut({ segments, center, sub, size = 168, ariaLabel }: {
   );
 }
 
+/** Satu segmen donut: panjang dan posisi dianimasikan bersama (sekali per data, saat terlihat, lanjut dari nilai sebelumnya). */
+function DonutSeg({ r, c, seg, off, round, className, memKey }: { r: number; c: number; seg: number; off: number; round: boolean; className: string; memKey: string }) {
+  // Dua elemen diamati (g dan circle) karena pengamat visibilitas mencatat satu hook per elemen.
+  const g = useRef<SVGGElement>(null), el = useRef<SVGCircleElement>(null);
+  const len = useCountUp(seg, g, 900, memKey + ':len') ?? seg;
+  const pos = useCountUp(off, el, 900, memKey + ':off') ?? off;
+  return <g ref={g}><circle ref={el} cx="90" cy="90" r={r} className={`hp-donut__seg ${className}`}
+    style={{ strokeLinecap: round && len > 2 ? 'round' : 'butt', opacity: len > 0.05 ? 1 : 0, animation: 'none', transition: 'none' }}
+    strokeDasharray={`${len} ${c}`} strokeDashoffset={-pos} transform="rotate(-90 90 90)" /></g>;
+}
+
 /** Bullet bar: isi = pencapaian, garis = target 100%. Tanpa target → bar netral, bukan 0%. */
-export function Bullet({ value, hasTarget }: { value: number | null; hasTarget: boolean }) {
-  const tone = hasTarget ? achievementTone(value) : 'none';
+export function Bullet({ value, hasTarget, driven, toneOf }: { value: number | null; hasTarget: boolean; /** nilai sudah dianimasikan pemanggil (BulletCount): tanpa animasi tumbuh sendiri */ driven?: boolean; /** nilai final untuk warna, supaya warna tidak berganti selama animasi */ toneOf?: number | null }) {
+  const tone = hasTarget ? achievementTone(toneOf !== undefined ? toneOf : value) : 'none';
   const max = 125;
   const w = value === null ? 0 : Math.min(value, max) / max * 100;
   const over = hasTarget && value !== null && value > max;
-  const box = useRef<HTMLDivElement>(null), grow = useGrow(box, `${hasTarget}:${value}`);
+  const box = useRef<HTMLDivElement>(null), grow = useGrow(box, driven ? 'driven' : `${hasTarget}:${value}`);
   return (
-    <div ref={box} data-grow={grow} className={`hp-bullet hp-tone-${tone}`} aria-hidden="true">
+    <div ref={box} data-grow={driven ? undefined : grow} className={`hp-bullet hp-tone-${tone}`} aria-hidden="true">
       <div className="hp-bullet__band" style={{ width: `${90 / max * 100}%` }} />
-      {hasTarget && <div className="hp-bullet__fill" style={{ width: `${w}%` }} />}
+      {hasTarget && <div className="hp-bullet__fill" style={driven ? { width: `${w}%`, animation: 'none', transform: 'none' } : { width: `${w}%` }} />}
       {!hasTarget && <div className="hp-bullet__none" />}
       {hasTarget && <div className="hp-bullet__mark" style={{ left: `${100 / max * 100}%` }} />}
       {over && <span className="hp-bullet__over"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6" /></svg></span>}
@@ -191,6 +206,24 @@ export function BarRows({ rows, format }: { rows: { label: string; value: number
 
 /** Batang bertumpuk per hari (komposisi omzet per sumber). Tiap hari bisa difokus; detail di tooltip.
  *  Total hari = — bila semua sumber null (bukan Rp0). `partial[i]` menandai cakupan sumber belum lengkap. */
+/**
+ * Bar pencapaian + persen dengan satu nilai animasi: bar dan angka bergerak bersama saat benar-benar dilihat,
+ * lanjut dari nilai sebelumnya saat periode berganti (countKey). null → bar netral dan "—"; reduced motion langsung final.
+ */
+export function BulletCount({ value, hasTarget, format, countKey, className = '' }: {
+  value: number | null; hasTarget: boolean; format: (v: number) => string; countKey?: string; className?: string;
+}) {
+  const box = useRef<HTMLSpanElement>(null);
+  const live = useCountUp(value, box, 900, countKey);
+  const v = value === null ? null : live ?? value;
+  return (
+    <span ref={box} className="hp-bulletcount">
+      <Bullet value={v} hasTarget={hasTarget} driven toneOf={value} />
+      <b className={className}>{v === null ? '—' : format(v)}</b>
+    </span>
+  );
+}
+
 export function StackedBars({ labels, series, format, fullFormat, partial, ariaLabel }: {
   labels: string[]; series: Series[]; format: (v: number | null) => string; fullFormat?: (v: number | null) => string; partial?: boolean[]; ariaLabel: string;
 }) {

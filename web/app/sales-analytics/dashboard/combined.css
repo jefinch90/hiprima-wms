@@ -3,3 +3,20 @@
 @media(max-width:1000px){.cg-grid{grid-template-columns:minmax(0,1.45fr) minmax(250px,1fr)}.cg-card{padding:15px}.cg-table-head,.cg-row{grid-template-columns:minmax(0,1fr) minmax(100px,.9fr) minmax(46px,.45fr);gap:7px}.cg-row strong{font-size:12px}.cg-row b{font-size:12px}.cg-chart{min-width:680px}}@media(max-width:760px){.cg-grid{grid-template-columns:1fr}.cg-hero{grid-template-columns:1fr;gap:12px;padding:18px}.cg-hero-coverage{padding:9px 0 0;border-left:0;border-top:1px solid #ffffff25}.cg-header{align-items:flex-start}.cg-header h1{font-size:23px}.cg-period{align-items:center;gap:8px}.cg-period>div:first-child{padding:0}.cg-period-buttons{margin-left:auto}.cg-period label{min-width:calc(50% - 7px);flex:1}.cg-period .cg-primary{width:100%}.cg-status{align-items:flex-start;flex-wrap:wrap}.cg-status button{margin-left:auto}.cg-row strong{font-size:12px}.cg-card h3{font-size:16px}.cg-audit-grid{grid-template-columns:1fr}.cg-trend-end button{margin-left:auto}.cg-header p{font-size:12px}.cg-hero h2{font-size:32px}.cg-row small{font-size:10px}}
 
 .cg-swipe{display:none}@media(max-width:760px){.cg-swipe{display:inline}}
+
+/* ===== Performa Penjualan (tahap 1): kelompok dirapatkan, formulir tetap ringkas. ===== */
+/* Formulir periode: tanggal tidak melebar memenuhi layar lebar. */
+@container hp (min-width: 721px) {
+  .hp-root .hp-screen > form.hp-period .hp-field { flex: 0 1 210px; }
+  .hp-root .hp-screen > form.hp-period > .hp-btn { margin-left: 4px; }
+}
+/* Kontribusi (layar lebar): donut menempel di atas daftar, tidak melayang di tengah daftar panjang. */
+@container hp (min-width: 981px) {
+  .hp-root .hp-mixwrap { align-items: start; }
+  .hp-root .hp-mixwrap > .hp-donut, .hp-root .hp-mixwrap > .hp-mix__nochart { position: sticky; top: 96px; margin-top: 26px; }
+}
+/* Setoran marketplace: angka dirapatkan ke atas dan tombol langsung mengikutinya, tanpa celah kosong di tengah kartu. */
+@container hp (min-width: 981px) {
+  .hp-root .hp-set-card { grid-template-rows: auto auto auto auto; align-self: start; }
+  .hp-root .hp-set-card .hp-settle { align-content: start; gap: 12px; }
+}

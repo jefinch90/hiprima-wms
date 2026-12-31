@@ -127,3 +127,54 @@
 .cg-monthly-kpi>header .cg-kpi-actions button:hover{background:#edf8f4;color:#164e48}
 .cg-monthly-kpi>header .cg-kpi-actions button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 @container(max-width:540px){.cg-monthly-kpi>header{padding:11px;gap:8px}.cg-monthly-kpi>header .cg-kpi-actions button{padding:8px 9px;font-size:11px}}
+
+/* ===== Target Penjualan (tahap 1): blok dipadatkan. Hanya dimuat Performa Penjualan. ===== */
+/* Hero: cincin di kiri, angka di sebelahnya, tinggi mengikuti isi (bukan ruang kosong). */
+.hp-root .hp-target .hp-target__hero { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); column-gap: 28px; row-gap: 12px; padding: 16px 24px; align-items: center; }
+.hp-root .hp-target .hp-target__gauge { grid-column: 1; grid-row: 1; gap: 4px; }
+.hp-root .hp-target .hp-target__main { grid-column: 2; grid-row: 1; }
+.hp-root .hp-target .hp-target__rem { grid-column: 3; grid-row: 1; padding-left: 24px; }
+.hp-root .hp-target .hp-target__main, .hp-root .hp-target .hp-target__rem { max-width: 460px; }
+.hp-root .hp-target .hp-target__gauge .hp-gauge__pct { font-size: 24px; }
+/* Label status: latar terang dan teks warna status, tetap terbaca di atas cincin berwarna. */
+.hp-root .hp-target .hp-gauge__status { background: rgba(255, 255, 255, .94); color: var(--tone); font-size: 11.5px; margin-top: 4px; padding: 1px 9px; }
+.hp-root .hp-target .hp-target__gauge > .hp-target__sub { font-size: 11.5px; }
+/* Tabel per channel: kolom capaian lebih lebar, persen menempel di ujung bar, angka rapat di kanan. */
+.hp-root .hp-target .hp-target__chhead { flex-wrap: wrap; row-gap: 6px; }
+.hp-root .hp-target .hp-target__chhead .hp-legend--bullet { margin: 0 0 0 auto; color: var(--ink-3); }
+.hp-root .hp-target .hp-chtable__head, .hp-root .hp-target .hp-chtable__row, .hp-root .hp-target .hp-regular {
+  grid-template-columns: minmax(150px, 1fr) minmax(260px, 2.6fr) repeat(3, minmax(104px, .85fr)); column-gap: 20px; }
+.hp-root .hp-target .hp-chtable__bar { display: block; }
+.hp-bulletcount { display: grid; grid-template-columns: minmax(0, 1fr) 64px; gap: 14px; align-items: center; }
+.hp-bulletcount > b { text-align: left; color: var(--tone); font-variant-numeric: tabular-nums; }
+.hp-root .hp-target .hp-chtable__scale { width: calc(100% - 78px); }
+/* Total reguler sejajar dengan kolom tabel: capaian di bawah kolom bar, aktual dan target di kolomnya. */
+.hp-root .hp-target .hp-regular { display: grid !important; margin-top: 12px; padding: 10px 0; }
+.hp-root .hp-target .hp-regular__t { padding-left: 12px; }
+.hp-root .hp-target .hp-regular .r { text-align: right; justify-items: end; }
+.hp-root .hp-target .hp-regular__pct { justify-items: start; }
+
+@container hp (max-width: 980px) {
+  .hp-root .hp-target .hp-target__hero { grid-template-columns: auto minmax(0, 1fr); }
+  .hp-root .hp-target .hp-target__gauge { grid-row: 1 / span 2; }
+  .hp-root .hp-target .hp-target__rem { grid-column: 2; grid-row: 2; border-left: 0; padding-left: 0; border-top: 1px solid rgba(255, 255, 255, .16); padding-top: 10px; }
+  .hp-root .hp-target .hp-chtable__row { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 12px; }
+  .hp-root .hp-target .hp-chtable__head { display: none; }
+  .hp-root .hp-target .hp-regular { grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); padding: 10px 12px; }
+  .hp-root .hp-target .hp-target__chhead .hp-legend--bullet { order: 3; flex-basis: 100%; margin: 0; }
+}
+@container hp (max-width: 720px) {
+  .hp-root .hp-target .hp-target__hero { grid-template-columns: 124px minmax(0, 1fr); column-gap: 16px; padding: 14px 16px; }
+  .hp-root .hp-target .hp-target__gauge .hp-gauge { width: 124px !important; height: 124px !important; }
+  .hp-root .hp-target .hp-target__gauge .hp-gauge__pct { font-size: 17px; }
+  .hp-root .hp-target .hp-target__big { font-size: 23px; }
+  .hp-root .hp-target .hp-target__rem b { font-size: 19px; }
+  .hp-root .hp-target .hp-regular { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+  .hp-root .hp-target .hp-regular__t { grid-column: 1 / -1; padding-left: 0; }
+  .hp-root .hp-target .hp-regular .r, .hp-root .hp-target .hp-regular__pct { text-align: left; justify-items: start; }
+}
+@container hp (max-width: 380px) {
+  .hp-root .hp-target .hp-target__hero { grid-template-columns: 108px minmax(0, 1fr); column-gap: 12px; }
+  .hp-root .hp-target .hp-target__gauge .hp-gauge { width: 108px !important; height: 108px !important; }
+  .hp-root .hp-target .hp-target__gauge .hp-gauge__pct { font-size: 15px; }
+}
