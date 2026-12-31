@@ -17,7 +17,7 @@ export function Gauge({ value, size = 220, label = 'Pencapaian' }: { value: numb
         {over && <circle cx="100" cy="100" r={r + 11} className="hp-ring__over" strokeDasharray={`${c * Math.min((value! - 100) / 100, 1) * ((r + 11) / r)} 999`} transform="rotate(-90 100 100)" />}
       </svg>
       <figcaption className="hp-gauge__cap hp-ring__cap">
-        <span className="hp-gauge__pct"><PctCount v={value} /></span>
+        <PctCount v={value} />
         <span className="hp-gauge__status">{toneLabel[tone]}</span>
       </figcaption>
     </figure>
@@ -25,8 +25,9 @@ export function Gauge({ value, size = 220, label = 'Pencapaian' }: { value: numb
 }
 
 function PctCount({ v }: { v: number | null }) {
-  const shown = useCountUp(v);
-  return <>{pct(shown ?? v, 2)}</>;
+  const ref = useRef<HTMLSpanElement>(null);
+  const shown = useCountUp(v, ref);
+  return <span ref={ref} className="hp-gauge__pct">{pct(shown ?? v, 2)}</span>;
 }
 
 /** Donat bersegmen dengan total di tengah. Nilai segmen dibaca dari props, tidak dihitung ulang. */

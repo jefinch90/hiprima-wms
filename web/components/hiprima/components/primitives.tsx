@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useRef, useState, type ReactNode, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type KeyboardEvent, type RefObject } from 'react';
 import { useCountUp } from '../lib/motion';
 import { Icon, type IconName } from './Icon';
 import type { DataQuality, LoadState } from '../types/viewModels';
@@ -106,23 +106,24 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, idBase, d
 /** Nilai rupiah ringkas dengan nilai lengkap pada tooltip & screen reader. */
 export function Rp({ v, className = '', animate }: { v: number | null | undefined; className?: string; animate?: boolean }) {
   const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
   const full = rpFull(v);
   if (v === null || v === undefined || Number.isNaN(v)) return <span className={`hp-num ${className}`} title={full} aria-label={full}>{rpCompact(v)}</span>;
   const toggle = () => setOpen((o) => !o);
   // Ketuk / Enter / Spasi menampilkan nominal lengkap di tempat (tanpa tooltip yang bisa terpotong di HP).
   return (
-    <span role="button" tabIndex={0} className={`hp-num hp-rp ${open ? 'is-full' : ''} ${className}`} title={open ? 'Tampilkan ringkas' : full}
+    <span ref={ref} role="button" tabIndex={0} className={`hp-num hp-rp ${open ? 'is-full' : ''} ${className}`} title={open ? 'Tampilkan ringkas' : full}
       aria-label={full} aria-pressed={open}
       onClick={(e) => { e.stopPropagation(); toggle(); }}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); toggle(); } }}>
-      {open ? full : animate ? <RpCount v={v} /> : rpCompact(v)}
+      {open ? full : animate ? <RpCount v={v} host={ref} /> : rpCompact(v)}
     </span>
   );
 }
 
-/** Angka ringkas yang menghitung naik. aria-label tetap nilai akhir (di elemen induk). */
-function RpCount({ v }: { v: number }) {
-  const shown = useCountUp(v);
+/** Angka ringkas yang menghitung naik saat benar-benar dilihat. aria-label tetap nilai akhir (di elemen induk). */
+function RpCount({ v, host }: { v: number; host: RefObject<HTMLSpanElement | null> }) {
+  const shown = useCountUp(v, host);
   return <>{rpCompact(shown == null ? v : Math.round(shown))}</>;
 }
 
