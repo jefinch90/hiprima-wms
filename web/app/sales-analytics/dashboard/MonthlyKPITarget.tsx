@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
 import {Badge,Button,Rp,StateBlock} from "@/components/hiprima/components/primitives";
-import {Bullet,Gauge} from "@/components/hiprima/components/charts";
+import {BulletCount,Gauge} from "@/components/hiprima/components/charts";
 import {Icon} from "@/components/hiprima/components/Icon";
 import {achievementTone,dateId,toneLabel} from "@/components/hiprima/lib/format";
 import {createClient} from "@/utils/supabase/client";
@@ -102,9 +102,9 @@ export default function MonthlyKPITarget({data}:{data:CombinedReport}){
    <div className={`hp-target__hero hp-tone-${tone(totalProgress)}`}>
     <div className="hp-target__main"><span className="hp-lbl">Aktual KPI tercatat · termasuk clearance</span><b className="hp-target__big"><Rp v={all} animate countKey="performa.target.actual"/></b><span className="hp-target__sub">Target bulanan <Rp v={allTarget}/></span></div>
     <div className="hp-target__rem"><span className="hp-lbl">{totalGap.label}</span><b><Rp v={totalGap.amount} animate countKey="performa.target.gap"/></b><span className="hp-target__sub">Seluruh channel KPI</span></div>
-    <div className="hp-target__gauge"><Gauge value={totalProgress} size={210} countKey="performa.target.gauge"/><span className="hp-target__sub">{partial?"Pencapaian sementara":"Pencapaian tercatat"}</span></div>
+    <div className="hp-target__gauge"><Gauge value={totalProgress} size={156} countKey="performa.target.gauge"/><span className="hp-target__sub">{partial?"Pencapaian sementara":"Pencapaian tercatat"}</span></div>
    </div>
-   <div className="hp-target__chhead"><h4>Performa per channel</h4>{partial&&<Badge tone="warn" icon="info">Data sementara</Badge>}</div>
+   <div className="hp-target__chhead"><h4>Performa per channel</h4><div className="hp-legend hp-legend--bullet"><span><i className="hp-swatch is-band"/>Ambang 90%</span><span><i className="hp-swatch is-mark"/>Target 100%</span><span>Bar penuh = 125% · di atas itu diberi panah</span></div>{partial&&<Badge tone="warn" icon="info">Data sementara</Badge>}</div>
    <div className="hp-chtable" role="table" aria-label="Performa per channel">
     <div className="hp-chtable__head" role="row">
      <span role="columnheader">Channel</span>
@@ -117,7 +117,7 @@ export default function MonthlyKPITarget({data}:{data:CombinedReport}){
      const av=actual[k],tv=target?.[k]??null,p=attainment(av,tv),t=tone(p),gap=targetGap(av,tv);
      return <div className="hp-chtable__row" role="row" key={k}>
       <span role="cell" className="hp-chtable__name"><b>{label}</b><span className={`hp-chstatus hp-tone-${t}`}>{progressLabel[progressTone(p)]}</span></span>
-      <span role="cell" className="hp-chtable__bar"><Bullet value={p} hasTarget={p!==null}/><b className={`hp-tone-${t}`}>{p===null?"—":pct(p)}</b></span>
+      <span role="cell" className="hp-chtable__bar"><BulletCount value={p} hasTarget={p!==null} format={pct} countKey={"performa.channel."+k} className={`hp-tone-${t}`}/></span>
       <span role="cell" className="r" data-l="Aktual"><b><Rp v={av}/></b></span>
       <span role="cell" className="r" data-l="Target">{editing?<input className="hp-input-num" type="text" inputMode="numeric" aria-label={"Target "+label} value={draft[k]??""} onChange={e=>setDraft({...draft,[k]:e.target.value})}/>:<Rp v={tv}/>}</span>
       <span role="cell" className={`r hp-chtable__gap ${gap.label==="Di atas target"?"is-good":""}`} data-l="Selisih">{gap.amount===null?"—":<><Rp v={gap.amount}/><small>{gap.label}</small></>}</span>
@@ -125,13 +125,12 @@ export default function MonthlyKPITarget({data}:{data:CombinedReport}){
      </div>
     })}
    </div>
-   <div className="hp-legend hp-legend--bullet"><span><i className="hp-swatch is-band"/>Ambang 90%</span><span><i className="hp-swatch is-mark"/>Target 100%</span><span>Bar penuh = 125% · di atas itu diberi panah</span></div>
    {editing&&<div className="hp-linkrow"><Button variant="primary" icon="check" disabled={busy} onClick={()=>void save()}>Simpan target bulanan</Button></div>}
    <div className="hp-regular">
     <span className="hp-regular__t"><b>Total reguler</b><small>Tanpa clearance offline</small></span>
-    <span><small>Aktual</small><Rp v={regular}/></span>
-    <span><small>Target</small><Rp v={regularTarget}/></span>
-    <span className={`hp-tone-${tone(attainment(regular,regularTarget))}`}><small>Capaian</small><b>{percent(regular,regularTarget)}</b></span>
+    <span className={`hp-regular__pct hp-tone-${tone(attainment(regular,regularTarget))}`}><small>Capaian</small><b>{percent(regular,regularTarget)}</b></span>
+    <span className="r"><small>Aktual</small><Rp v={regular}/></span>
+    <span className="r"><small>Target</small><Rp v={regularTarget}/></span>
    </div>
    <p className="hp-help"><Icon name="info" size={13}/><span>Shopee mencakup seluruh akun; Offline Reguler: iSeller hingga 19 Des, POS WMS mulai 20 Des 2026. Bazar {money(bazar)} tidak masuk KPI. {partial?"Capaian sementara, belum siap finalisasi insentif; selisih dan histori tetap diaudit.":"Pencapaian berdasarkan omzet tercatat, bukan hasil audit final."} {kpiClearanceNote(data)??"Target resmi POS Event tetap terpisah."}</span></p>
   </>}
