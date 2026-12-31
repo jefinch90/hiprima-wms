@@ -39,6 +39,7 @@ import {
 } from "lucide-react";
 import { useActionCenter, ActionBadge } from "@/components/ActionCenterData";
 import { createClient } from "@/utils/supabase/client";
+import "@/components/hiprima/styles/sidebar.css";
 
 type Profile = {
   full_name: string | null;
@@ -470,18 +471,18 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
 
     return (
       <>
-        <div className={`border-b border-white/10 py-3 ${expanded ? "px-3" : "px-1"}`}>
+        <div className={`hp-sn-head border-b border-white/10 py-3 ${expanded ? "px-3" : "px-1"}`}>
           <div className={`flex items-center ${expanded ? "justify-between gap-2" : "flex-col gap-2"}`}>
             <div className={`flex min-w-0 items-center ${expanded ? "gap-3" : "justify-center"}`}>
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-wms-teal text-white">
+              <span className="hp-sn-logo grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-wms-teal text-white">
                 <Boxes aria-hidden="true" size={22} />
               </span>
               {expanded && (
                 <div className="min-w-0">
-                  <div className="truncate text-sm font-bold text-white">
+                  <div className="hp-sn-brand truncate text-sm font-bold text-white">
                     Hi.PRIMA WMS
                   </div>
-                  <div className="mt-0.5 truncate text-[11px] text-white/65">
+                  <div className="hp-sn-co mt-0.5 truncate text-[11px] text-white/65">
                     PT Prima Berkah Mulia
                   </div>
                 </div>
@@ -493,7 +494,7 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
               aria-label="Tutup navigasi"
               title="Tutup navigasi"
               onClick={() => setMobileOpen(false)}
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-white/80 transition hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-wms-mint lg:hidden"
+              className="hp-sn-icbtn grid h-11 w-11 shrink-0 place-items-center rounded-lg text-white/80 transition hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-wms-mint lg:hidden"
             >
               <X aria-hidden="true" size={20} />
             </button>
@@ -503,7 +504,7 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
               aria-pressed={desktopPinned}
               title={desktopPinned ? "Lepas pin sidebar" : "Pin sidebar"}
               onClick={() => setDesktopPinned((pinned) => !pinned)}
-              className="hidden h-11 w-11 shrink-0 place-items-center rounded-lg text-white/70 transition hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-wms-mint lg:grid"
+              className="hp-sn-icbtn hp-sn-pin hidden h-11 w-11 shrink-0 place-items-center rounded-lg text-white/70 transition hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-wms-mint lg:grid"
             >
               {desktopPinned ? (
                 <PinOff aria-hidden="true" size={17} />
@@ -516,7 +517,7 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
 
         <nav
           aria-label="Navigasi utama"
-          className={`min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain py-3 ${
+          className={`hp-sn-nav min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain py-3 ${
             expanded ? "px-3" : "px-1"
           }`}
         >
@@ -699,9 +700,9 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
             })}
         </nav>
 
-        <div className={`border-t border-white/10 py-3 ${expanded ? "px-3" : "px-1"}`}>
+        <div className={`hp-sn-foot border-t border-white/10 py-3 ${expanded ? "px-3" : "px-1"}`}>
           {expanded && (
-            <div className={`mb-3 min-w-0 rounded-xl bg-white/10 p-3 ${dashboardStyle?"dashboard-profile":""}`}>
+            <div className={`hp-sn-user mb-3 min-w-0 rounded-xl bg-white/10 p-3 ${dashboardStyle?"dashboard-profile":""}`}>
               {dashboardStyle&&<span className="dashboard-avatar" aria-hidden="true">{profileName.charAt(0).toUpperCase()}</span>}
               <div className="min-w-0">
               <div className="truncate text-sm font-semibold text-white">
@@ -717,7 +718,7 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
               <span
                 aria-label={`Profil ${profileName}`}
                 title={profileName}
-                className="grid h-11 w-11 place-items-center rounded-xl bg-white/10 text-sm font-bold text-white"
+                className="hp-sn-avatar-sm grid h-11 w-11 place-items-center rounded-xl bg-white/10 text-sm font-bold text-white"
               >
                 {profileName === "WMS User"
                   ? <UserRound aria-hidden="true" size={19} />
@@ -762,7 +763,7 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
           width: 100%; max-width: 100%; min-width: 0;
         }
       }`}</style>
-      <div data-hp-mobile-toolbar="true" className="flex w-full min-w-0 shrink-0 items-center gap-3 bg-wms-ocean px-3 py-2 text-white shadow-sm lg:hidden">
+      <div data-hp-mobile-toolbar="true" data-hp-skin="t1" className="flex w-full min-w-0 shrink-0 items-center gap-3 bg-wms-ocean px-3 py-2 text-white shadow-sm lg:hidden">
         <button
           ref={mobileTriggerRef}
           type="button"
@@ -770,15 +771,15 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
           aria-expanded={mobileOpen}
           aria-controls="wms-shared-navigation"
           onClick={() => setMobileOpen(true)}
-          className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-wms-mint ${dashboardStyle?"bg-white/80 text-wms-ocean":"bg-white/10 !text-white hover:bg-white/20"}`}
+          className={`hp-sn-mbtn grid h-11 w-11 shrink-0 place-items-center rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-wms-mint ${dashboardStyle?"bg-white/80 text-wms-ocean":"bg-white/10 !text-white hover:bg-white/20"}`}
         >
           <Menu aria-hidden="true" size={23} />
         </button>
         <div className="min-w-0 flex-1">
-          <div className={`truncate text-sm font-bold ${dashboardStyle?"text-wms-ocean":"!text-white"}`}>Hi.PRIMA WMS</div>
-          <div className={`truncate text-[11px] ${dashboardStyle?"text-wms-ocean":"!text-white/70"}`}>PT Prima Berkah Mulia</div>
+          <div className={`hp-sn-brand truncate text-sm font-bold ${dashboardStyle?"text-wms-ocean":"!text-white"}`}>Hi.PRIMA WMS</div>
+          <div className={`hp-sn-co truncate text-[11px] ${dashboardStyle?"text-wms-ocean":"!text-white/70"}`}>PT Prima Berkah Mulia</div>
         </div>
-        <span aria-label={`Profil ${mobileProfileName}`} title={mobileProfileName} className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-sm font-bold ${dashboardStyle?"bg-white/80 text-wms-ocean":"bg-white/10 !text-white"}`}>
+        <span aria-label={`Profil ${mobileProfileName}`} title={mobileProfileName} className={`hp-sn-mavatar grid h-10 w-10 shrink-0 place-items-center rounded-xl text-sm font-bold ${dashboardStyle?"bg-white/80 text-wms-ocean":"bg-white/10 !text-white"}`}>
           {mobileProfileName === "WMS User" ? <UserRound aria-hidden="true" size={19} /> : mobileProfileName.charAt(0).toUpperCase()}
         </span>
       </div>
@@ -788,13 +789,14 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
           aria-label="Tutup navigasi"
           onClick={() => setMobileOpen(false)}
           tabIndex={-1}
-          className="fixed inset-0 z-[109] bg-black/50 lg:hidden"
+          className="hp-sn-scrim fixed inset-0 z-[109] bg-black/50 lg:hidden"
         />
       )}
       <aside
         ref={mobilePanelRef}
         id="wms-shared-navigation"
         data-hp-sidebar="shared"
+        data-hp-skin="t1"
         onMouseEnter={() => {
           if (window.matchMedia("(min-width: 1024px) and (hover: hover) and (pointer: fine)").matches) {
             setDesktopHovered(true);

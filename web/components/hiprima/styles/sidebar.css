@@ -1,0 +1,111 @@
+/*
+ * HI.PRIMA UI tahap 1: sidebar navigasi utama dan toolbar HP.
+ * Hanya tampilan. Struktur, menu, hak akses, pin, badge dan logout tetap di Sidebar.tsx.
+ * Selector diawali :root body ...[data-hp-skin][data-hp-skin] agar lebih spesifik daripada
+ * tema lama (wms-visual-theme.css, dashboard-redesign.css) tanpa mengubah file tersebut.
+ */
+
+/* Panel */
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] {
+  background: linear-gradient(180deg, #0b3f39 0%, #0b4a43 55%, #0e5b52 100%) !important;
+  border: 1px solid rgba(255, 255, 255, .08) !important;
+  border-radius: 22px;
+  color: #e6f4f1 !important;
+  box-shadow: 0 24px 48px -28px rgba(4, 47, 43, .75), inset 0 1px 0 rgba(255, 255, 255, .06) !important;
+  overflow: hidden;
+}
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin][role="dialog"] { border-radius: 0 22px 22px 0 !important; }
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] > div {
+  position: relative;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] > div::before {
+  content: ""; position: absolute; top: -40%; right: -60%; width: 280px; height: 280px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(94, 234, 212, .18), transparent 65%); pointer-events: none;
+}
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] :is(.text-white, .text-white\/65, .text-white\/70, .text-white\/75, .text-white\/80) { color: #e6f4f1 !important; }
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] :is(.hp-sn-head, .hp-sn-foot) { position: relative; border-color: rgba(255, 255, 255, .09) !important; }
+
+/* Merek dan tombol ikon */
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] .hp-sn-logo {
+  background: linear-gradient(135deg, #5eead4, #a7f3d0) !important; color: #062e2a !important;
+  border-radius: 12px; box-shadow: 0 0 0 4px rgba(94, 234, 212, .12);
+}
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] .hp-sn-brand { color: #fff !important; font-size: 14.5px; }
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] .hp-sn-co { color: #9fd0c6 !important; font-size: 11.5px; }
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] .hp-sn-icbtn { background: rgba(255, 255, 255, .07) !important; color: #e6f4f1 !important; border-radius: 12px; }
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] .hp-sn-icbtn:hover { background: rgba(255, 255, 255, .14) !important; }
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] .hp-sn-pin[aria-pressed="true"] { color: #5eead4 !important; }
+
+/* Menu */
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] .hp-sn-nav { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .2) transparent; }
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] .dashboard-side-label { color: #7fbfb3 !important; font-size: 10.5px; font-weight: 700; letter-spacing: .12em; }
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] [data-hp-menu] {
+  position: relative; color: #d4ebe6 !important; background: transparent !important; box-shadow: none !important; border-radius: 12px;
+  transition: background .15s ease, color .15s ease;
+}
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] [data-hp-menu] span:not([aria-label]):not(.bg-amber-100) { color: inherit !important; }
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] [data-hp-menu]:hover { background: rgba(255, 255, 255, .08) !important; color: #fff !important; }
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] [data-hp-menu] svg:first-child {
+  background: rgba(255, 255, 255, .06) !important; color: #a8dccf !important; border-radius: 10px;
+  transition: transform .2s ease, background .15s ease, color .15s ease;
+}
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] [data-hp-menu]:hover svg:first-child { transform: translateX(2px) scale(1.05); }
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] [data-hp-menu][aria-expanded="true"] { color: #fff !important; }
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] [data-hp-menu][aria-current="page"] {
+  background: linear-gradient(90deg, rgba(94, 234, 212, .24), rgba(94, 234, 212, .08)) !important;
+  color: #fff !important; box-shadow: inset 0 0 0 1px rgba(94, 234, 212, .28) !important;
+}
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] [data-hp-menu][aria-current="page"] svg:first-child { background: #5eead4 !important; color: #063b35 !important; }
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin][data-expanded="true"] [data-hp-menu][aria-current="page"]::after {
+  content: ""; position: absolute; left: -8px; top: 9px; bottom: 9px; width: 4px; border-radius: 0 4px 4px 0;
+  background: #5eead4; box-shadow: 0 0 12px #5eead4;
+}
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] [id] > [data-hp-menu][aria-current="page"]::after { left: -16px; }
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] [class~="border-l"] { border-color: rgba(255, 255, 255, .12) !important; }
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] summary { color: #d4ebe6 !important; }
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] summary:hover { background: rgba(255, 255, 255, .08) !important; color: #fff !important; }
+
+/* Badge: jumlah tindakan dan label simulasi */
+/* Kontras teks putih di atas badge ≥4,5:1 (rose-600 = 4,70:1; warna desain #fb7185 hanya 2,69:1). */
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] [aria-label$=" tindakan"] {
+  background: #e11d48 !important; color: #fff !important; font-weight: 800; min-width: 22px;
+  box-shadow: 0 0 0 2px rgba(11, 74, 67, .9), 0 0 0 3px rgba(251, 113, 133, .45);
+}
+/* Badge memakai utilitas Tailwind !text-rose-900 (lapisan utilities). Deklarasi !important di lapisan yang lebih awal
+   menang atas lapisan utilities, jadi warna teks badge ditaruh di @layer base. */
+@layer base {
+  :root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] [aria-label$=" tindakan"] { color: #fff !important; }
+}
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] [data-hp-menu] span.bg-amber-100 { background: rgba(252, 211, 77, .18) !important; color: #fcd34d !important; }
+
+/* Profil dan keluar */
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] .hp-sn-user { background: rgba(255, 255, 255, .06) !important; border: 0 !important; border-radius: 14px; }
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] :is(.dashboard-avatar, .hp-sn-avatar-sm) {
+  background: linear-gradient(135deg, #a7f3d0, #5eead4) !important; color: #063b35 !important; font-weight: 800; border-radius: 50%;
+}
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] .hp-sn-user .text-white\/65 { color: #9fd0c6 !important; }
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] [data-hp-menu="logout"] { border: 1px solid rgba(255, 255, 255, .12) !important; }
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] [data-hp-menu="logout"] svg:first-child { background: transparent !important; }
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] [data-hp-menu="logout"]:hover { background: rgba(251, 113, 133, .14) !important; border-color: rgba(251, 113, 133, .4) !important; color: #fff !important; }
+:root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] :is(a, button, summary):focus-visible { outline: 2px solid #5eead4 !important; outline-offset: 2px; }
+
+/* Toolbar HP */
+:root body [data-hp-mobile-toolbar][data-hp-skin="t1"][data-hp-skin] {
+  background: linear-gradient(120deg, #0b3f39, #0e5b52) !important; border: 1px solid rgba(255, 255, 255, .08) !important;
+  color: #e6f4f1 !important; box-shadow: 0 8px 20px -14px rgba(4, 47, 43, .8) !important;
+}
+:root body [data-hp-mobile-toolbar][data-hp-skin="t1"][data-hp-skin] :is(button, span, div) { color: #e6f4f1 !important; }
+:root body [data-hp-mobile-toolbar][data-hp-skin="t1"][data-hp-skin] .hp-sn-brand { color: #fff !important; }
+:root body [data-hp-mobile-toolbar][data-hp-skin="t1"][data-hp-skin] .hp-sn-co { color: #9fd0c6 !important; }
+:root body [data-hp-mobile-toolbar][data-hp-skin="t1"][data-hp-skin] .hp-sn-mbtn { background: rgba(255, 255, 255, .1) !important; color: #fff !important; }
+:root body [data-hp-mobile-toolbar][data-hp-skin="t1"][data-hp-skin] .hp-sn-mbtn:hover { background: rgba(255, 255, 255, .18) !important; }
+:root body [data-hp-mobile-toolbar][data-hp-skin="t1"][data-hp-skin] .hp-sn-mavatar { background: linear-gradient(135deg, #a7f3d0, #5eead4) !important; color: #063b35 !important; border-radius: 50%; }
+:root body [data-hp-mobile-toolbar][data-hp-skin="t1"][data-hp-skin] .hp-sn-mavatar * { color: #063b35 !important; }
+:root body .hp-sn-scrim { background: rgba(4, 30, 27, .45) !important; -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+
+@media (prefers-reduced-motion: reduce) {
+  :root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] [data-hp-menu],
+  :root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] [data-hp-menu] svg:first-child { transition: none; transform: none !important; }
+}
