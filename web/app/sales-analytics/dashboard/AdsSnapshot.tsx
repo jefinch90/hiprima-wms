@@ -1,11 +1,9 @@
 "use client";
 import {useEffect,useMemo,useState,useRef} from 'react';
-import {Activity,MousePointer2,Target,Wallet,Lightbulb,X,ListChecks,Info} from 'lucide-react';
 import {createClient} from '@/utils/supabase/client';
-import {Badge,Button,Card,Field,QualityBadge,Rp,Segmented,StateBlock} from '@/components/hiprima/components/primitives';
+import {Badge,Button,Card,Drawer,Field,QualityBadge,Rp,Segmented,StateBlock} from '@/components/hiprima/components/primitives';
 import {Donut} from '@/components/hiprima/components/charts';
 import {Icon} from '@/components/hiprima/components/Icon';
-import './ads-snapshot.css';
 
 type Detail={n:number;name:string;kind:'individual'|'group'|'auto_total'|'auto_detail';product_id:string|null;status:string;spend:number;gmv:number;direct_gmv:number|null;conv:number;direct_conv:number|null;units:number;direct_units:number|null;impressions?:number;clicks?:number;impressions_display?:string;clicks_display?:string;ctr?:number;cart?:number|null;action?:string;recommendation?:string;why?:string;steps?:string[];evaluation?:string;target?:number;budget?:number;budget_unlimited?:boolean;settings_recent?:boolean;execution?:string};
 type Row={from:string;to:string;attributed_sales:number;spend:number;checked_at:string;native_csv_state:'verified'|'prepared'|'not_confirmed'|'ui_snapshot';source_file?:string;traffic_approx?:boolean;rolling?:boolean;range_snapshot?:boolean;composite?:boolean;orders?:number;seller_omzet:number|null;payout_covered_days:number;direct_sales?:number;impressions?:number;clicks?:number;conv?:number;direct_conv?:number;units?:number;direct_units?:number;campaigns?:Detail[];auto_details?:Detail[]};
@@ -23,56 +21,88 @@ const updated=(s:string)=>new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',ti
 const periodLabel=(r:Row,weekly:boolean)=>r.from===r.to?day(r.from):weekly?day(r.from)+' – '+day(r.to):month(r.from);
 const settingsKey=(r:Detail)=>JSON.stringify([r.kind,r.product_id??null,r.name.trim()]);
 const label=(k:Detail['kind'])=>({individual:'Individual',group:'Grup',auto_total:'Otomatis · agregat',auto_detail:'Produk otomatis'}[k]);
-const actionClass=(a:string)=>a.includes('Scale')?'ads-action-good':a.includes('Optimasi')||a.includes('nol')?'ads-action-bad':'ads-action-watch';
 const actionTone=(a:string):'good'|'bad'|'warn'=>a.includes('Scale')?'good':a.includes('Optimasi')||a.includes('nol')?'bad':'warn';
 
 function RoasChart({rows,focus,onSelect,weekly=false}:{rows:Row[];focus?:Row;onSelect:(v:string)=>void;weekly?:boolean}){
  const vals=rows.map(r=>({r,total:r.spend>0?r.attributed_sales/r.spend:null,direct:r.spend>0&&r.direct_sales!=null?r.direct_sales/r.spend:null}));
  const numbers=vals.flatMap(v=>[v.total,v.direct]).filter((x):x is number=>x!=null&&Number.isFinite(x));
- const min=Math.min(...numbers),max=Math.max(...numbers),lower=numbers.length?Math.max(0,Math.floor((min-1)/2)*2):0,upper=numbers.length?Math.max(lower+4,Math.ceil((max+1)/2)*2):4;
- const step=Math.max(1,(upper-lower)/4);
- const ticks=Array.from({length:5},(_,i)=>lower+i*step);
- const W=620,H=236,L=46,R=35,T=30,B=36,plotW=W-L-R,plotH=H-T-B;
- const X=(i:number)=>L+(rows.length===1?plotW/2:i*plotW/Math.max(1,rows.length-1));
- const Y=(v:number)=>T+(upper-v)/(upper-lower)*plotH;
- const segments=(key:'total'|'direct')=>{let started=false;return vals.map((v,i)=>{const n=v[key];if(n==null){started=false;return ''}const cmd=started?'L':'M';started=true;return cmd+X(i)+' '+Y(n)}).join(' ')};
+ const wrap=useRef<HTMLDivElement>(null),[w,setW]=useState(620),[hover,setHover]=useState<number|null>(null);
+ useEffect(()=>{const el=wrap.current;if(!el)return;const ro=new ResizeObserver(()=>setW(el.clientWidth||620));ro.observe(el);return()=>ro.disconnect()},[]);
+ const maxV=numbers.length?Math.max(...numbers):4,stepRaw=maxV/4,mag=Math.pow(10,Math.floor(Math.log10(stepRaw||1))),step=[1,2,2.5,5,10].map(k=>k*mag).find(k=>k*4>=maxV*1.08)??10*mag,upper=step*4;
+ const ticks=[0,1,2,3,4].map(i=>i*step);
+ const H=260,L=46,R=12,T=26,B=34,minSlot=weekly?70:48,plotH=H-T-B;
+ const W=Math.max(w,L+R+rows.length*minSlot),slot=(W-L-R)/Math.max(rows.length,1);
+ const X=(i:number)=>L+slot*(i+.5),Y=(v:number)=>T+plotH-(v/upper)*plotH;
+ const bw=Math.max(6,Math.min(22,(slot*.62-4)/2));
  const current=vals.findIndex(v=>v.r.from===focus?.from);
- return <div className="ads-roas-chart"><svg className="ads-roas-svg" viewBox={`0 0 ${W} ${H}`} role="group" aria-label={"Grafik tren ROAS dan ROAS langsung "+(weekly?"mingguan":"bulanan")}>
-  {ticks.map(t=><g key={t}><line x1={L} x2={W-R} y1={Y(t)} y2={Y(t)} className="ads-roas-grid"/><text x={L-10} y={Y(t)+4} textAnchor="end" className="ads-roas-axis">{num(t,t%1===0?0:1)}×</text></g>)}
-  {current>=0&&<rect x={X(current)-22} y={T-12} width="44" height={plotH+25} rx="9" className="ads-roas-selection"/>}
-  {vals.every(v=>v.total!=null&&v.direct!=null)&&vals.length>1&&<path d={'M'+vals.map((v,i)=>X(i)+' '+Y(v.total!)).join(' L')+' L'+vals.slice().reverse().map((v,i)=>X(vals.length-1-i)+' '+Y(v.direct!)).join(' L')+' Z'} className="ads-roas-band"/>}
-  <path d={segments('total')} className="ads-roas-total"/><path d={segments('direct')} className="ads-roas-direct"/>
-  {vals.map((v,i)=>{const selected=i===current;return <g key={v.r.from} role="button" tabIndex={0} aria-label={'Pilih '+periodLabel(v.r,weekly)+'; ROAS '+roas(v.r.attributed_sales,v.r.spend)+', langsung '+roas(v.r.direct_sales,v.r.spend)} aria-pressed={selected} onClick={()=>onSelect(v.r.from)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect(v.r.from)}}} className="ads-roas-hit">
-   <title>{periodLabel(v.r,weekly)} · ROAS {roas(v.r.attributed_sales,v.r.spend)} · langsung {roas(v.r.direct_sales,v.r.spend)}</title>
-   <rect x={X(i)-Math.min(42,plotW/Math.max(1,rows.length-1)/2)} y={T-18} width={Math.min(84,plotW/Math.max(1,rows.length-1))} height={plotH+B+12} fill="transparent"/>
-   {v.total!=null&&<><circle cx={X(i)} cy={Y(v.total)} r={selected?5.5:4} className="ads-roas-point-total"/><text x={X(i)+(i===0?18:i===vals.length-1?-13:0)} y={Y(v.total)-11} textAnchor="middle" className="ads-roas-value-total">{num(v.total,2)}×</text></>}
-   {v.direct!=null&&<><circle cx={X(i)} cy={Y(v.direct)} r={selected?5.5:4} className="ads-roas-point-direct"/><text x={X(i)+(i===0?18:i===vals.length-1?-13:0)} y={Y(v.direct)+19} textAnchor="middle" className="ads-roas-value-direct">{num(v.direct,2)}×</text></>}
-   <text x={X(i)} y={H-9} textAnchor="middle" className={selected?'ads-roas-month ads-roas-month-on':'ads-roas-month'}>{v.r.from===v.r.to?v.r.from.slice(8)+' '+mshort(v.r.from):weekly?shortWeek(v.r):mshort(v.r.from)+(v.r.to.slice(8)!==String(new Date(Number(v.r.from.slice(0,4)),Number(v.r.from.slice(5,7)),0).getDate()).padStart(2,'0')?'*':'')}</text>
-  </g>})}
- </svg></div>
+ // Geser seperlunya agar batang terpilih terlihat di area setelah sumbu tetap (mis. dipilih lewat dropdown); tidak mereset ke ujung saat resize.
+ useEffect(()=>{const el=wrap.current;if(!el||current<0)return;const cx=L+slot*(current+.5),left=el.scrollLeft+L,right=el.scrollLeft+el.clientWidth;if(cx-slot/2<left||cx+slot/2>right)el.scrollLeft=Math.max(0,Math.min(el.scrollWidth-el.clientWidth,cx-(L+el.clientWidth)/2))},[current,slot,W]);
+ const lab=(r:Row)=>r.from===r.to?r.from.slice(8)+' '+mshort(r.from):weekly?shortWeek(r):mshort(r.from)+(r.to.slice(8)!==String(new Date(Number(r.from.slice(0,4)),Number(r.from.slice(5,7)),0).getDate()).padStart(2,'0')?'*':'');
+ const tip=hover,tipX=tip!=null?X(tip):0,tipSide=tip==null?'':tipX>W*.62?'is-right':tipX<W*.38?'is-left':'';
+ const showVal=slot>=52;
+ return <div className="hp-roas-box"><div className="hp-roas" ref={wrap}><div className="hp-roas__inner" style={{width:W}}>
+  <svg width={W} height={H} role="group" aria-label={"Grafik tren ROAS dan ROAS langsung "+(weekly?"mingguan":"bulanan")} onMouseLeave={()=>setHover(null)}>
+   {ticks.map(t=><g key={t}><line x1={L} x2={W-R} y1={Y(t)} y2={Y(t)} className="hp-chart__grid"/><text x={L-8} y={Y(t)+4} textAnchor="end" className="hp-chart__axis">{num(t,t%1===0?0:1)}×</text></g>)}
+   {vals.map((v,i)=>{const selected=i===current,on=selected||hover===i;return <g key={v.r.from} className={`hp-chart__barg ${on?'is-on':''} ${selected?'is-sel':''}`}>
+    <rect x={X(i)-slot*.42} y={T-18} width={slot*.84} height={plotH+18} rx={14} className="hp-chart__slot"/>
+    {([['total',v.total,X(i)-bw/2-2,'s-teal'],['direct',v.direct,X(i)+bw/2+2,'s-shopee']] as const).map(([k,n,cx,cls])=>n==null?null:n>0?<rect key={k} x={cx-bw/2} y={T+plotH-Math.max(T+plotH-Y(n),3)} width={bw} height={Math.max(T+plotH-Y(n),3)} rx={bw/2} className={`hp-chart__bar ${cls}`} style={{['--i' as string]:i}}/>:<text key={k} x={cx} y={T+plotH-5} textAnchor="middle" className={`hp-roas__zero ${cls}`}>0×</text>)}
+    {v.total!=null&&v.total>0&&(showVal||selected)&&<text x={X(i)-bw/2-2} y={Y(v.total)-6} textAnchor="middle" className={`hp-roas__val ${selected?'is-sel':''}`}>{num(v.total,v.total>=10?1:2)}</text>}
+    <text x={X(i)} y={H-10} textAnchor="middle" className={selected?'hp-chart__axis hp-roas__lab is-sel':'hp-chart__axis hp-roas__lab'}>{lab(v.r)}</text>
+    <rect x={X(i)-slot/2} y={0} width={slot} height={H} fill="transparent" role="button" tabIndex={0} className="hp-chart__hit" aria-pressed={selected}
+     aria-label={'Pilih '+periodLabel(v.r,weekly)+'; ROAS '+roas(v.r.attributed_sales,v.r.spend)+', langsung '+roas(v.r.direct_sales,v.r.spend)}
+     onClick={()=>onSelect(v.r.from)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect(v.r.from)}}}
+     onMouseEnter={()=>setHover(i)} onFocus={()=>setHover(i)} onBlur={()=>setHover(null)}/>
+   </g>})}
+  </svg>
+  {tip!=null&&vals[tip]&&<div className={`hp-chart__tip ${tipSide}`} style={{left:tipX}} role="presentation">
+   <strong>{periodLabel(vals[tip].r,weekly)}{tip===current?' · terpilih':''}</strong>
+   <span className="s-teal"><i className="hp-dot"/>ROAS: <b>{roas(vals[tip].r.attributed_sales,vals[tip].r.spend)}</b></span>
+   <span className="s-shopee"><i className="hp-dot"/>ROAS langsung: <b>{roas(vals[tip].r.direct_sales,vals[tip].r.spend)}</b></span>
+   <em>Biaya {money(vals[tip].r.spend)} · GMV {money(vals[tip].r.attributed_sales)}</em>
+  </div>}
+ </div></div>
+ {W>w&&<svg className="hp-roas__axis" width={L} height={H} aria-hidden="true">{ticks.map(t=><text key={t} x={L-8} y={Y(t)+4} textAnchor="end" className="hp-chart__axis">{num(t,t%1===0?0:1)}×</text>)}</svg>}
+ {(()=>{const k=hover??(current>=0?current:null);const v=k!=null?vals[k]:null;return v?<p className="hp-roas__readout" aria-live="polite"><b>{periodLabel(v.r,weekly)}{k===current?' · terpilih':''}</b><span className="s-teal"><i className="hp-dot"/>ROAS {roas(v.r.attributed_sales,v.r.spend)}</span><span className="s-shopee"><i className="hp-dot"/>Langsung {roas(v.r.direct_sales,v.r.spend)}</span><span>Biaya {money(v.r.spend)}</span></p>:null})()}
+ </div>
 }
 
 
 function CampaignDetail({row,period,onClose,weekly=false}:{row:Detail|null;period?:Row;onClose:()=>void;weekly?:boolean}){
- const modal=useRef<HTMLDialogElement>(null);
- useEffect(()=>{const el=modal.current;if(row&&el&&!el.open)el.showModal();if(!row&&el?.open)el.close()},[row]);
  const r=row;
- return <dialog ref={modal} className="ads-detail-dialog" aria-labelledby="ads-campaign-title" onCancel={onClose} onClose={onClose}>
- {r&&<>
-  <header className="ads-dialog-head"><div><small>CAMPAIGN INTELLIGENCE · {period?periodLabel(period,weekly):''}</small><h2 id="ads-campaign-title">{r.name}</h2><span>{label(r.kind)} · {r.status}{r.product_id?' · ID '+r.product_id:''}</span></div><button type="button" className="ads-dialog-close" onClick={()=>modal.current?.close()} aria-label="Tutup detail kampanye"><X size={23}/></button></header>
-  <div className="ads-dialog-body">
-   <div className="ads-dialog-subhead"><h3><Activity size={18}/> Performa iklan</h3>{r.action&&<span className={'ads-action '+actionClass(r.action)}>{r.action}</span>}</div>
-   <div className="ads-dialog-kpis"><article><small>Biaya iklan</small><strong>{money(r.spend)}</strong></article><article><small>GMV iklan</small><strong>{money(r.gmv)}</strong></article><article><small>ROAS aktual</small><strong>{roas(r.gmv,r.spend)}</strong><span>Target {r.target==null?'—':num(r.target,1)+'×'}</span></article><article><small>ROAS langsung</small><strong>{roas(r.direct_gmv,r.spend)}</strong><span>GMV {money(r.direct_gmv)}</span></article></div>
-   <div className="ads-dialog-settings"><span><Wallet size={14}/> Budget/hari <b>{r.budget_unlimited?'Tidak terbatas':money(r.budget)}</b></span><span>{r.settings_recent?'Setting terakhir tercatat, bukan histori periode': 'Pengaturan saat laporan diambil'}</span></div>
-   <section className="ads-dialog-card"><h3><MousePointer2 size={17}/> Trafik & konversi</h3><div className="ads-dialog-metrics">
-    <article><small>Impressions</small><b>{r.impressions_display??num(r.impressions,0)}</b></article><article><small>Klik</small><b>{r.clicks_display??num(r.clicks,0)}</b></article><article><small>CTR</small><b>{r.ctr!=null?num(r.ctr)+'%':r.impressions&&r.clicks!=null?num(r.clicks/r.impressions*100)+'%':'—'}</b></article><article><small>CVR</small><b>{r.clicks?num(r.conv/r.clicks*100)+'%':'—'}</b></article>
-    <article><small>Konversi</small><b>{num(r.conv,0)}</b><span>{num(r.direct_conv,0)} langsung</span></article><article><small>CPA</small><b>{money(r.conv?r.spend/r.conv:null)}</b><span>Langsung {money(r.direct_conv?r.spend/r.direct_conv:null)}</span></article><article><small>ACOS</small><b>{r.gmv?num(r.spend/r.gmv*100)+'%':'—'}</b></article><article><small>Keranjang</small><b>{num(r.cart,0)}</b></article><article><small>Produk terjual</small><b>{num(r.units,0)}</b><span>{num(r.direct_units,0)} langsung</span></article>
-   </div></section>
-   {r.why?<section className="ads-dialog-card ads-dialog-plan"><h3><Lightbulb size={18}/> Rencana tindakan</h3>{r.execution&&<div className="ads-execution-summary"><small>KEPUTUSAN TIM</small><strong>{r.execution}</strong></div>}<div className="ads-dialog-reason"><small><Info size={14}/> Alasan berdasarkan data</small><p>{r.why}</p></div><h4><ListChecks size={17}/> Langkah tim</h4><ol>{r.steps?.map((step,i)=><li key={i}><b>{i+1}</b><span>{step}</span></li>)}</ol><div className="ads-dialog-target"><small><Target size={14}/> Target evaluasi</small><p>{r.evaluation}</p></div></section>:r.recommendation?<section className="ads-dialog-card"><h3><Lightbulb size={17}/> Saran</h3><p>{r.recommendation}</p></section>:<p className="ads-note">Belum ada saran tindakan untuk periode ini.</p>}
-   <p className="ads-note">Acuan: <a href="https://iklan.shopee.co.id/learn/faq/550/2031" target="_blank" rel="noreferrer">FAQ GMV Max Shopee</a> (penyesuaian ±20%, evaluasi 7–14 hari). HI.PRIMA memakai uji awal 10%, 1 variabel dan batas evaluasi internal. Rekomendasi bukan perubahan otomatis.</p>
-  </div>
- </>}
- </dialog>
+ return <Drawer open={!!r} onClose={onClose} title={r?.name??''}
+  sub={r&&<><span>{label(r.kind)} · {r.status}{r.product_id?' · ID '+r.product_id:''}</span>{r.action&&<Badge tone={actionTone(r.action)}>{r.action}</Badge>}</>}
+  footer={<p className="hp-dfoot">Acuan: <a href="https://iklan.shopee.co.id/learn/faq/550/2031" target="_blank" rel="noreferrer">FAQ GMV Max Shopee</a> (penyesuaian ±20%, evaluasi 7–14 hari). HI.PRIMA memakai uji awal 10%, 1 variabel dan batas evaluasi internal. Rekomendasi bukan perubahan otomatis.</p>}>
+  {r&&<>
+   <section className="hp-dsec"><h3 className="hp-h3">Performa iklan{period?' · '+periodLabel(period,weekly):''}</h3>
+    <div className="hp-kpis hp-kpis--tight hp-kpis--detail">
+     <div className="hp-mini"><span className="hp-lbl">Biaya iklan</span><strong className="hp-num">{money(r.spend)}</strong></div>
+     <div className="hp-mini"><span className="hp-lbl">GMV iklan</span><strong className="hp-num">{money(r.gmv)}</strong></div>
+     <div className="hp-mini"><span className="hp-lbl">ROAS aktual</span><strong className="hp-num">{roas(r.gmv,r.spend)}</strong><small>Target {r.target==null?'—':num(r.target,1)+'×'}</small></div>
+     <div className="hp-mini"><span className="hp-lbl">ROAS langsung</span><strong className="hp-num">{roas(r.direct_gmv,r.spend)}</strong><small>GMV {money(r.direct_gmv)}</small></div>
+    </div>
+    <p className="hp-dsetting"><Icon name="wallet" size={14}/>Budget/hari <b>{r.budget_unlimited?'Tidak terbatas':money(r.budget)}</b><span>{r.settings_recent?'Setting terakhir tercatat, bukan histori periode':'Pengaturan saat laporan diambil'}</span></p>
+   </section>
+   <section className="hp-dsec"><h3 className="hp-h3">Trafik &amp; konversi</h3>
+    <dl className="hp-deflist hp-deflist--grid hp-deflist--camp">
+     <div><dt>Impressions</dt><dd>{r.impressions_display??num(r.impressions,0)}</dd></div>
+     <div><dt>Klik</dt><dd>{r.clicks_display??num(r.clicks,0)}</dd></div>
+     <div><dt>CTR</dt><dd>{r.ctr!=null?num(r.ctr)+'%':r.impressions&&r.clicks!=null?num(r.clicks/r.impressions*100)+'%':'—'}</dd></div>
+     <div><dt>CVR</dt><dd>{r.clicks?num(r.conv/r.clicks*100)+'%':'—'}</dd></div>
+     <div><dt>Konversi</dt><dd>{num(r.conv,0)}<small>{num(r.direct_conv,0)} langsung</small></dd></div>
+     <div><dt>CPA</dt><dd>{money(r.conv?r.spend/r.conv:null)}<small>Langsung {money(r.direct_conv?r.spend/r.direct_conv:null)}</small></dd></div>
+     <div><dt>ACOS</dt><dd>{r.gmv?num(r.spend/r.gmv*100)+'%':'—'}</dd></div>
+     <div><dt>Keranjang</dt><dd>{num(r.cart,0)}</dd></div>
+     <div><dt>Produk terjual</dt><dd>{num(r.units,0)}<small>{num(r.direct_units,0)} langsung</small></dd></div>
+    </dl>
+   </section>
+   {r.why?<section className="hp-plan"><h3 className="hp-h3">Rencana tindakan</h3>
+    {r.execution&&<div className="hp-plan__exec"><span>Keputusan tim</span><b>{r.execution}</b></div>}
+    <div className="hp-plan__why"><span><Icon name="info" size={13}/>Alasan berdasarkan data</span><p>{r.why}</p></div>
+    <h4>Langkah tim</h4><ol className="hp-steps">{r.steps?.map((step,i)=><li key={i}>{step}</li>)}</ol>
+    <div className="hp-plan__eval"><span><Icon name="target" size={13}/>Target evaluasi</span><p>{r.evaluation}</p></div>
+   </section>:r.recommendation?<section className="hp-plan"><h3 className="hp-h3">Saran</h3><p>{r.recommendation}</p></section>:<p className="hp-note">Belum ada saran tindakan untuk periode ini.</p>}
+  </>}
+ </Drawer>
 }
 
 export default function AdsSnapshot(){
@@ -208,8 +238,8 @@ export default function AdsSnapshot(){
   <p className="hp-help"><Icon name="info" size={13}/>GMV iklan = penjualan yang dikaitkan dengan iklan, bukan omzet seller aktual atau laba. Biaya hanya Iklan Produk Shopee.</p>
   <div className={focus&&agg?"hp-grid hp-grid--2-1":"hp-stack"}>
    <Card title="Tren ROAS" icon="chart" id="ads-trend" sub={daily?'14 hari terakhir':weekly?'Periode 7 hari · dapat tumpang tindih':long30?'Periode 30 hari · dapat tumpang tindih':'Pilih bulan'}>
-    <RoasChart rows={rows} focus={focus} onSelect={v=>select(daily?'day:'+v:weekly?'week:'+v:long30?'r30:'+v:v)} weekly={weekly||long30}/>
-    <div className="hp-legend"><span><i className="hp-swatch hp-ads-sw-total"/>ROAS</span><span><i className="hp-swatch hp-ads-sw-direct"/>ROAS langsung</span>{!weekly&&!daily&&!long30&&<span>* Bulan belum tutup</span>}<span className="hp-show-sm">Ketuk titik untuk memilih periode.</span></div>
+    <RoasChart key={daily?'day':weekly?'week':long30?'r30':'month'} rows={rows} focus={focus} onSelect={v=>select(daily?'day:'+v:weekly?'week:'+v:long30?'r30:'+v:v)} weekly={weekly||long30}/>
+    <div className="hp-legend"><span className="s-teal"><i className="hp-dot"/>ROAS</span><span className="s-shopee"><i className="hp-dot"/>ROAS langsung</span>{!weekly&&!daily&&!long30&&<span>* Bulan belum tutup</span>}<span>Ketuk batang untuk memilih periode.</span></div>
    </Card>
    {focus&&agg&&<Card title="Distribusi biaya iklan" icon="layers" id="ads-dist">
     <div className="hp-distwrap">
