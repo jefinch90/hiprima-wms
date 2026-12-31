@@ -28,7 +28,6 @@ function RoasChart({rows,focus,onSelect,weekly=false}:{rows:Row[];focus?:Row;onS
  const numbers=vals.flatMap(v=>[v.total,v.direct]).filter((x):x is number=>x!=null&&Number.isFinite(x));
  const wrap=useRef<HTMLDivElement>(null),[w,setW]=useState(620),[hover,setHover]=useState<number|null>(null);
  useEffect(()=>{const el=wrap.current;if(!el)return;const ro=new ResizeObserver(()=>setW(el.clientWidth||620));ro.observe(el);return()=>ro.disconnect()},[]);
- useEffect(()=>{const el=wrap.current;if(el)el.scrollLeft=el.scrollWidth},[rows.length,w]);
  const maxV=numbers.length?Math.max(...numbers):4,stepRaw=maxV/4,mag=Math.pow(10,Math.floor(Math.log10(stepRaw||1))),step=[1,2,2.5,5,10].map(k=>k*mag).find(k=>k*4>=maxV*1.08)??10*mag,upper=step*4;
  const ticks=[0,1,2,3,4].map(i=>i*step);
  const H=260,L=46,R=12,T=26,B=34,minSlot=weekly?70:48,plotH=H-T-B;
@@ -36,6 +35,8 @@ function RoasChart({rows,focus,onSelect,weekly=false}:{rows:Row[];focus?:Row;onS
  const X=(i:number)=>L+slot*(i+.5),Y=(v:number)=>T+plotH-(v/upper)*plotH;
  const bw=Math.max(6,Math.min(22,(slot*.62-4)/2));
  const current=vals.findIndex(v=>v.r.from===focus?.from);
+ // Geser seperlunya agar batang terpilih terlihat di area setelah sumbu tetap (mis. dipilih lewat dropdown); tidak mereset ke ujung saat resize.
+ useEffect(()=>{const el=wrap.current;if(!el||current<0)return;const cx=L+slot*(current+.5),left=el.scrollLeft+L,right=el.scrollLeft+el.clientWidth;if(cx-slot/2<left||cx+slot/2>right)el.scrollLeft=Math.max(0,Math.min(el.scrollWidth-el.clientWidth,cx-(L+el.clientWidth)/2))},[current,slot,W]);
  const lab=(r:Row)=>r.from===r.to?r.from.slice(8)+' '+mshort(r.from):weekly?shortWeek(r):mshort(r.from)+(r.to.slice(8)!==String(new Date(Number(r.from.slice(0,4)),Number(r.from.slice(5,7)),0).getDate()).padStart(2,'0')?'*':'');
  const tip=hover,tipX=tip!=null?X(tip):0,tipSide=tip==null?'':tipX>W*.62?'is-right':tipX<W*.38?'is-left':'';
  const showVal=slot>=52;
@@ -44,9 +45,8 @@ function RoasChart({rows,focus,onSelect,weekly=false}:{rows:Row[];focus?:Row;onS
    {ticks.map(t=><g key={t}><line x1={L} x2={W-R} y1={Y(t)} y2={Y(t)} className="hp-chart__grid"/><text x={L-8} y={Y(t)+4} textAnchor="end" className="hp-chart__axis">{num(t,t%1===0?0:1)}×</text></g>)}
    {vals.map((v,i)=>{const selected=i===current,on=selected||hover===i;return <g key={v.r.from} className={`hp-chart__barg ${on?'is-on':''} ${selected?'is-sel':''}`}>
     <rect x={X(i)-slot*.42} y={T-18} width={slot*.84} height={plotH+18} rx={14} className="hp-chart__slot"/>
-    {v.total!=null&&<rect x={X(i)-bw-2} y={Y(v.total)} width={bw} height={Math.max(T+plotH-Y(v.total),3)} rx={bw/2} className="hp-chart__bar s-teal" style={{['--i' as string]:i}}/>}
-    {v.direct!=null&&<rect x={X(i)+2} y={Y(v.direct)} width={bw} height={Math.max(T+plotH-Y(v.direct),3)} rx={bw/2} className="hp-chart__bar s-shopee" style={{['--i' as string]:i}}/>}
-    {v.total!=null&&(showVal||selected)&&<text x={X(i)-bw/2-2} y={Y(v.total)-6} textAnchor="middle" className={`hp-roas__val ${selected?'is-sel':''}`}>{num(v.total,v.total>=10?1:2)}</text>}
+    {([['total',v.total,X(i)-bw/2-2,'s-teal'],['direct',v.direct,X(i)+bw/2+2,'s-shopee']] as const).map(([k,n,cx,cls])=>n==null?null:n>0?<rect key={k} x={cx-bw/2} y={T+plotH-Math.max(T+plotH-Y(n),3)} width={bw} height={Math.max(T+plotH-Y(n),3)} rx={bw/2} className={`hp-chart__bar ${cls}`} style={{['--i' as string]:i}}/>:<text key={k} x={cx} y={T+plotH-5} textAnchor="middle" className={`hp-roas__zero ${cls}`}>0×</text>)}
+    {v.total!=null&&v.total>0&&(showVal||selected)&&<text x={X(i)-bw/2-2} y={Y(v.total)-6} textAnchor="middle" className={`hp-roas__val ${selected?'is-sel':''}`}>{num(v.total,v.total>=10?1:2)}</text>}
     <text x={X(i)} y={H-10} textAnchor="middle" className={selected?'hp-chart__axis hp-roas__lab is-sel':'hp-chart__axis hp-roas__lab'}>{lab(v.r)}</text>
     <rect x={X(i)-slot/2} y={0} width={slot} height={H} fill="transparent" role="button" tabIndex={0} className="hp-chart__hit" aria-pressed={selected}
      aria-label={'Pilih '+periodLabel(v.r,weekly)+'; ROAS '+roas(v.r.attributed_sales,v.r.spend)+', langsung '+roas(v.r.direct_sales,v.r.spend)}

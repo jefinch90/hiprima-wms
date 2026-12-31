@@ -1414,6 +1414,7 @@ a.hp-linkcard { color: inherit; text-decoration: none; }
 .hp-roas .hp-chart__barg.is-sel .hp-chart__slot { fill: rgba(14,91,82,.13); stroke: var(--teal-700); stroke-width: 1.5; }
 .hp-roas__val { font-size: 11px; font-weight: 700; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
 .hp-roas__val.is-sel { fill: var(--teal-900); font-size: 12px; }
+.hp-roas__zero { font-size: 10px; font-weight: 700; fill: var(--c); }
 .hp-roas__lab.is-sel { font-weight: 800; fill: var(--teal-900); }
 .hp-roas .hp-chart__tip { top: 2px; }
 .hp-roas__readout { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin: 6px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--paper); font-size: 12.5px; color: var(--ink-2); }
