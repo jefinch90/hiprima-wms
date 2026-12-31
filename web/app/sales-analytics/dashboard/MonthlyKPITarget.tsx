@@ -108,7 +108,7 @@ export default function MonthlyKPITarget({data}:{data:CombinedReport}){
    <div className="hp-chtable" role="table" aria-label="Performa per channel">
     <div className="hp-chtable__head" role="row">
      <span role="columnheader">Channel</span>
-     <span role="columnheader">Capaian terhadap target <i className="hp-chtable__scale">{[0,50,100,125].map(v=><em key={v} style={{left:`${v/125*100}%`}}>{v}%</em>)}</i></span>
+     <span role="columnheader">Capaian terhadap target <i className="hp-chtable__scale">{[0,50,100].map(v=><em key={v} style={{left:`${v/125*100}%`}}>{v}%</em>)}</i></span>
      <span role="columnheader" className="r">Aktual</span>
      <span role="columnheader" className="r">Target</span>
      <span role="columnheader" className="r">Selisih target</span>
