@@ -4,7 +4,7 @@ import { useCountUp } from '../lib/motion';
 import { achievementTone, pct, toneLabel, type Tone } from '../lib/format';
 
 /** Cincin progres (lingkaran penuh = 100%). Warna dari ambang omzet; status juga ditulis sebagai teks. */
-export function Gauge({ value, size = 220, label = 'Pencapaian' }: { value: number | null; size?: number; label?: string }) {
+export function Gauge({ value, size = 220, label = 'Pencapaian', countKey }: { value: number | null; size?: number; label?: string; /** pengenal kartu yang stabil, untuk melanjutkan hitungan setelah ganti periode */ countKey?: string }) {
   const tone: Tone = achievementTone(value);
   const r = 82, c = 2 * Math.PI * r;
   const shown = value === null ? 0 : Math.max(0, Math.min(value, 100)) / 100;
@@ -17,16 +17,16 @@ export function Gauge({ value, size = 220, label = 'Pencapaian' }: { value: numb
         {over && <circle cx="100" cy="100" r={r + 11} className="hp-ring__over" strokeDasharray={`${c * Math.min((value! - 100) / 100, 1) * ((r + 11) / r)} 999`} transform="rotate(-90 100 100)" />}
       </svg>
       <figcaption className="hp-gauge__cap hp-ring__cap">
-        <PctCount v={value} />
+        <PctCount v={value} countKey={countKey} />
         <span className="hp-gauge__status">{toneLabel[tone]}</span>
       </figcaption>
     </figure>
   );
 }
 
-function PctCount({ v }: { v: number | null }) {
+function PctCount({ v, countKey }: { v: number | null; countKey?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const shown = useCountUp(v, ref);
+  const shown = useCountUp(v, ref, 900, countKey);
   return <span ref={ref} className="hp-gauge__pct">{pct(shown ?? v, 2)}</span>;
 }
 

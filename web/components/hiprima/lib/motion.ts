@@ -1,6 +1,6 @@
 'use client';
 /** Hook animasi ringan (tanpa library). Semua menghormati prefers-reduced-motion. */
-import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { createContext, createElement, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 
 export const prefersReducedMotion = () =>
   typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -69,11 +69,25 @@ export function useSeenSettled(ref: RefObject<Element | null>): boolean {
  * - Nilai yang tampil selalu berakhir di target terakhir, termasuk saat animasi terpotong atau keluar layar.
  * - null/NaN dikembalikan apa adanya (—); reduced motion langsung final.
  */
-export function useCountUp(target: number | null | undefined, ref: RefObject<Element | null>, duration = 900): number | null | undefined {
+/**
+ * Ingatan nilai terakhir yang tampil, per layar. Dipasang oleh komponen halaman sehingga hilang
+ * saat halaman ditinggalkan, ganti pengguna atau reload; tidak ada cache global modul.
+ * Kartu yang dipasang ulang dengan memKey yang sama (mis. setelah ganti periode) mulai menghitung
+ * dari nilai terakhir yang tampil, bukan dari 0. Tanpa provider atau tanpa memKey: mulai dari 0.
+ */
+const CountMemoryCtx = createContext<Map<string, number> | null>(null);
+export function CountMemory({ children }: { children?: ReactNode }) {
+  const [mem] = useState(() => new Map<string, number>());
+  return createElement(CountMemoryCtx.Provider, { value: mem }, children);
+}
+
+export function useCountUp(target: number | null | undefined, ref: RefObject<Element | null>, duration = 900, memKey?: string): number | null | undefined {
   const active = useSeenSettled(ref), reduce = useReducedMotion();
+  const mem = useContext(CountMemoryCtx);
+  const [from] = useState<number | null>(() => (memKey ? mem?.get(memKey) ?? null : null));
   const [done, setDone] = useState<number | null>(null);
   const [anim, setAnim] = useState<{ v: number; to: number } | null>(null);
-  const cur = useRef<number | null>(null);
+  const cur = useRef<number | null>(from);
   const valid = target != null && Number.isFinite(target);
   useEffect(() => {
     if (!active || reduce || !valid || target === done || typeof requestAnimationFrame === 'undefined') return;
@@ -83,12 +97,15 @@ export function useCountUp(target: number | null | undefined, ref: RefObject<Ele
       if (!t0) t0 = t;
       const p = Math.min(1, (t - t0) / duration), e = 1 - Math.pow(1 - p, 3), v = start + (target - start) * e;
       cur.current = v;
+      if (memKey && mem) mem.set(memKey, v);
       if (p < 1) { setAnim({ v, to: target }); raf = requestAnimationFrame(tick); }
       else { cur.current = target; setAnim(null); setDone(target); }
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [active, reduce, valid, target, done, duration]);
+  }, [active, reduce, valid, target, done, duration, memKey, mem]);
+  // Reduced motion: angka langsung final; tetap dicatat supaya ingatan selalu sama dengan yang tampil.
+  useEffect(() => { if (reduce && valid && memKey && mem) mem.set(memKey, target); }, [reduce, valid, target, memKey, mem]);
   // Sisa animasi yang terpotong menuju target lain dibersihkan bila target kembali ke nilai yang sudah selesai.
   const stale = anim != null && anim.to !== target && target === done;
   useEffect(() => {
@@ -99,5 +116,5 @@ export function useCountUp(target: number | null | undefined, ref: RefObject<Ele
   if (!valid || reduce) return target;
   if (anim && anim.to === target) return anim.v;
   if (target === done) return target;
-  return anim?.v ?? done ?? 0;
+  return anim?.v ?? done ?? from ?? 0;
 }

@@ -100,9 +100,9 @@ export default function MonthlyKPITarget({data}:{data:CombinedReport}){
   {notice&&<p role="status" className="hp-help"><Icon name="info" size={13}/>{notice}</p>}
   {!config?(notice?<StateBlock state="unavailable" compact title="Target belum tersedia." message="Coba muat ulang halaman."/>:<StateBlock state="loading" compact/>):<>
    <div className={`hp-target__hero hp-tone-${tone(totalProgress)}`}>
-    <div className="hp-target__main"><span className="hp-lbl">Aktual KPI tercatat · termasuk clearance</span><b className="hp-target__big"><Rp v={all} animate/></b><span className="hp-target__sub">Target bulanan <Rp v={allTarget}/></span></div>
-    <div className="hp-target__rem"><span className="hp-lbl">{totalGap.label}</span><b><Rp v={totalGap.amount} animate/></b><span className="hp-target__sub">Seluruh channel KPI</span></div>
-    <div className="hp-target__gauge"><Gauge value={totalProgress} size={210}/><span className="hp-target__sub">{partial?"Pencapaian sementara":"Pencapaian tercatat"}</span></div>
+    <div className="hp-target__main"><span className="hp-lbl">Aktual KPI tercatat · termasuk clearance</span><b className="hp-target__big"><Rp v={all} animate countKey="performa.target.actual"/></b><span className="hp-target__sub">Target bulanan <Rp v={allTarget}/></span></div>
+    <div className="hp-target__rem"><span className="hp-lbl">{totalGap.label}</span><b><Rp v={totalGap.amount} animate countKey="performa.target.gap"/></b><span className="hp-target__sub">Seluruh channel KPI</span></div>
+    <div className="hp-target__gauge"><Gauge value={totalProgress} size={210} countKey="performa.target.gauge"/><span className="hp-target__sub">{partial?"Pencapaian sementara":"Pencapaian tercatat"}</span></div>
    </div>
    <div className="hp-target__chhead"><h4>Performa per channel</h4>{partial&&<Badge tone="warn" icon="info">Data sementara</Badge>}</div>
    <div className="hp-chtable" role="table" aria-label="Performa per channel">
