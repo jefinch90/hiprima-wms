@@ -164,3 +164,10 @@
   #hiprima-inbound-compact.in-root[data-sfx-scrolled] .inbound-header > div:last-child > a { font-size: 0 !important; width: 44px; min-height: 44px !important; padding: 0 !important; justify-content: center; display: inline-flex; align-items: center; }
   #hiprima-inbound-compact.in-root[data-sfx-scrolled] .inbound-header > div:last-child > a svg { margin: 0 !important; }
 }
+/* Shrunk header title: beat the page's inline 1.625rem !important so it is 19px, and keep
+   it whole beside the status pill and Kembali on 390 */
+#hiprima-inbound-compact.in-root[data-sfx-scrolled] .inbound-header h1 { font-size: 19px !important; line-height: 1.2 !important; margin-top: 0 !important; }
+@media (max-width: 640px) {
+  #hiprima-inbound-compact.in-root[data-sfx-scrolled] .inbound-header { padding-left: 14px !important; padding-right: 10px !important; }
+  #hiprima-inbound-compact.in-root[data-sfx-scrolled] .inbound-header > div:first-child { flex: 0 1 auto; }
+}
