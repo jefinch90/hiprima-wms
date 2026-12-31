@@ -11,7 +11,7 @@ import {Button,Card,Field,Rp,StateBlock} from "@/components/hiprima/components/p
 import {Donut,StackedBars} from "@/components/hiprima/components/charts";
 import {Icon} from "@/components/hiprima/components/Icon";
 import {HpEffects} from "@/components/hiprima/shell/HpEffects";
-import {CountMemory} from "@/components/hiprima/lib/motion";
+import {CountMemory,useGrow} from "@/components/hiprima/lib/motion";
 import {rpCompact} from "@/components/hiprima/lib/format";
 import MonthlyKPITarget,{clearanceKpiPeriod,loadKpiClearanceRegular,kpiActual,kpiClearanceNote} from "./MonthlyKPITarget";
 
@@ -37,6 +37,8 @@ function rangeLabel(x:Point){return x.period.length===7?new Date(x.period+"-01T0
 
 export function CombinedSummary({data,onSeller,onOperations,onHistorical}:{data:CombinedReport;onSeller:()=>void;onOperations:()=>void;onHistorical:()=>void}){
  const [audit,setAudit]=useState(false);const mp=data.marketplace,periodDays=days(data),excluded=data.excluded.reduce((n,x)=>n+x.rows,0);
+ // Bar cakupan dan porsi channel tumbuh sekali per periode saat terlihat (useGrow, sama dengan count-up).
+ const growKey=data.from+"~"+data.to+"#"+data.total,covRef=useRef<HTMLDListElement>(null),mixRef=useRef<HTMLUListElement>(null),covGrow=useGrow(covRef,growKey),mixGrow=useGrow(mixRef,growKey);
  const historicalGap=data.from<"2026-01-01";
  const partial=mp.covered.length!==periodDays||mp.legacy_covered.length!==periodDays||data.product_covered.length!==periodDays||mp.gap_groups>0||excluded>0||historicalGap||(data.to>="2026-12-20"&&!data.regular_start)||!!data.product_error;
  const negative=data.chart.some(d=>[d.marketplace,d.pos,d.direct,d.bazar,d.store_history].some(n=>(n??0)<0));
@@ -56,7 +58,7 @@ export function CombinedSummary({data,onSeller,onOperations,onHistorical}:{data:
     <p className="hp-combined__note">Marketplace sebelum fee + POS Reguler &amp; Event + histori Store iSeller + Bazar + Website &amp; WhatsApp.</p>
     <p className="hp-combined__period">{fmtDate(data.from)} – {fmtDate(data.to)} · bukan laba atau saldo bank.</p>
    </div>
-   <dl className="hp-combined__cov">
+   <dl className="hp-combined__cov" ref={covRef} data-grow={covGrow}>
     <div><dt>Hari payout tersedia</dt><dd>{mp.covered.length}/{periodDays}</dd><span className="hp-meter" aria-hidden="true"><i style={{width:`${mp.covered.length/periodDays*100}%`}}/></span></div>
     <div><dt>Hari laporan produk</dt><dd>{data.product_covered.length}/{periodDays}</dd><span className="hp-meter" aria-hidden="true"><i style={{width:`${data.product_covered.length/periodDays*100}%`}}/></span></div>
    </dl>
@@ -84,7 +86,7 @@ export function CombinedSummary({data,onSeller,onOperations,onHistorical}:{data:
       :<div className="hp-mix__nochart" role="note"><Icon name="alert" size={20}/><b>Grafik porsi tidak digambar</b><span>{hasNegative?"Ada koreksi bernilai negatif.":"Jumlah channel belum sama dengan omzet tercatat."} Daftar nominal per channel tetap lengkap.</span></div>}
      <div>
       <div className="hp-mix__head" aria-hidden="true"><span>Channel</span><span>Omzet tercatat</span><span>Porsi</span></div>
-      <ul className="hp-mix">{sorted.map((c,i)=>{const share=c.amount!=null&&data.total!=null&&data.total>0?c.amount/data.total*100:null;return <li key={c.kind+"/"+c.label} className={`s-c${(i%8)+1}`}>
+      <ul className="hp-mix" ref={mixRef} data-grow={mixGrow}>{sorted.map((c,i)=>{const share=c.amount!=null&&data.total!=null&&data.total>0?c.amount/data.total*100:null;return <li key={c.kind+"/"+c.label} className={`s-c${(i%8)+1}`}>
        <span className="hp-mix__name"><i className="hp-dot"/>{name(c)}<small>{badge(c)}{c.amount==null?" · data belum ada":""}</small></span>
        <span className="hp-mix__rev"><Rp v={c.amount}/></span>
        <span className="hp-mix__share"><b className="hp-num">{share==null?"—":pct(share)}</b><span className="hp-mix__track"><span style={{width:`${Math.min(100,Math.max(0,share??0))}%`}}/></span></span>

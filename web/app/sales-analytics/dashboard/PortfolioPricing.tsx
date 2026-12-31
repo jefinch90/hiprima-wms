@@ -1,8 +1,9 @@
 "use client";
-import {useEffect,useMemo,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {createClient} from '@/utils/supabase/client';
 import {Badge,Button,Card,Field,Pager,StateBlock} from '@/components/hiprima/components/primitives';
 import {Icon} from '@/components/hiprima/components/Icon';
+import {useGrow} from '@/components/hiprima/lib/motion';
 import {planPortfolio,rate,type PortfolioResult,type Ranked,type Status} from './portfolioMath';
 const nf=new Intl.NumberFormat('id-ID',{maximumFractionDigits:0}),pf=new Intl.NumberFormat('id-ID',{minimumFractionDigits:1,maximumFractionDigits:2});
 const money=(x:number|null|undefined)=>x==null?'—':'Rp'+nf.format(Math.abs(x)<.5?0:x);
@@ -28,6 +29,8 @@ export default function PortfolioPricing({from,to,accountFilter}:{from:string;to
  useEffect(()=>{let live=true;setBusy(true);setError('');setData(null);void(async()=>{try{const r=await db.rpc('wms_marketplace_portfolio_v1',{lo:from,hi:to,p_account:accountFilter});if(!live)return;const x=r.data as PortfolioResult;if(r.error||!x||!x.summary||!Array.isArray(x.groups)||x.from!==from||x.to!==to||x.account!==accountFilter)throw Error(r.error?.message||'Data strategi tidak valid');setData(x)}catch(e){if(live)setError(e instanceof Error?e.message:String(e))}finally{if(live)setBusy(false)}})();return()=>{live=false}},[db,from,to,accountFilter,reload]);
  const plan=useMemo(()=>d?planPortfolio(d,target):null,[d,target]);
  const filtered=useMemo(()=>plan?.ranked.filter(r=>(filter==='all'||r.status===filter)&&(!q.trim()||[r.g.product,r.g.code,r.g.account,...r.rows.map(v=>v.v.sku)].join(' ').toLowerCase().includes(q.trim().toLowerCase())))??[],[plan,filter,q]);const pages=Math.max(1,Math.ceil(filtered.length/8)),p=Math.min(page,pages-1);
+ // Bar margin aktual/proyeksi tumbuh sekali per isi data saat terlihat (bukan saat target diketik).
+ const scaleRef=useRef<HTMLDivElement>(null),grow=useGrow(scaleRef,from+'~'+to+'~'+accountFilter+'#'+(plan?.actual??'')+'/'+(plan?.scenario[0]?.margin??''));
  if(busy)return <StateBlock state="loading"/>;
  if(error||!d||!plan)return <div className="hp-alert hp-alert--error" role="alert"><Icon name="alert" size={18}/><div><b>{error||'Data belum tersedia'}</b></div><Button variant="link" icon="refresh" onClick={()=>setReload(x=>x+1)}>Coba ulang</Button></div>;
  const s=d.summary,base=plan.scenario[0],coverage=rate(s.matched_units,s.settled_units), incomplete=(s.pending_seller??0)!==0||s.matched_rows!==s.settled_rows||d.payout_days!==Math.round((Date.parse(to)-Date.parse(from))/86400000)+1||plan.actual==null,total=s.settled_seller==null&&s.pending_seller==null?null:(s.settled_seller??0)+(s.pending_seller??0);
@@ -45,7 +48,7 @@ export default function PortfolioPricing({from,to,accountFilter}:{from:string;to
     <Icon name="arrowRight"/>
     <div className="hp-margin__target-in"><label htmlFor="pf-target">Target total</label><span><input id="pf-target" aria-label="Target margin portofolio" type="number" min={0} max={80} value={target} onChange={e=>{const input=e.currentTarget,raw=input.value,clean=raw.replace(/^0+(?=\d)/,'');if(clean!==raw)input.value=clean;setTarget(Math.min(80,Math.max(0,Number(clean)||0)));setPage(0)}} onBlur={e=>{e.currentTarget.value=String(target)}}/>%</span></div>
    </div>
-   <div className="hp-margin__scale" aria-hidden="true">
+   <div className="hp-margin__scale" aria-hidden="true" ref={scaleRef} data-grow={grow}>
     <div className="hp-margin__bar is-verified" style={{width:mk(plan.actual)}}/>
     <div className="hp-margin__bar is-proj" style={{width:mk(base.margin)}}/>
     <div className="hp-margin__target" style={{left:mk(target)}}><span>Target</span></div>

@@ -104,10 +104,18 @@
 :root body [data-hp-mobile-toolbar][data-hp-skin="t1"][data-hp-skin] .hp-sn-mavatar { background: linear-gradient(135deg, #a7f3d0, #5eead4) !important; color: #063b35 !important; border-radius: 50%; }
 :root body [data-hp-mobile-toolbar][data-hp-skin="t1"][data-hp-skin] .hp-sn-mavatar * { color: #063b35 !important; }
 :root body .hp-sn-scrim { background: rgba(4, 30, 27, .45) !important; -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+/* Menu navigasi HP: panel meluncur dari kiri dan latar gelap memudar saat dibuka. */
+@keyframes hp-sn-in { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes hp-sn-fade { from { opacity: 0; } }
+@media (max-width: 1023.98px) {
+  :root body aside[data-hp-sidebar][data-hp-skin="t1"][aria-modal="true"] { animation: hp-sn-in .24s cubic-bezier(.2,.8,.2,1); }
+  :root body .hp-sn-scrim { animation: hp-sn-fade .2s ease; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   :root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] [data-hp-menu],
   :root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] [data-hp-menu] svg:first-child { transition: none; transform: none !important; }
+  :root body aside[data-hp-sidebar][data-hp-skin="t1"][aria-modal="true"], :root body .hp-sn-scrim { animation: none !important; }
 }
 
 /* Compact desktop rail: keep the usual screen padding but use the available width. */
