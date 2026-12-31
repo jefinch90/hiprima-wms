@@ -208,7 +208,7 @@ export function Drawer({ open, onClose, title, sub, children, footer }: {
   if (!open) return null;
   return (
     <div className={`hp-overlay${closing ? ' is-closing' : ''}`} onMouseDown={(e) => { if (e.target === e.currentTarget) requestClose.current(); }}>
-      <div className="hp-drawer" role="dialog" aria-modal="true" aria-labelledby={tid} ref={ref}>
+      <div className="hp-drawer" role="dialog" aria-modal="true" aria-labelledby={tid} ref={ref} inert={closing || undefined}>
         <div className="hp-drawer__grip" aria-hidden="true" />
         <header className="hp-drawer__head">
           <div>

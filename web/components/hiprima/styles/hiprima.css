@@ -406,7 +406,9 @@
 @keyframes hp-fade-out { to { opacity: 0; } }
 @keyframes hp-drawer-out { to { transform: translateX(48px); opacity: 0; } }
 @keyframes hp-down { to { transform: translateY(48px); opacity: 0; } }
-.hp-overlay.is-closing { animation: hp-fade-out .18s ease forwards; pointer-events: none; }
+/* Selama animasi keluar overlay tetap menahan klik ke halaman di belakang; drawer tidak menerima klik lagi. */
+.hp-overlay.is-closing { animation: hp-fade-out .18s ease forwards; }
+.hp-overlay.is-closing .hp-drawer { pointer-events: none; }
 .hp-overlay.is-closing .hp-drawer { animation: hp-drawer-out .18s ease forwards; }
 .hp-h3 { font-size: 14px; font-weight: 700; margin-bottom: 8px; color: var(--ink-2); }
 .hp-deflist { display: grid; gap: 10px; }
