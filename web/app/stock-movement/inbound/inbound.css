@@ -1,0 +1,94 @@
+/* Barang Masuk: tahap 1 layout. Scoped to the inbound page root (id + class so
+   these rules win over the page's inline compact styles). Display only. */
+#hiprima-inbound-compact.in-root {
+  --in-ink: #0f2e2b; --in-ink-2: #3d5a56; --in-ink-3: #6b817d;
+  --in-line: #dfe8e5; --in-line-2: #eef3f1; --in-teal: #0f6e60; --in-teal-900: #0b4a43;
+  --in-mint: #e7f6f1; --in-paper: #f6faf8;
+  background: var(--in-paper);
+}
+#hiprima-inbound-compact.in-root .in-wrap { max-width: 1680px; gap: 12px; }
+
+/* Header */
+#hiprima-inbound-compact.in-root .inbound-header {
+  border-radius: 20px; background: linear-gradient(120deg, #0b3b36 0%, #0f5249 55%, #0b3b36 100%);
+  padding: 16px 22px !important; box-shadow: 0 18px 40px -30px rgba(4, 47, 43, .8);
+}
+#hiprima-inbound-compact.in-root .inbound-header > div:first-child > p:first-child { color: #a7f3d0; letter-spacing: .14em; }
+
+/* Top strip: warehouse, Retur Online link and Penerimaan Khusus in one row */
+#hiprima-inbound-compact.in-root .in-wh > section {
+  height: 100%; border-radius: 16px; border-color: var(--in-line); background: #fff;
+}
+#hiprima-inbound-compact.in-root .in-wh > section > label { font-size: 12px; font-weight: 600; color: var(--in-ink-3); }
+#hiprima-inbound-compact.in-root .in-wh > section p { font-size: 11px; color: var(--in-ink-3); }
+#hiprima-inbound-compact.in-root .in-retur,
+#hiprima-inbound-compact.in-root .in-special { border-radius: 16px; padding: 12px 14px; }
+#hiprima-inbound-compact.in-root .in-retur { background: var(--in-mint); border-color: #bfe5d8; }
+#hiprima-inbound-compact.in-root .in-special { border-color: var(--in-line); box-shadow: none; }
+@media (min-width: 1024px) {
+  #hiprima-inbound-compact.in-root .in-wrap { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }
+  #hiprima-inbound-compact.in-root .in-wrap > * { grid-column: 1 / -1; }
+  #hiprima-inbound-compact.in-root .in-wrap > .in-wh { grid-column: 1; }
+  #hiprima-inbound-compact.in-root .in-wrap > .in-retur { grid-column: 2; }
+  #hiprima-inbound-compact.in-root .in-wrap > .in-special { grid-column: 3; display: flex; flex-direction: column; justify-content: center; }
+  #hiprima-inbound-compact.in-root .in-wrap:not(:has(> .in-special)) > .in-retur { grid-column: 2 / -1; }
+  #hiprima-inbound-compact.in-root .in-wrap > .in-special:has([aria-expanded="true"]) { grid-column: 1 / -1; }
+}
+
+/* Sections */
+#hiprima-inbound-compact.in-root .inbound-document,
+#hiprima-inbound-compact.in-root .inbound-search { border-radius: 18px; border-color: var(--in-line); box-shadow: 0 12px 30px -28px rgba(4, 47, 43, .55); }
+#hiprima-inbound-compact.in-root .in-head01 { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+#hiprima-inbound-compact.in-root .in-kind {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+  background: var(--in-mint); color: var(--in-teal-900); font-size: 12px; font-weight: 600; line-height: 1.3;
+}
+#hiprima-inbound-compact.in-root .inbound-document label,
+#hiprima-inbound-compact.in-root .inbound-document .in-docgrid > div { font-size: 13px !important; color: var(--in-ink-2); }
+#hiprima-inbound-compact.in-root .inbound-document input,
+#hiprima-inbound-compact.in-root .inbound-document select,
+#hiprima-inbound-compact.in-root .inbound-search input { border-radius: 12px; border-color: #cfdcd8; }
+
+/* Search fields: keep text clear of the loupe and the clear button */
+#hiprima-inbound-compact.in-root .wms-search-field input { padding-left: 38px !important; padding-right: 36px !important; }
+#hiprima-inbound-compact.in-root .in-searchrow > button { border-radius: 12px; }
+#hiprima-inbound-compact.in-root .in-searchrow > button:first-of-type:not(:disabled) { background: var(--in-teal); }
+
+/* QC panel */
+#hiprima-inbound-compact.in-root .inbound-qc-panel { border-radius: 18px; background: #f1f6f4 !important; border-color: var(--in-line); }
+#hiprima-inbound-compact.in-root .inbound-qc-head { border-radius: 14px; background: linear-gradient(120deg, #0b3b36, #0f5249); }
+#hiprima-inbound-compact.in-root .inbound-metric { border-radius: 14px; border-color: var(--in-line); }
+#hiprima-inbound-compact.in-root .inbound-table-panel { border-radius: 14px; border-color: var(--in-line); }
+#hiprima-inbound-compact.in-root .inbound-grid-scroll { border-radius: 12px; }
+#hiprima-inbound-compact.in-root .inbound-list-toolbar button { border-radius: 999px; }
+#hiprima-inbound-compact.in-root .inbound-action-buttons button { border-radius: 12px; min-height: 42px; }
+#hiprima-inbound-compact.in-root .inbound-action-buttons button:last-child:not(:disabled) { background: var(--in-teal); border-color: var(--in-teal); }
+
+/* Wide screens: document + search on the left, QC on the right */
+@media (min-width: 1280px) {
+  #hiprima-inbound-compact.in-root .in-flow { grid-template-columns: minmax(360px, 400px) minmax(0, 1fr); align-items: start; }
+  #hiprima-inbound-compact.in-root .in-flow > * { grid-column: 1 / -1; }
+  #hiprima-inbound-compact.in-root .in-flow > .inbound-document { grid-column: 1; grid-row: 1; }
+  #hiprima-inbound-compact.in-root .in-flow > .inbound-search { grid-column: 1; grid-row: 2; }
+  #hiprima-inbound-compact.in-root .in-flow > .in-qc { grid-column: 2; grid-row: 1 / span 3; }
+  #hiprima-inbound-compact.in-root .in-docgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #hiprima-inbound-compact.in-root .in-docgrid > :first-child { grid-column: 1 / -1; }
+  #hiprima-inbound-compact.in-root .inbound-document .grid.sm\:grid-cols-2 { grid-template-columns: minmax(0, 1fr); }
+  #hiprima-inbound-compact.in-root .in-searchrow { flex-wrap: wrap; }
+  #hiprima-inbound-compact.in-root .in-searchrow > .wms-search-field { flex: 1 1 100%; }
+  #hiprima-inbound-compact.in-root .in-searchrow > button { flex: 1 1 0; justify-content: center; }
+}
+@media (min-width: 1600px) {
+  #hiprima-inbound-compact.in-root .in-flow { grid-template-columns: minmax(400px, 460px) minmax(0, 1fr); }
+}
+
+/* HP: search field on its own row, buttons below */
+@media (max-width: 640px) {
+  #hiprima-inbound-compact.in-root .inbound-header { padding: 14px 16px !important; }
+  #hiprima-inbound-compact.in-root .in-searchrow { flex-wrap: wrap; }
+  #hiprima-inbound-compact.in-root .in-searchrow > .wms-search-field { flex: 1 1 100%; }
+  #hiprima-inbound-compact.in-root .in-searchrow > button { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; }
+}
+@media (min-width: 1101px) {
+  #hiprima-inbound-compact.in-root .inbound-grid .data-row td.delete-cell { overflow: visible; text-overflow: clip; text-align: center; padding-left: 0 !important; padding-right: 0 !important; }
+}
