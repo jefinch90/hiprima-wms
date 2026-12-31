@@ -68,8 +68,15 @@
 :root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] summary:hover { background: rgba(255, 255, 255, .08) !important; color: #fff !important; }
 
 /* Badge: jumlah tindakan dan label simulasi */
+/* Kontras teks putih di atas badge ≥4,5:1 (rose-600 = 4,70:1; warna desain #fb7185 hanya 2,69:1). */
 :root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] [aria-label$=" tindakan"] {
-  background: #fb7185 !important; color: #fff !important; font-weight: 800; min-width: 22px; box-shadow: 0 0 0 2px rgba(11, 74, 67, .9);
+  background: #e11d48 !important; color: #fff !important; font-weight: 800; min-width: 22px;
+  box-shadow: 0 0 0 2px rgba(11, 74, 67, .9), 0 0 0 3px rgba(251, 113, 133, .45);
+}
+/* Badge memakai utilitas Tailwind !text-rose-900 (lapisan utilities). Deklarasi !important di lapisan yang lebih awal
+   menang atas lapisan utilities, jadi warna teks badge ditaruh di @layer base. */
+@layer base {
+  :root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] [aria-label$=" tindakan"] { color: #fff !important; }
 }
 :root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] [data-hp-menu] span.bg-amber-100 { background: rgba(252, 211, 77, .18) !important; color: #fcd34d !important; }
 
