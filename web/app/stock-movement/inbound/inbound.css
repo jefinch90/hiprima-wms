@@ -5,6 +5,8 @@
   --in-line: #dfe8e5; --in-line-2: #eef3f1; --in-teal: #0f6e60; --in-teal-900: #0b4a43;
   --in-mint: #e7f6f1; --in-paper: #f6faf8;
   background: var(--in-paper);
+  /* Layout switches follow the content width, so a pinned sidebar is accounted for. */
+  container-type: inline-size; container-name: inbound;
 }
 #hiprima-inbound-compact.in-root .in-wrap { max-width: 1680px; gap: 12px; }
 
@@ -25,7 +27,7 @@
 #hiprima-inbound-compact.in-root .in-special { border-radius: 16px; padding: 12px 14px; }
 #hiprima-inbound-compact.in-root .in-retur { background: var(--in-mint); border-color: #bfe5d8; }
 #hiprima-inbound-compact.in-root .in-special { border-color: var(--in-line); box-shadow: none; }
-@media (min-width: 1024px) {
+@container inbound (min-width: 960px) {
   #hiprima-inbound-compact.in-root .in-wrap { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }
   #hiprima-inbound-compact.in-root .in-wrap > * { grid-column: 1 / -1; }
   #hiprima-inbound-compact.in-root .in-wrap > .in-wh { grid-column: 1; }
@@ -64,8 +66,9 @@
 #hiprima-inbound-compact.in-root .inbound-action-buttons button { border-radius: 12px; min-height: 42px; }
 #hiprima-inbound-compact.in-root .inbound-action-buttons button:last-child:not(:disabled) { background: var(--in-teal); border-color: var(--in-teal); }
 
-/* Wide screens: document + search on the left, QC on the right */
-@media (min-width: 1280px) {
+/* Wide content: document + search on the left, QC on the right. Only when the
+   QC column still gets ~880px, so 6-digit qty and every label stay readable. */
+@container inbound (min-width: 1300px) {
   #hiprima-inbound-compact.in-root .in-flow { grid-template-columns: minmax(360px, 400px) minmax(0, 1fr); align-items: start; }
   #hiprima-inbound-compact.in-root .in-flow > * { grid-column: 1 / -1; }
   #hiprima-inbound-compact.in-root .in-flow > .inbound-document { grid-column: 1; grid-row: 1; }
@@ -78,7 +81,7 @@
   #hiprima-inbound-compact.in-root .in-searchrow > .wms-search-field { flex: 1 1 100%; }
   #hiprima-inbound-compact.in-root .in-searchrow > button { flex: 1 1 0; justify-content: center; }
 }
-@media (min-width: 1600px) {
+@container inbound (min-width: 1600px) {
   #hiprima-inbound-compact.in-root .in-flow { grid-template-columns: minmax(400px, 460px) minmax(0, 1fr); }
 }
 
