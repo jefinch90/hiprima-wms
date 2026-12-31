@@ -72,3 +72,12 @@ export function clearanceTarget(p:Snapshot){
  }
  return {net,event,regular,rows,byDay,todayNet:byDay.get(today)??(days.includes(today)?null:undefined)};
 }
+
+// Date-only clearance summary uses the same validated posting ledger as the cumulative target.
+export function clearancePeriod(target:ReturnType<typeof clearanceTarget>,from:string,to:string){
+ if(!target)return null;
+ const rows=target.rows.filter(r=>(!from||r.date>=from)&&(!to||r.date<=to));
+ if(!rows.length)return null;
+ const event=rows.reduce((sum,r)=>sum+r.event,0),regular=rows.reduce((sum,r)=>sum+r.regular,0),net=event+regular;
+ return [event,regular,net].every(int)?{event,regular,net,from:rows[0].date,to:rows.at(-1)!.date}:null;
+}
