@@ -95,3 +95,13 @@
 @media (min-width: 1101px) {
   #hiprima-inbound-compact.in-root .inbound-grid .data-row td.delete-cell { overflow: visible; text-overflow: clip; text-align: center; padding-left: 0 !important; padding-right: 0 !important; }
 }
+
+/* Rack status: never shrink the status label below its text; the rack/qty
+   breakdown moves to the next line when the cell is too narrow. */
+@media (min-width: 1101px) {
+  #hiprima-inbound-compact.in-root .inbound-grid .rack-summary { flex-wrap: wrap; row-gap: 2px; }
+  #hiprima-inbound-compact.in-root .inbound-grid .rack-summary > small {
+    flex: 0 0 auto; min-width: max-content; max-width: none; overflow: visible; text-overflow: clip; white-space: nowrap;
+  }
+  #hiprima-inbound-compact.in-root .inbound-grid .rack-summary > span { flex: 0 1 auto; min-width: 0; }
+}
