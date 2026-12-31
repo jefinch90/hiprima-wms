@@ -1,6 +1,9 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
-import {Target,Settings,CheckCircle2,TrendingUp,Info,ChevronRight} from "lucide-react";
+import {Badge,Button,Rp,StateBlock} from "@/components/hiprima/components/primitives";
+import {Bullet,Gauge} from "@/components/hiprima/components/charts";
+import {Icon} from "@/components/hiprima/components/Icon";
+import {achievementTone,dateId,toneLabel} from "@/components/hiprima/lib/format";
 import {createClient} from "@/utils/supabase/client";
 import type {CombinedReport,Period} from "./CombinedDashboard";
 const groups=[
@@ -58,21 +61,6 @@ function targetGap(v:number|null,t:number|null){
  const delta=v!==null&&t!==null&&t>0?t-v:null;
  return {label:delta!==null&&delta<0?"Di atas target":"Sisa target",amount:delta===null?null:Math.abs(delta)};
 }
-function Progress({value,label}:{value:number|null;label:string}){
- const width=Math.max(0,Math.min(100,value??0));
- const tone=progressTone(value);
- return <div className={"cg-kpi-compare cg-kpi-"+tone}><div className="cg-kpi-progress" role={value===null?undefined:"progressbar"} aria-label={label} aria-valuemin={value===null?undefined:0} aria-valuemax={value===null?undefined:100} aria-valuenow={value===null?undefined:width} aria-valuetext={value===null?undefined:pct(value)}><i style={{width:width+"%"}}/><span className="cg-kpi-mark90" aria-hidden="true"/><span className="cg-kpi-mark100" aria-hidden="true"/></div>{value!==null&&value>100&&<ChevronRight className="cg-kpi-overflow" size={17} strokeWidth={3} aria-hidden="true"/>}<b className="cg-kpi-pct">{value===null?"—":pct(value)}</b></div>;
-}
-function Gauge({value,partial}:{value:number|null;partial:boolean}){
- const width=Math.max(0,Math.min(100,value??0));
- const label=partial?"Pencapaian sementara":"Pencapaian tercatat";
- return <div className={"cg-kpi-gauge cg-kpi-"+progressTone(value)} role={value===null?undefined:"progressbar"} aria-label="Capaian total KPI" aria-valuemin={value===null?undefined:0} aria-valuemax={value===null?undefined:100} aria-valuenow={value===null?undefined:width} aria-valuetext={value===null?undefined:pct(value)}>
-   <svg viewBox="0 0 180 103" aria-hidden="true"><path d="M 15 90 A 75 75 0 0 1 165 90" pathLength="100" fill="none" stroke="#dce9e6" strokeWidth="14" strokeLinecap="round"/>
-   {width>0&&<path d="M 15 90 A 75 75 0 0 1 165 90" pathLength="100" fill="none" stroke="var(--kpi-fill)" strokeWidth="14" strokeLinecap="round" strokeDasharray={width+" 100"}/>}</svg>
-   <div className="cg-kpi-gauge-number"><strong style={{color:"var(--kpi-text)"}}>{value===null?"—":pct(value)}</strong><span>{label}</span></div>
-   <div className="cg-kpi-gauge-scale" aria-hidden="true"><span>0%</span><span>100%</span></div>
- </div>;
-}
 const sumKnown=(values:(number|null)[])=>values.every(v=>v!==null)?values.reduce<number>((a,v)=>a+(v??0),0):null;
 export default function MonthlyKPITarget({data}:{data:CombinedReport}){
  const db=useMemo(()=>createClient(),[]),month=data.from.slice(0,7)+"-01";
@@ -103,36 +91,49 @@ export default function MonthlyKPITarget({data}:{data:CombinedReport}){
   const s=seq.current;setBusy(true);setNotice("");
   try{const r=await db.rpc("wms_sales_kpi_monthly_target_v1",{p_month:month,p_op:"set",p_targets:targets});if(s!==seq.current)return;if(r.error||!r.data?.targets){setNotice(r.error?.message??"Target belum tersimpan.");return}setConfig(r.data);setEditing(false);setNotice("Target berhasil disimpan.");}catch(e){if(s===seq.current)setNotice(e instanceof Error?e.message:String(e))}finally{if(s===seq.current)setBusy(false)}
  }
- return <section className="cg-card cg-monthly-kpi" aria-label="Target penjualan bulanan">
-  <header>
-   <div className="cg-kpi-title"><div className="cg-kpi-title-icon"><Target size={20}/></div><div><h3>Target Penjualan · {monthLabel}</h3><p>Target sebulan penuh · aktual sampai {data.to} · Bazar di luar KPI.</p></div></div>
-   <div className="cg-kpi-actions">{config?.can_edit&&<button onClick={editing?()=>setEditing(false):openEdit}><Settings size={15}/>{editing?"Batal":"Atur target"}</button>}</div>
+ const tone=(p:number|null)=>achievementTone(p);
+ return <section className="hp-card hp-target" aria-labelledby="tg-t">
+  <header className="hp-card__head">
+   <div className="hp-card__titles"><h3 id="tg-t" className="hp-card__title"><Icon name="target" size={16}/>Target Penjualan · {monthLabel}</h3><p className="hp-card__sub">Target sebulan penuh · aktual sampai {dateId(data.to)} · Bazar di luar KPI.</p></div>
+   <div className="hp-card__actions">{config?.can_edit?<Button className="hp-magnetic" icon={editing?"close":"edit"} onClick={editing?()=>setEditing(false):openEdit}>{editing?"Batal":"Atur target"}</Button>:config?<Badge icon="lock">Baca saja</Badge>:null}</div>
   </header>
-  {notice&&<p role="status" className="cg-kpi-note">{notice}</p>}
-  {!config?<p>{notice?"Target belum tersedia.":"Memuat target bulanan…"}</p>:<>
-   <div className="cg-kpi-overview">
-    <div className="cg-kpi-overview-main"><span className="cg-kpi-overline">Aktual KPI tercatat · termasuk clearance</span><strong>{money(all)}</strong><p>Target bulanan <b>{money(allTarget)}</b></p></div>
-    <div className="cg-kpi-overview-gap"><span>{totalGap.label}</span><strong>{money(totalGap.amount)}</strong><small>Seluruh channel KPI</small></div>
-    <Gauge value={totalProgress} partial={partial}/>
+  {notice&&<p role="status" className="hp-help"><Icon name="info" size={13}/>{notice}</p>}
+  {!config?(notice?<StateBlock state="unavailable" compact title="Target belum tersedia." message="Coba muat ulang halaman."/>:<StateBlock state="loading" compact/>):<>
+   <div className={`hp-target__hero hp-tone-${tone(totalProgress)}`}>
+    <div className="hp-target__main"><span className="hp-lbl">Aktual KPI tercatat · termasuk clearance</span><b className="hp-target__big"><Rp v={all} animate/></b><span className="hp-target__sub">Target bulanan <Rp v={allTarget}/></span></div>
+    <div className="hp-target__rem"><span className="hp-lbl">{totalGap.label}</span><b><Rp v={totalGap.amount} animate/></b><span className="hp-target__sub">Seluruh channel KPI</span></div>
+    <div className="hp-target__gauge"><Gauge value={totalProgress} size={210}/><span className="hp-target__sub">{partial?"Pencapaian sementara":"Pencapaian tercatat"}</span></div>
    </div>
-   <div className="cg-kpi-section-label"><h4>Performa per channel</h4>{partial&&<span className="cg-kpi-provisional"><Info size={13}/> Data sementara</span>}</div>
-   <div className="cg-kpi-list">
-    <div className="cg-kpi-head"><span>Channel</span><div><span>Capaian terhadap target</span><div className="cg-kpi-scale"><span>0%</span><span>50%</span><span>100%</span></div></div><span>Aktual</span><span>Target</span><span>Selisih target</span></div>
+   <div className="hp-target__chhead"><h4>Performa per channel</h4>{partial&&<Badge tone="warn" icon="info">Data sementara</Badge>}</div>
+   <div className="hp-chtable" role="table" aria-label="Performa per channel">
+    <div className="hp-chtable__head" role="row">
+     <span role="columnheader">Channel</span>
+     <span role="columnheader">Capaian terhadap target <i className="hp-chtable__scale">{[0,50,100].map(v=><em key={v} style={{left:`${v/125*100}%`}}>{v}%</em>)}</i></span>
+     <span role="columnheader" className="r">Aktual</span>
+     <span role="columnheader" className="r">Target</span>
+     <span role="columnheader" className="r">Selisih target</span>
+    </div>
     {groups.map(([k,label])=>{
-     const av=actual[k],tv=target?.[k]??null,p=attainment(av,tv),tone=progressTone(p),gap=targetGap(av,tv);
-     return <article key={k} className="cg-kpi-channel" aria-label={label}>
-      <div className="cg-kpi-channel-name"><h5>{label}</h5><span className={"cg-kpi-status cg-kpi-"+tone}><i/>{progressLabel[tone]}</span></div>
-      <Progress value={p} label={"Capaian "+label}/>
-      <div className="cg-kpi-value cg-kpi-actual"><span className="cg-kpi-mobile-label">Aktual</span><strong>{money(av)}</strong></div>
-      <div className="cg-kpi-value cg-kpi-target"><span className="cg-kpi-mobile-label">Target</span>{editing?<input type="text" inputMode="numeric" aria-label={"Target "+label} value={draft[k]??""} onChange={e=>setDraft({...draft,[k]:e.target.value})}/>:<b>{money(tv)}</b>}</div>
-      <div className="cg-kpi-value cg-kpi-gap"><b>{money(gap.amount)}</b><span className={gap.label==="Di atas target"?"cg-kpi-gap-plus":""}>{gap.label}</span></div>
-     </article>
+     const av=actual[k],tv=target?.[k]??null,p=attainment(av,tv),t=tone(p),gap=targetGap(av,tv);
+     return <div className="hp-chtable__row" role="row" key={k}>
+      <span role="cell" className="hp-chtable__name"><b>{label}</b><span className={`hp-chstatus hp-tone-${t}`}>{progressLabel[progressTone(p)]}</span></span>
+      <span role="cell" className="hp-chtable__bar"><Bullet value={p} hasTarget={p!==null}/><b className={`hp-tone-${t}`}>{p===null?"—":pct(p)}</b></span>
+      <span role="cell" className="r" data-l="Aktual"><b><Rp v={av}/></b></span>
+      <span role="cell" className="r" data-l="Target">{editing?<input className="hp-input-num" type="text" inputMode="numeric" aria-label={"Target "+label} value={draft[k]??""} onChange={e=>setDraft({...draft,[k]:e.target.value})}/>:<Rp v={tv}/>}</span>
+      <span role="cell" className={`r hp-chtable__gap ${gap.label==="Di atas target"?"is-good":""}`} data-l="Selisih">{gap.amount===null?"—":<><Rp v={gap.amount}/><small>{gap.label}</small></>}</span>
+      <span className="hp-sr">{toneLabel[t]}</span>
+     </div>
     })}
    </div>
-   <div className="cg-kpi-axis-note"><span><i className="cg-kpi-dash"/> Ambang 90%</span><span><i className="cg-kpi-end"/> Target 100%</span><span><ChevronRight size={13}/> Melebihi 100% · panjang bar dibatasi</span></div>
-   {editing&&<button className="cg-primary" disabled={busy} onClick={()=>void save()}><CheckCircle2 size={16}/>Simpan target bulanan</button>}
-   <div className="cg-kpi-regular"><div className="cg-kpi-regular-title"><TrendingUp size={17}/><div><b>Total reguler</b><span>Tanpa clearance offline</span></div></div><div><span>Aktual</span><b>{money(regular)}</b></div><div><span>Target</span><b>{money(regularTarget)}</b></div><div><span>Capaian</span><b className={"cg-kpi-stat cg-kpi-"+progressTone(attainment(regular,regularTarget))}>{percent(regular,regularTarget)}</b></div></div>
-   <p className="cg-kpi-note"><Info size={15}/><span>Shopee mencakup seluruh akun; Offline Reguler: iSeller hingga 19 Des, POS WMS mulai 20 Des 2026. Bazar {money(bazar)} tidak masuk KPI. {partial?"Capaian sementara, belum siap finalisasi insentif; selisih dan histori tetap diaudit.":"Pencapaian berdasarkan omzet tercatat, bukan hasil audit final."} {kpiClearanceNote(data)??"Target resmi POS Event tetap terpisah."}</span></p>
+   <div className="hp-legend hp-legend--bullet"><span><i className="hp-swatch is-band"/>Ambang 90%</span><span><i className="hp-swatch is-mark"/>Target 100%</span><span>Bar penuh = 125% · di atas itu diberi panah</span></div>
+   {editing&&<div className="hp-linkrow"><Button variant="primary" icon="check" disabled={busy} onClick={()=>void save()}>Simpan target bulanan</Button></div>}
+   <div className="hp-regular">
+    <span className="hp-regular__t"><b>Total reguler</b><small>Tanpa clearance offline</small></span>
+    <span><small>Aktual</small><Rp v={regular}/></span>
+    <span><small>Target</small><Rp v={regularTarget}/></span>
+    <span className={`hp-tone-${tone(attainment(regular,regularTarget))}`}><small>Capaian</small><b>{percent(regular,regularTarget)}</b></span>
+   </div>
+   <p className="hp-help"><Icon name="info" size={13}/><span>Shopee mencakup seluruh akun; Offline Reguler: iSeller hingga 19 Des, POS WMS mulai 20 Des 2026. Bazar {money(bazar)} tidak masuk KPI. {partial?"Capaian sementara, belum siap finalisasi insentif; selisih dan histori tetap diaudit.":"Pencapaian berdasarkan omzet tercatat, bukan hasil audit final."} {kpiClearanceNote(data)??"Target resmi POS Event tetap terpisah."}</span></p>
   </>}
  </section>
 }
