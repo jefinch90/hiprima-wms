@@ -109,3 +109,11 @@
   :root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] [data-hp-menu],
   :root body aside[data-hp-sidebar][data-hp-skin="t1"][data-hp-skin] [data-hp-menu] svg:first-child { transition: none; transform: none !important; }
 }
+
+/* Compact desktop rail: keep the usual screen padding but use the available width. */
+@media (min-width: 1024px) {
+  aside[data-hp-sidebar][data-expanded="false"] ~ main .hp-root .hp-screen {
+    max-width: none;
+    width: 100%;
+  }
+}

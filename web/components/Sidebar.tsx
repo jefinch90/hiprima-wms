@@ -163,12 +163,18 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
     useState(false);
   const [desktopHovered, setDesktopHovered] = useState(false);
   const [desktopFocused, setDesktopFocused] = useState(false);
-  const [desktopPinned, setDesktopPinned] = useState(dashboardStyle && (pathname === "/" || pathname === ""));
-  useEffect(()=>{
-    if(dashboardStyle&&pathname.replace(/\/+$/,"")!=="/pos"&&window.matchMedia("(min-width: 1280px)").matches)setDesktopPinned(true);
-    // Only choose the initial presentation. The user can pin/unpin freely afterwards.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[]);
+  // Default to the compact rail. Only an explicit user preference may pin it.
+  const [desktopPinned, setDesktopPinned] = useState(false);
+  useEffect(() => {
+    try { setDesktopPinned(window.localStorage.getItem("wms.sidebar.pinned") === "1"); }
+    catch { /* Storage unavailable: remain unpinned by default. */ }
+  }, []);
+  const toggleDesktopPin = () => {
+    const next = !desktopPinned;
+    setDesktopPinned(next);
+    try { window.localStorage.setItem("wms.sidebar.pinned", next ? "1" : "0"); }
+    catch { /* The current page still honors the choice. */ }
+  };
   const mobilePanelRef = useRef<HTMLElement>(null);
   const mobileCloseRef = useRef<HTMLButtonElement>(null);
   const mobileTriggerRef = useRef<HTMLButtonElement>(null);
@@ -503,7 +509,7 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
               aria-label={desktopPinned ? "Lepas pin sidebar" : "Pin sidebar"}
               aria-pressed={desktopPinned}
               title={desktopPinned ? "Lepas pin sidebar" : "Pin sidebar"}
-              onClick={() => setDesktopPinned((pinned) => !pinned)}
+              onClick={toggleDesktopPin}
               className="hp-sn-icbtn hp-sn-pin hidden h-11 w-11 shrink-0 place-items-center rounded-lg text-white/70 transition hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-wms-mint lg:grid"
             >
               {desktopPinned ? (
