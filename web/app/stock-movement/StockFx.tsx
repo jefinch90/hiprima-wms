@@ -26,16 +26,59 @@ export function StockFx() {
     const fine = window.matchMedia?.("(hover: hover) and (pointer: fine)").matches ?? false;
     const cleanups: Array<() => void> = [];
 
-    /* Sticky header shrink + back-to-top */
+    /* Sticky header shrink + back-to-top.
+     * The shrunk header keeps its full-size slot in the page: the height it gives up is added back
+     * as margin under it (--sfx-band-gap), every frame while it animates. Without this the page got
+     * shorter by the header's lost height, the browser moved the scroll position up to match, the
+     * header grew back, and on phones (tall header) it flickered between the two sizes. */
+    let band: HTMLElement | null = null;
+    let full = 0;
+    let base = 0;
+    let width = window.innerWidth;
+    const sync = () => {
+      if (!band) return;
+      const h = band.offsetHeight;
+      if (!root.dataset.sfxScrolled) {
+        full = h;
+        base = parseFloat(getComputedStyle(band).marginBottom) || 0;
+        root.style.removeProperty("--sfx-band-gap");
+      } else {
+        root.style.setProperty("--sfx-band-gap", `${Math.max(0, base + full - h)}px`);
+      }
+    };
+    const ro = "ResizeObserver" in window ? new ResizeObserver(sync) : null;
+    const pick = () => {
+      const b = root.querySelector<HTMLElement>(".sfx-band, header[data-wms-hero]");
+      if (b === band) return;
+      if (band) ro?.unobserve(band);
+      band = b;
+      if (b) { ro?.observe(b, { box: "border-box" }); if (!root.dataset.sfxScrolled) sync(); }
+    };
     const onScroll = () => {
+      pick();
       const y = window.scrollY;
+      const was = !!root.dataset.sfxScrolled;
       if (y > 140) root.dataset.sfxScrolled = "1";
       else if (y < 40) delete root.dataset.sfxScrolled;
+      if (was !== !!root.dataset.sfxScrolled) sync();
       setShowTop(y > 700);
     };
+    const onResize = () => {
+      if (window.innerWidth === width) return; /* phone address bar showing or hiding: no change */
+      width = window.innerWidth;
+      if (root.dataset.sfxScrolled) { delete root.dataset.sfxScrolled; sync(); }
+      onScroll();
+    };
     window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onResize, { passive: true });
     onScroll();
-    cleanups.push(() => { window.removeEventListener("scroll", onScroll); delete root.dataset.sfxScrolled; });
+    cleanups.push(() => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onResize);
+      ro?.disconnect();
+      delete root.dataset.sfxScrolled;
+      root.style.removeProperty("--sfx-band-gap");
+    });
 
     /* Scroll reveal: entrance animation waits until the block is on screen */
     if (!reduce && "IntersectionObserver" in window) {
