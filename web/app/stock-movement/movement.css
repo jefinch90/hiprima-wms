@@ -162,7 +162,10 @@
   .mv-root .mv-table .mv-c-ref :is(a, button) { min-height: 44px; display: inline-flex; align-items: center; }
 }
 @media (max-width: 720px) {
+  .mv-root .mv-filtertoggle { min-height: 44px; }
   .mv-root .mv-filterbox.is-open .mv-filter { transform-origin: top; animation: sfx-drop .25s cubic-bezier(.2, .8, .2, 1); }
+  .mv-root .mv-filterbox.is-closing .mv-filter { animation: sfx-drop-out .2s cubic-bezier(.4, 0, 1, 1) forwards; pointer-events: none; }
+  .mv-root .mv-filterbox.is-closing .mv-filtertoggle__caret { transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .mv-root .mv-kpi[data-loading] article > p:last-child { animation: none; }

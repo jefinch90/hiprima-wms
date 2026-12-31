@@ -10,7 +10,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp } from "lucide-react";
-import { prefersReducedMotion, useCountUp } from "@/components/hiprima/lib/motion";
+import { prefersReducedMotion, useCountUp, useReducedMotion } from "@/components/hiprima/lib/motion";
 
 const REVEAL = ".sfx-stagger > *";
 const SPOT = ".sfx-card";
@@ -101,4 +101,42 @@ export function FxNum({ value, format, duration = 900, memKey, empty = "—" }: 
   const ref = useRef<HTMLSpanElement>(null);
   const shown = useCountUp(value, ref, duration, memKey);
   return <span ref={ref} className="sfx-num">{shown == null || !Number.isFinite(shown) ? empty : format(Math.round(shown))}</span>;
+}
+
+/**
+ * Keeps a panel mounted for a short exit animation after it closes.
+ * `render`: keep the panel in the DOM. `closing`: it is animating out; mark it inert so it
+ * takes no focus or clicks. Reduced motion closes at once.
+ */
+export function useExitAnim(open: boolean, ms = 200) {
+  const reduce = useReducedMotion();
+  const [prev, setPrev] = useState(open);
+  const [closing, setClosing] = useState(false);
+  if (prev !== open) { setPrev(open); setClosing(!open && !reduce); }
+  useEffect(() => {
+    if (!closing) return;
+    const t = setTimeout(() => setClosing(false), ms);
+    return () => clearTimeout(t);
+  }, [closing, ms]);
+  return { render: open || closing, closing: closing && !open };
+}
+
+/** Same as useExitAnim for a list of open ids (e.g. rack rows): returns the ids still closing. */
+export function useExitIds(ids: readonly string[], ms = 200) {
+  const reduce = useReducedMotion();
+  const key = ids.join("\u0001");
+  const [prevKey, setPrevKey] = useState(key);
+  const [prevIds, setPrevIds] = useState<readonly string[]>(ids);
+  const [closing, setClosing] = useState<string[]>([]);
+  if (prevKey !== key) {
+    const removed = reduce ? [] : prevIds.filter((i) => !ids.includes(i));
+    setPrevKey(key); setPrevIds(ids);
+    setClosing((c) => [...c.filter((i) => !ids.includes(i) && !removed.includes(i)), ...removed]);
+  }
+  useEffect(() => {
+    if (!closing.length) return;
+    const t = setTimeout(() => setClosing([]), ms);
+    return () => clearTimeout(t);
+  }, [closing, ms]);
+  return closing;
 }

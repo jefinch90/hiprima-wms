@@ -143,6 +143,24 @@
 /* Shrunk header on scroll: one row */
 #hiprima-inbound-compact.in-root[data-sfx-scrolled] .inbound-header { flex-wrap: nowrap; align-items: center; }
 #hiprima-inbound-compact.in-root[data-sfx-scrolled] .inbound-header > div:last-child { flex-wrap: nowrap; }
+/* QC table (desktop layout): Normal, Diterima, Defect and Reject keep room for 6 digits
+   with thousand separators; the product name gives up the space. */
+@media (min-width: 1101px) {
+  #hiprima-inbound-compact.in-root .inbound-grid col:nth-child(2) { width: 18% !important; }
+  #hiprima-inbound-compact.in-root .inbound-grid col:nth-child(3) { width: 11% !important; }
+  #hiprima-inbound-compact.in-root .inbound-grid col:nth-child(4),
+  #hiprima-inbound-compact.in-root .inbound-grid col:nth-child(5) { width: 9% !important; }
+  #hiprima-inbound-compact.in-root .inbound-grid col:nth-child(6) { width: 11% !important; }
+  #hiprima-inbound-compact.in-root .inbound-grid col:nth-child(7) { width: 23% !important; }
+  #hiprima-inbound-compact.in-root .inbound-grid .data-row td .qty-normal { padding-left: 2px; padding-right: 2px; }
+}
+/* HP, header shrunk on scroll: keep a compact status pill and an icon-only Kembali (44 px) */
 @media (max-width: 640px) {
-  #hiprima-inbound-compact.in-root[data-sfx-scrolled] .inbound-header .in-phase { display: none; }
+  #hiprima-inbound-compact.in-root[data-sfx-scrolled] .inbound-header { gap: 8px; }
+  #hiprima-inbound-compact.in-root[data-sfx-scrolled] .inbound-header > div:first-child { min-width: 0; flex: 1 1 auto; }
+  #hiprima-inbound-compact.in-root[data-sfx-scrolled] .inbound-header h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #hiprima-inbound-compact.in-root[data-sfx-scrolled] .inbound-header > div:last-child { gap: 6px; flex: none; }
+  #hiprima-inbound-compact.in-root[data-sfx-scrolled] .inbound-header .in-phase { display: inline-flex !important; padding: 5px 9px; font-size: 11px; }
+  #hiprima-inbound-compact.in-root[data-sfx-scrolled] .inbound-header > div:last-child > a { font-size: 0 !important; width: 44px; min-height: 44px !important; padding: 0 !important; justify-content: center; display: inline-flex; align-items: center; }
+  #hiprima-inbound-compact.in-root[data-sfx-scrolled] .inbound-header > div:last-child > a svg { margin: 0 !important; }
 }

@@ -56,8 +56,10 @@
 .sfx-root .sfx-btn:not(:disabled) { transition: box-shadow .2s ease, filter .2s ease, transform .2s ease; }
 .sfx-root .sfx-btn:not(:disabled):hover { box-shadow: 0 8px 18px -12px rgba(11, 74, 67, .6); filter: brightness(1.04); }
 
-/* Panels that slide open */
+/* Panels that slide open, and slide away when closing (inert while closing: no focus, no clicks) */
+@keyframes sfx-drop-out { to { opacity: 0; transform: translateY(-6px) scaleY(.92); } }
 .sfx-drop { transform-origin: top; animation: sfx-drop .25s cubic-bezier(.2, .8, .2, 1); }
+.sfx-drop.is-closing { animation: sfx-drop-out .2s cubic-bezier(.4, 0, 1, 1) forwards; pointer-events: none; }
 
 /* Loading skeleton (tahap 1 shimmer) */
 .sfx-skel {

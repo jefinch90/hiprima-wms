@@ -58,7 +58,7 @@ import {
 import {WmsSearchField,WmsActionIcon} from "@/components/wms/SearchControls";
 import "./movement.css";
 import "./stock-fx.css";
-import { StockFx } from "./StockFx";
+import { StockFx, useExitAnim } from "./StockFx";
 import { CountMemory, useCountUp } from "@/components/hiprima/lib/motion";
 import type { ComponentProps } from "react";
 
@@ -208,6 +208,7 @@ function ScopedPage({
   const [printNotice, setPrintNotice] = useState("");
   const [printAllTabs, setPrintAllTabs] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterExit = useExitAnim(filtersOpen);
   const [excelBusy, setExcelBusy] = useState(false);
   const [vendor, setVendor] = useState<VendorPrint | null>(null);
   const [vendorName, setVendorName] = useState("");
@@ -989,7 +990,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
               </span>
             </div>
 
-            <section className={`mv-filterbox sfx-card mb-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 ${filtersOpen ? "is-open" : ""}`}>
+            <section className={`mv-filterbox sfx-card mb-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 ${filterExit.render ? "is-open" : ""} ${filterExit.closing ? "is-closing" : ""}`}>
               {/* HP: filter bisa dibuka-tutup; desktop selalu tampil sebagai satu bar ringkas. */}
               <button type="button" className="mv-filtertoggle" aria-expanded={filtersOpen} aria-controls="mv-filter-form" onClick={() => setFiltersOpen((v) => !v)}>
                 <span>Filter{(() => { const n = [effectiveFilters.search, effectiveFilters.type, effectiveFilters.reference, effectiveFilters.salesChannel, effectiveFilters.outbound, effectiveFilters.dateFrom, effectiveFilters.dateTo].filter(Boolean).length + (warehouseId ? 1 : 0); return n ? ` · ${n} aktif` : ""; })()}</span>
@@ -997,6 +998,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
               </button>
               <form
                 id="mv-filter-form"
+                inert={filterExit.closing || undefined}
                 onSubmit={handleSearch}
                 className="mv-filter grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-12"
               >
