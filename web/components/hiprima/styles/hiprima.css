@@ -1219,7 +1219,13 @@ button.hp-viewnav__item:hover { transform: translateY(-1px); box-shadow: 0 12px 
 .hp-scrolled .hp-screen > .hp-band { border-radius: 0 0 18px 18px; box-shadow: 0 -24px 0 0 #0b4a43, 0 18px 36px -20px rgba(4,47,43,.85); background: linear-gradient(120deg, #0b4a43, #11806f); }
 
 @container hp (max-width: 720px) {
-  .hp-scrolled .hp-band.hp-band--mp .hp-band__controls { display: none; }
+  .hp-scrolled .hp-band.hp-band--mp .hp-band__inner { flex-wrap: nowrap; align-items: center; }
+  .hp-scrolled .hp-band.hp-band--mp .hp-band__title { min-width: 0; }
+  .hp-scrolled .hp-band.hp-band--mp h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hp-scrolled .hp-band.hp-band--mp .hp-band__controls { width: auto; flex: none; gap: 6px; flex-wrap: nowrap; }
+  .hp-scrolled .hp-band.hp-band--mp .hp-band__controls > * { flex: none; }
+  .hp-scrolled .hp-band.hp-band--mp .hp-band__controls :is(.hp-btn, .hp-backlink) { width: 40px; min-width: 40px; min-height: 40px; height: 40px; padding: 0; justify-content: center; }
+  .hp-scrolled .hp-band.hp-band--mp .hp-band__controls :is(.hp-btn > span, .hp-band__btxt) { display: none; }
   .hp-scrolled .hp-screen > .hp-band { padding-top: 8px; padding-bottom: 8px; }
   .hp-scrolled .hp-band h1 { font-size: 17px; }
   .hp-scrolled .hp-band .hp-btn { min-height: 34px; padding: 0 10px; }
@@ -1313,3 +1319,86 @@ button.hp-viewnav__item:hover { transform: translateY(-1px); box-shadow: 0 12px 
 .hp-mix__nochart b { color: var(--ink); font-size: 13.5px; }
 .hp-mix__nochart svg { color: var(--warn); }
 @container hp (max-width: 720px) { .hp-mix__nochart { width: 100%; min-height: 0; } }
+/* Integrasi WMS: Audit & Impor (form impor payout live) */
+.hp-check { display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; cursor: pointer; }
+.hp-check input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--teal-700); flex: none; }
+.hp-import__footers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@container hp (max-width: 720px) { .hp-import__footers { grid-template-columns: 1fr; } }
+.hp-app .hp-input-text { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--card); font-size: 16px; font-variant-numeric: tabular-nums; }
+label.hp-btn { cursor: pointer; } label.hp-btn.is-disabled { opacity: .5; pointer-events: none; }
+a.hp-linkcard { color: inherit; text-decoration: none; }
+.hp-tab:disabled { cursor: not-allowed; opacity: .6; }
+.hp-mini.is-warn { background: var(--warn-bg); border-color: #f0dcaf; }
+.hp-mini .hp-lbl svg { vertical-align: -2px; }
+.hp-card > .hp-kpi2 { margin-top: 4px; }
+.hp-card > .hp-alert, .hp-card > .hp-help { margin-top: 12px; }
+/* Integrasi WMS: Margin aktual (rincian & tabel profitabilitas live) */
+.hp-mtag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-variant-numeric: tabular-nums; background: var(--none-bg); color: var(--ink-2); }
+.hp-mtag.is-good { background: var(--good-bg); color: var(--good); } .hp-mtag.is-warn { background: var(--warn-bg); color: var(--warn); } .hp-mtag.is-bad { background: var(--bad-bg); color: var(--bad); }
+.hp-rowlink { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--teal-800); text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 30%, transparent); text-underline-offset: 3px; }
+.hp-rowlink:hover { color: var(--teal-700); text-decoration-color: currentColor; }
+.hp-table tr.is-selected td { background: var(--teal-50); }
+.hp-app .is-fee { color: var(--warn); }
+.hp-detail { display: grid; gap: 4px; }
+.hp-dline { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line-2); font-size: 13.5px; }
+.hp-dline > span { color: var(--ink-2); } .hp-dline > strong { font-variant-numeric: tabular-nums; text-align: right; }
+.hp-dline > strong.is-key { color: var(--teal-800); font-size: 15px; }
+.hp-dline-group { padding-left: 12px; border-left: 2px solid var(--line); margin: 2px 0 6px; }
+.hp-dline-group .hp-dline { font-size: 12.5px; padding: 6px 0; }
+.hp-collapse--sm { margin: 8px 0; } .hp-collapse--sm > summary { min-height: 44px; padding: 10px 12px; } .hp-collapse--sm > summary > b { font-size: 13.5px; }
+.hp-collapse--sm .hp-collapse__body { padding: 0 12px 12px; }
+.hp-dprofit { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 10px 0; padding: 14px 16px; border-radius: 14px; background: linear-gradient(120deg, #0b4a43, #11806f); color: #fff; }
+.hp-dprofit small { display: block; font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: #cdeee7; }
+.hp-dprofit strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.hp-dprofit > b { font-size: 18px; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.14); }
+.hp-dprofit.is-good > b { color: var(--good-on-dark); } .hp-dprofit.is-warn > b { color: var(--warn-on-dark); } .hp-dprofit.is-bad > b { color: var(--bad-on-dark); }
+.hp-dstrategy { margin-top: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.hp-dstrategy h4 { font-size: 14px; margin-bottom: 4px; }
+.hp-recon-wrap > summary > b small { display: block; font-weight: 500; font-size: 12px; color: var(--ink-3); }
+.hp-recon-wrap > .hp-collapse__body { padding: 0 16px 16px; }
+.hp-toolbar > form.hp-field { flex: 1 1 260px; }
+.hp-toolbar .hp-search--btn input { width: 100%; }
+/* Integrasi WMS: Strategi portofolio & biaya program */
+.hp-info__body { display: grid; gap: 8px; margin-top: 8px; }
+.hp-deflist--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@container hp (max-width: 720px) { .hp-deflist--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.hp-margin .hp-info .hp-deflist--grid > div { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.14); }
+.hp-margin .hp-info dd { font-weight: 700; color: #fff; }
+.hp-margin .hp-btn--link { color: var(--mint); justify-self: start; }
+.hp-collapse__hint { font-size: 12.5px; font-weight: 600; color: var(--teal-700); }
+.hp-feelist li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line-2); font-size: 13.5px; }
+.hp-feelist li:last-child { border-bottom: 0; }
+.hp-feelist li strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hp-collapse__body > .hp-kpi2 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.hp-cand .hp-collapse--sm { margin: 0; background: var(--paper); }
+/* Integrasi WMS: Analisis Ads (elemen live) */
+.hp-ads-mark { flex: none; }
+.hp-info--row { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.hp-kpi2--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@container hp (max-width: 720px) { .hp-kpi2--3 { grid-template-columns: minmax(0, 1fr); } }
+.hp-adskpi__tile em { display: block; font-style: normal; font-size: 12px; color: #b6dfd7; margin-top: 2px; }
+.hp-ads-sw-total { background: #117565 !important; height: 3px !important; } .hp-ads-sw-direct { background: repeating-linear-gradient(90deg, #3ba78e 0 5px, transparent 5px 8px) !important; height: 3px !important; }
+.hp-curation--btn { width: 100%; text-align: left; cursor: pointer; font: inherit; }
+.hp-camp-act { display: grid; gap: 4px; justify-items: start; }
+.hp-pool { display: grid; gap: 2px; padding: 10px 12px; margin-top: 12px; border-radius: 12px; background: var(--shopee-bg); color: #8a2c17; font-size: 13px; }
+.hp-pool small { color: var(--ink-2); }
+.hp-card > .hp-seg { margin-top: 4px; }
+.hp-adshead .hp-period { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 10px; }
+.hp-adshead .hp-period .hp-field { flex: 0 1 240px; }
+.hp-app .hp-help--block { display: block; }
+
+/* Distribusi biaya Ads: pilih bagian dan lihat nominal adalah dua kontrol terpisah */
+.s-rest { --c: #94a3b8; }
+.hp-dist__item { cursor: default; }
+.hp-dist__item.is-on { border-color: var(--teal-700); box-shadow: 0 0 0 2px var(--teal-700) inset; }
+.hp-dist__pick { display: grid; gap: 2px; text-align: left; width: 100%; padding: 0; margin: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: 8px; }
+.hp-dist__pick:focus-visible, .hp-curation__pick:focus-visible { outline: 2px solid var(--teal-700); outline-offset: 3px; }
+.hp-dist__pick small { color: var(--ink-3); font-size: 12px; }
+.hp-dist__pick:hover small, .hp-curation__pick:hover span { text-decoration: underline; }
+.hp-dist__amt { display: flex; gap: 6px; align-items: baseline; font-size: 12.5px; color: var(--ink-3); margin-top: 4px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.hp-dist__amt .hp-num { color: var(--ink); font-weight: 700; font-size: 14px; }
+.hp-dist__item--rest { border-style: dashed; background: transparent; }
+.hp-dist__item--rest .hp-dist__amt { border-top: 0; padding-top: 0; margin-top: 2px; }
+.hp-curation__pick { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 0; margin: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 6px; }
+/* Di bawah lg, toolbar WMS (sticky, tinggi ±62px) menutupi header layar; header ringkas menempel tepat di bawahnya. */
+@media (max-width: 1023.98px) { .hp-root .hp-screen > .hp-band { top: var(--hp-sticky-top, 62px); } }

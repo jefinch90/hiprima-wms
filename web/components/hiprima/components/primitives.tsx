@@ -36,12 +36,12 @@ export function Badge({ tone = 'neutral', children, icon }: { tone?: 'neutral' |
   return <span className={`hp-badge hp-badge--t-${tone}`}>{icon && <Icon name={icon} size={13} />}{children}</span>;
 }
 
-export function Button({ children, icon, variant = 'ghost', onClick, disabled, title, type = 'button', ariaPressed, className = '' }: {
+export function Button({ children, icon, variant = 'ghost', onClick, disabled, title, type = 'button', ariaPressed, ariaLabel, className = '' }: {
   children?: ReactNode; icon?: IconName; variant?: 'primary' | 'ghost' | 'onDark' | 'quiet' | 'link'; onClick?: () => void; disabled?: boolean; title?: string;
-  type?: 'button' | 'submit'; ariaPressed?: boolean; className?: string;
+  type?: 'button' | 'submit'; ariaPressed?: boolean; ariaLabel?: string; className?: string;
 }) {
   return (
-    <button type={type} className={`hp-btn hp-btn--${variant} ${className}`} onClick={onClick} disabled={disabled} title={title} aria-pressed={ariaPressed}>
+    <button type={type} className={`hp-btn hp-btn--${variant} ${className}`} onClick={onClick} disabled={disabled} title={title} aria-label={ariaLabel} aria-pressed={ariaPressed}>
       {icon && <Icon name={icon} size={16} />}{children && <span>{children}</span>}
     </button>
   );
@@ -78,15 +78,15 @@ export function Segmented<T extends string>({ options, value, onChange, label, o
 }
 
 /** Tab utama (role=tablist) dengan panah kiri/kanan. */
-export function Tabs<T extends string>({ tabs, value, onChange, label, idBase }: {
-  tabs: { id: T; label: string; icon?: IconName; sub?: string }[]; value: T; onChange: (v: T) => void; label: string; idBase: string;
+export function Tabs<T extends string>({ tabs, value, onChange, label, idBase, disabled }: {
+  tabs: { id: T; label: string; icon?: IconName; sub?: string }[]; value: T; onChange: (v: T) => void; label: string; idBase: string; disabled?: boolean;
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   return (
     <div className="hp-tabs" role="tablist" aria-label={label}>
       {tabs.map((t, i) => (
         <button key={t.id} ref={(el) => { refs.current[i] = el; }} role="tab" type="button" id={`${idBase}-tab-${t.id}`}
-          aria-controls={`${idBase}-panel-${t.id}`} aria-selected={t.id === value} tabIndex={t.id === value ? 0 : -1}
+          aria-controls={`${idBase}-panel-${t.id}`} aria-selected={t.id === value} tabIndex={t.id === value ? 0 : -1} disabled={disabled}
           className={`hp-tab ${t.id === value ? 'is-on' : ''}`} onClick={() => onChange(t.id)}
           onKeyDown={(e) => {
             const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
@@ -228,13 +228,13 @@ export function Field({ label, children, hint }: { label: string; children: (id:
   );
 }
 
-export function Pager({ page, pages, onPage, total, label }: { page: number; pages: number; onPage: (p: number) => void; total: number; label: string }) {
+export function Pager({ page, pages, onPage, total, label, disabled }: { page: number; pages: number; onPage: (p: number) => void; total: number; label: string; disabled?: boolean }) {
   return (
     <nav className="hp-pager" aria-label={`Halaman ${label}`}>
       <span className="hp-pager__info">{total} baris · hal. {page} dari {Math.max(pages, 1)}</span>
       <div className="hp-pager__btns">
-        <Button icon="back" onClick={() => onPage(page - 1)} disabled={page <= 1} title="Sebelumnya"><span className="hp-sr">Sebelumnya</span></Button>
-        <Button icon="chevron" onClick={() => onPage(page + 1)} disabled={page >= pages} title="Berikutnya"><span className="hp-sr">Berikutnya</span></Button>
+        <Button icon="back" onClick={() => onPage(page - 1)} disabled={disabled || page <= 1} title="Sebelumnya"><span className="hp-sr">Sebelumnya</span></Button>
+        <Button icon="chevron" onClick={() => onPage(page + 1)} disabled={disabled || page >= pages} title="Berikutnya"><span className="hp-sr">Berikutnya</span></Button>
       </div>
     </nav>
   );
