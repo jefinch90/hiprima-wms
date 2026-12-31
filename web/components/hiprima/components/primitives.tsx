@@ -228,13 +228,13 @@ export function Field({ label, children, hint }: { label: string; children: (id:
   );
 }
 
-export function Pager({ page, pages, onPage, total, label }: { page: number; pages: number; onPage: (p: number) => void; total: number; label: string }) {
+export function Pager({ page, pages, onPage, total, label, disabled }: { page: number; pages: number; onPage: (p: number) => void; total: number; label: string; disabled?: boolean }) {
   return (
     <nav className="hp-pager" aria-label={`Halaman ${label}`}>
       <span className="hp-pager__info">{total} baris · hal. {page} dari {Math.max(pages, 1)}</span>
       <div className="hp-pager__btns">
-        <Button icon="back" onClick={() => onPage(page - 1)} disabled={page <= 1} title="Sebelumnya"><span className="hp-sr">Sebelumnya</span></Button>
-        <Button icon="chevron" onClick={() => onPage(page + 1)} disabled={page >= pages} title="Berikutnya"><span className="hp-sr">Berikutnya</span></Button>
+        <Button icon="back" onClick={() => onPage(page - 1)} disabled={disabled || page <= 1} title="Sebelumnya"><span className="hp-sr">Sebelumnya</span></Button>
+        <Button icon="chevron" onClick={() => onPage(page + 1)} disabled={disabled || page >= pages} title="Berikutnya"><span className="hp-sr">Berikutnya</span></Button>
       </div>
     </nav>
   );
