@@ -43,7 +43,7 @@ export default function PortfolioPricing({from,to,accountFilter}:{from:string;to
     <Icon name="arrowRight"/>
     <div><span><i className="hp-dot s-mint"/>Proyeksi pilot</span><b>{pct(base.margin)}</b></div>
     <Icon name="arrowRight"/>
-    <div className="hp-margin__target-in"><label htmlFor="pf-target">Target total</label><span><input id="pf-target" aria-label="Target margin portofolio" type="number" min={0} max={80} value={target} onChange={e=>{setTarget(Math.min(80,Math.max(0,Number(e.target.value)||0)));setPage(0)}}/>%</span></div>
+    <div className="hp-margin__target-in"><label htmlFor="pf-target">Target total</label><span><input id="pf-target" aria-label="Target margin portofolio" type="number" min={0} max={80} value={target} onChange={e=>{const input=e.currentTarget,raw=input.value,clean=raw.replace(/^0+(?=\d)/,'');if(clean!==raw)input.value=clean;setTarget(Math.min(80,Math.max(0,Number(clean)||0)));setPage(0)}} onBlur={e=>{e.currentTarget.value=String(target)}}/>%</span></div>
    </div>
    <div className="hp-margin__scale" aria-hidden="true">
     <div className="hp-margin__bar is-verified" style={{width:mk(plan.actual)}}/>
