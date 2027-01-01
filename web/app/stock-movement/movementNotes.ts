@@ -28,11 +28,6 @@ export function cycleSummary(notes: string | null | undefined, movementType: str
   return { system, physical, diff, rest };
 }
 
-/** True when a note is likely to need more than two lines in the table. */
-export function isLongNote(notes: string | null | undefined): boolean {
-  return !!notes && (notes.length > 70 || notes.includes("\n"));
-}
-
 /** Splits a code such as a SKU or reference after - _ / . so it wraps at those points first. */
 export function breakParts(text: string): string[] {
   return text.split(/(?<=[-_/.])/);
