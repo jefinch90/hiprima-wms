@@ -62,7 +62,10 @@
   /* Shrunk header: compact pill and an icon-only, 44 px way back */
   #hiprima-transfer.tr-root[data-sfx-scrolled] .tr-hero { padding-left: 14px !important; padding-right: 10px !important; gap: 8px; }
   #hiprima-transfer.tr-root[data-sfx-scrolled] .tr-hero .tr-actions { gap: 6px; }
-  #hiprima-transfer.tr-root[data-sfx-scrolled] .tr-hero .tr-phase { min-height: 30px; padding: 5px 9px; font-size: 11px; }
+  #hiprima-transfer.tr-root[data-sfx-scrolled] .tr-hero > div:first-child { flex: 1 1 auto; }
+  #hiprima-transfer.tr-root[data-sfx-scrolled] .tr-hero .tr-phase { min-height: 30px; padding: 5px 8px; font-size: 11px; gap: 0; }
+  /* Pill text only (no icon) so the full title fits beside "Mode Persiapan" */
+  #hiprima-transfer.tr-root[data-sfx-scrolled] .tr-hero .tr-phase svg { display: none; }
   #hiprima-transfer.tr-root[data-sfx-scrolled] .tr-hero .tr-back { font-size: 0 !important; width: 44px; min-width: 44px; padding: 0 !important; gap: 0; }
 }
 
@@ -87,4 +90,9 @@
   #hiprima-transfer .transfer-v621-grid.table-fixed thead th:nth-child(6) { width: 16% !important; }
   #hiprima-transfer .transfer-v621-grid.table-fixed thead th:nth-child(7) { width: 20% !important; }
   #hiprima-transfer .transfer-v621-grid.table-fixed thead th:nth-child(8) { width: 5% !important; }
+}
+/* Very narrow phones: slightly smaller title and pill in the shrunk header so nothing is cut */
+@media (max-width: 379.98px) {
+  #hiprima-transfer.tr-root[data-sfx-scrolled] .tr-hero h1 { font-size: 17px !important; }
+  #hiprima-transfer.tr-root[data-sfx-scrolled] .tr-hero .tr-phase { font-size: 10px; padding: 5px 7px; }
 }
