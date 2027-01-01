@@ -1,10 +1,10 @@
 'use client';
 // Campaign Live V2 · one screen (UI only). Receives the V2 view-model from the system selectors and only
 // formats and arranges it. No RPC, no decision or pacing logic, no budget writes. See liveV2Types.ts.
-import React,{useMemo,useRef,useState} from 'react';
+import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Button,Card,Drawer,Rp,Segmented} from '@/components/hiprima/components/primitives';
 import {Icon} from '@/components/hiprima/components/Icon';
-import {CountMemory,useCountUp,useGrow} from '@/components/hiprima/lib/motion';
+import {CountMemory,useCountUp,useGrow,useReducedMotion,useSeenSettled} from '@/components/hiprima/lib/motion';
 import type {CampaignLiveV2View,CampaignV2,LiveV2Controls,ChangeMarker,Funnel,HourPoint,IntervalQuality,Projection,Severity} from './liveV2Types';
 import './campaign-live-v2.css';
 
@@ -44,6 +44,34 @@ function Quality({q}:{q:IntervalQuality|'observed'}){return <span className="cl2
 type Kind='gmv'|'spend'|'roas'|'roas_interval'|'ctr'|'cpc'|'cvr';
 const kindLabel:Record<Kind,string>={gmv:'GMV iklan',spend:'Biaya',roas:'ROAS',roas_interval:'ROAS interval',ctr:'CTR',cpc:'CPC',cvr:'Tingkat konversi'};
 
+type CampaignSort='priority'|'name'|'roas'|'direct'|'interval'|'spend'|'gmv'|'used'|'eta'|'target'|'budget'|'remaining';
+const sortOptions:Record<CampaignSort,string>={priority:'Prioritas sistem',name:'Nama campaign',roas:'ROAS',direct:'ROAS langsung',interval:'ROAS interval',spend:'Biaya iklan',gmv:'GMV iklan',used:'Budget terpakai (%)',eta:'Perkiraan habis',target:'Target ROAS',budget:'Budget harian',remaining:'Sisa budget'};
+const activeStatus=(c:CampaignV2)=>/^(berjalan|active|running)$/i.test(c.status.trim());
+const hasAttribution=(c:CampaignV2)=>(c.current.spend??0)>0||(c.current.gmv??0)>0||(c.current.direct_gmv??0)>0||(c.current.conv??0)>0||(c.current.direct_conv??0)>0;
+function sortValue(c:CampaignV2,k:CampaignSort):number|string|null{
+ switch(k){
+ case 'name':return c.name;case 'roas':return c.funnel.cumulative.roas;case 'direct':return c.funnel.cumulative.direct_roas;
+ case 'interval':return c.funnel.interval?.roas??null;case 'spend':return c.current.spend;case 'gmv':return c.current.gmv;
+ case 'used':return c.budget.used_pct;case 'eta':return c.budget.eta_hours;case 'target':return c.target_roas;
+ case 'budget':return c.budget.daily_budget_rp;case 'remaining':return c.budget.remaining_rp;default:return null;
+ }
+}
+function sortCampaignRows(rows:CampaignV2[],key:CampaignSort,dir:'asc'|'desc'){
+ if(key==='priority')return rows;
+ return [...rows].sort((a,b)=>{const av=sortValue(a,key),bv=sortValue(b,key);
+  if(av==null)return bv==null?0:1;if(bv==null)return -1;
+  const diff=typeof av==='string'&&typeof bv==='string'?av.localeCompare(bv,'id'):Number(av)-Number(bv);
+  return dir==='asc'?diff:-diff;
+ });
+}
+function CampaignCoverage({rows,coverage}:{rows:CampaignV2[];coverage:CampaignLiveV2View['header']['coverage']}){
+ const active=rows.filter(c=>c.kind!=='auto_total'&&activeStatus(c)).length;
+ const auto=rows.filter(c=>c.kind==='auto_total').length;
+ const nonactive=rows.filter(c=>c.kind!=='auto_total'&&!activeStatus(c)&&hasAttribution(c)).length;
+ const other=rows.length-active-auto-nonactive;
+ return <div className="cl2-coverage"><div className="cl2-coverage-top"><strong>{rows.length} baris snapshot</strong><span data-kind="active">{active} individual/grup aktif</span>{auto>0&&<span data-kind="auto">{auto} pool otomatis</span>}{nonactive>0&&<span data-kind="inactive">{nonactive} nonaktif beratribusi</span>}{other>0&&<span>{other} status lainnya</span>}</div><p>{coverage!=='complete'?'Cakupan snapshot belum lengkap. ':''}Pool otomatis menggabungkan semua produk di dalamnya agar biaya/GMV tidak dihitung ganda. Campaign nonaktif tampil bila masih ada biaya atau penjualan atribusi.</p></div>;
+}
+
 export default function CampaignLiveV2({view,onBack,controls:ctl}:{view:CampaignLiveV2View;onBack?:()=>void;controls?:LiveV2Controls}){
  const {header:h,account:a}=view;
  const byId=useMemo(()=>new Map(view.campaigns.map(c=>[c.campaign_id,c])),[view.campaigns]);
@@ -62,6 +90,10 @@ export default function CampaignLiveV2({view,onBack,controls:ctl}:{view:Campaign
  const [pick,setPick]=useState<number|null>(null);
  const [query,setQuery]=useState('');
  const [filter,setFilter]=useState<'all'|'attention'>('all');
+ const [sort,setSort]=useState<CampaignSort>('priority');
+ const [sortDir,setSortDir]=useState<'asc'|'desc'>('desc');
+ const revealedCampaigns=useRef(new Set<string>());
+ const chooseSort=(k:CampaignSort)=>{if(k===sort&&k!=='priority')setSortDir(d=>d==='asc'?'desc':'asc');else{setSort(k);setSortDir(k==='name'||k==='eta'?'asc':'desc')}};
  const [open,setOpen]=useState<string|null>(null);
  const [marker,setMarker]=useState<number|null>(null);
  const chartRef=useRef<HTMLDivElement>(null);
@@ -71,7 +103,7 @@ export default function CampaignLiveV2({view,onBack,controls:ctl}:{view:Campaign
  const toLatest=ctl?()=>{if(!onToday)ctl.onDateChange(ctl.maxDate);ctl.onSelectHour(null);}:undefined;
  const postFor=(id:string):Post|undefined=>ctl?.postEvent?ctl.postEvent.budgets[id]??{normal_budget_rp:null,proposed_budget_rp:null}:undefined;
  const q=query.trim().toLowerCase();
- const shown=allCampaigns.filter(c=>(filter==='all'||c.action.severity==='urgent'||c.action.severity==='warning')&&(!q||c.name.toLowerCase().includes(q)));
+ const shown=sortCampaignRows(allCampaigns.filter(c=>(filter==='all'||c.action.severity==='urgent'||c.action.severity==='warning')&&(!q||c.name.toLowerCase().includes(q))),sort,sortDir);
  const detail=open?byId.get(open)??null:null;
  const valueOf=(p:HourPoint,which:'now'|'cmp'):number|null=>{
   const interval=kind==='roas_interval'||mode==='delta';
@@ -166,9 +198,9 @@ export default function CampaignLiveV2({view,onBack,controls:ctl}:{view:Campaign
    <p className="cl2-caption">Perubahan teramati = selisih dua snapshot berdekatan (45–75 menit, cakupan lengkap), bukan penjualan persis di jam itu.</p>
   </Card>
 
-  <Card title="Per campaign" icon="layers" className="cl2-campaigns" sub={'Semua '+view.campaigns.length+' campaign. Ketuk kartu untuk funnel, budget dan penanda perubahan.'}>
-   {allCampaigns.length>0&&<div className="cl2-ctools"><label className="cl2-search"><Icon name="search" size={16} aria-hidden="true"/><input type="search" placeholder="Cari campaign" aria-label="Cari campaign" value={query} onChange={e=>setQuery(e.target.value)}/></label><Segmented label="Filter campaign" value={filter} onChange={setFilter} options={[{id:'all',label:'Semua'},{id:'attention',label:'Perlu perhatian'}]}/><span className="cl2-count" aria-live="polite">{shown.length} dari {allCampaigns.length}</span></div>}
-   {!allCampaigns.length?<div className="cl2-neutral" role="status"><b>Belum ada campaign</b><p>Snapshot ini tidak memuat campaign Iklan Produk.</p></div>:shown.length?<ul className="cl2-clist">{shown.map(c=><CampaignCard key={c.campaign_id} c={c} live={live} post={postFor(c.campaign_id)} onOpen={()=>setOpen(c.campaign_id)}/>)}</ul>:<div className="cl2-neutral" role="status"><b>Tidak ada campaign yang cocok</b><p>Ubah kata kunci atau pilih Semua.</p></div>}
+  <Card title="Per campaign" icon="layers" className="cl2-campaigns" sub="Bandingkan performa dan budget; buka nama campaign untuk funnel, riwayat dan rencana tindakan.">
+   {allCampaigns.length>0&&<><CampaignCoverage rows={view.campaigns} coverage={h.coverage}/><div className="cl2-ctools"><label className="cl2-search"><Icon name="search" size={16} aria-hidden="true"/><input type="search" placeholder="Cari campaign" aria-label="Cari campaign" value={query} onChange={e=>setQuery(e.target.value)}/></label><Segmented label="Filter campaign" value={filter} onChange={setFilter} options={[{id:'all',label:'Semua'},{id:'attention',label:'Perlu perhatian'}]}/><label className="cl2-sort"><span>Urutkan</span><select value={sort} aria-label="Urutkan campaign" onChange={e=>chooseSort(e.target.value as CampaignSort)}>{Object.entries(sortOptions).map(([k,label])=><option key={k} value={k}>{label}</option>)}</select></label><button type="button" className="cl2-sortdir" disabled={sort==='priority'} onClick={()=>setSortDir(d=>d==='asc'?'desc':'asc')} aria-label={sortDir==='asc'?'Urutan menaik; ubah ke menurun':'Urutan menurun; ubah ke menaik'} title={sortDir==='asc'?'Menaik':'Menurun'}>{sortDir==='asc'?'↑':'↓'}</button><span className="cl2-count" aria-live="polite">{shown.length} dari {allCampaigns.length}</span></div></>}
+   {!allCampaigns.length?<div className="cl2-neutral" role="status"><b>Belum ada campaign</b><p>Snapshot ini tidak memuat campaign Iklan Produk.</p></div>:shown.length?<CampaignRows rows={shown} sort={sort} dir={sortDir} revealed={revealedCampaigns.current} onSort={chooseSort} live={live} postFor={postFor} onOpen={setOpen}/>:<div className="cl2-neutral" role="status"><b>Tidak ada campaign yang cocok</b><p>Ubah kata kunci atau pilih Semua.</p></div>}
   </Card>
 
   <p className="cl2-prov"><Icon name="info" size={14} aria-hidden="true"/>{view.provenance.source} · {view.provenance.scope}. {view.provenance.note}</p>
@@ -191,19 +223,48 @@ function ActionRow({c,mode,post,onOpen}:{c:CampaignV2;mode:Mode;post?:Post;onOpe
 function PostNeeds({c,post,live}:{c:CampaignV2;post:Post;live:boolean}){const b=c.budget;
  return <div className="cl2-needs"><span><small>Budget saat ini</small><b>{b.budget_unlimited?'Tanpa batas':money(b.daily_budget_rp)}</b></span><span><small>Normal H-1</small><b>{post.normal_budget_rp==null?'Belum diketahui':money(post.normal_budget_rp)}</b></span>{live&&<span><small>Usulan H+1</small><b>{post.proposed_budget_rp==null?'Tidak diusulkan':money(post.proposed_budget_rp)}</b></span>}</div>;}
 
-function CampaignCard({c,live,post,onOpen}:{c:CampaignV2;live:boolean;post?:Post;onOpen:()=>void}){const b=c.budget,t=c.action,r=c.funnel.cumulative.roas,ri=c.funnel.interval?.roas??null,d=c.funnel.cumulative.direct_roas,tg=c.target_roas;
+function CampaignRows({rows,sort,dir,revealed,onSort,live,postFor,onOpen}:{rows:CampaignV2[];sort:CampaignSort;dir:'asc'|'desc';revealed:Set<string>;onSort:(k:CampaignSort)=>void;live:boolean;postFor:(id:string)=>Post|undefined;onOpen:(id:string)=>void}){
+ const bodyRef=useRef<HTMLTableSectionElement>(null), reduce=useReducedMotion(), lastSort=useRef(sort+':'+dir), prior=useRef(new Map<string,number>()), animations=useRef<Animation[]>([]);
+ // Only an explicit sort reorders with a short, bounded transition; refreshes and filters never replay it.
+ useLayoutEffect(()=>{
+  const body=bodyRef.current;if(!body)return;
+  const top=body.getBoundingClientRect().top,next=new Map<string,number>(),key=sort+':'+dir,changed=lastSort.current!==key;
+  if(changed||reduce){animations.current.forEach(a=>a.cancel());animations.current=[];}
+  for(const row of Array.from(body.rows)){
+   const id=row.dataset.campaignId;if(!id)continue;
+   const r=row.getBoundingClientRect(), y=r.top-top, old=prior.current.get(id);next.set(id,y);
+   if(changed&&!reduce&&old!=null&&row.dataset.revealed==='yes'&&r.top<window.innerHeight&&r.bottom>0&&Math.abs(old-y)>2&&typeof row.animate==='function'){
+    const delta=Math.max(-32,Math.min(32,old-y));
+    animations.current.push(row.animate([{translate:'0 '+delta+'px'},{translate:'0 0'}],{duration:210,easing:'cubic-bezier(.2,.8,.2,1)'}));
+   }
+  }
+  prior.current=next;lastSort.current=key;
+ },[rows,sort,dir,reduce]);
+ useEffect(()=>()=>{animations.current.forEach(a=>a.cancel());},[]);
+ const head=(key:CampaignSort,label:string)=> <th scope="col" aria-sort={sort===key?(dir==='asc'?'ascending':'descending'):'none'}><button type="button" onClick={()=>onSort(key)}>{label}<span aria-hidden="true">{sort===key?(dir==='asc'?'↑':'↓'):'↕'}</span></button></th>;
+ return <div className="cl2-rowwrap"><table className="cl2-rtable" aria-label="Performa per campaign">
+  <colgroup><col className="cl2-col-campaign"/><col className="cl2-col-roas"/><col className="cl2-col-cost"/><col className="cl2-col-gmv"/><col className="cl2-col-budget"/><col className="cl2-col-eta"/><col className="cl2-col-action"/></colgroup>
+  <thead><tr>{head('name','Campaign')}{head('roas','ROAS')}{head('spend','Biaya')}{head('gmv','GMV')}{head('used','Budget')}{head('eta','Est. habis')}{head('priority','Prioritas')}</tr></thead>
+  <tbody ref={bodyRef}>{rows.map(c=><CampaignDisplayRow key={c.campaign_id} c={c} live={live} post={postFor(c.campaign_id)} revealed={revealed} onOpen={onOpen}/>)}</tbody>
+ </table></div>;
+}
+function CampaignDisplayRow({c,live,post,revealed,onOpen}:{c:CampaignV2;live:boolean;post?:Post;revealed:Set<string>;onOpen:(id:string)=>void}){
+ const rowRef=useRef<HTMLTableRowElement>(null), seen=useSeenSettled(rowRef,c.campaign_id), reduce=useReducedMotion(), [shown,setShown]=useState(()=>revealed.has(c.campaign_id));
+ useEffect(()=>{if(seen&&!shown){revealed.add(c.campaign_id);const f=requestAnimationFrame(()=>setShown(true));return()=>cancelAnimationFrame(f);}},[seen,shown,c.campaign_id,revealed]);
+ const b=c.budget,t=c.action,r=c.funnel.cumulative.roas,ri=c.funnel.interval?.roas??null,d=c.funnel.cumulative.direct_roas,tg=c.target_roas;
  const tone=r==null||tg==null?'none':r>=tg?'good':r>=tg*.8?'warn':'bad',scale=r!=null&&tg!=null?Math.max(r,tg)*1.25:0,q=c.observed_interval.quality;
- const showDirect=d!=null&&x(d)!==x(r),ideal=!post&&live&&b.ideal_increase_rp!=null&&b.ideal_increase_rp>0;
- return <li className="cl2-ccard" data-sev={t.severity}><button type="button" onClick={onOpen} aria-label={'Buka detail '+c.name}>
-  <b className="cl2-cname">{c.name}</b>
-  <span className="cl2-ctop"><span className="cl2-cact"><SevChip s={t.severity}/><span>{t.label}</span></span><small className="cl2-cmeta">{c.status} · {kindName(c.kind)}{q!=='valid'&&<> · <Quality q={q}/></>}</small></span>
-  <span className="cl2-croas"><strong data-tone={tone}>{r==null?'ROAS belum tersedia':x(r)}</strong><span>{tg==null?'Target ROAS tidak diketahui':'dari target '+x(tg)}</span>{ri!=null&&<em>Interval {x(ri)}</em>}</span>
-  {scale>0&&<span className="cl2-tbar" data-tone={tone} aria-hidden="true"><i style={{width:Math.min(100,(r as number)/scale*100)+'%'}}/><b style={{left:(tg as number)/scale*100+'%'}}/></span>}
-  <span className="cl2-cmoney">{shortMoney(c.current.spend)} <span aria-hidden="true">→</span><span className="hp-sr">menjadi GMV</span> {shortMoney(c.current.gmv)}{showDirect&&<em> · ROAS langsung {x(d)}</em>}</span>
-  {b.budget_unlimited?<span className="cl2-cbudget"><small>Tanpa batas plafon</small></span>:b.remaining_rp!=null||b.used_pct!=null?<span className="cl2-cbudget"><small>Sisa modal {money(b.remaining_rp)}{b.used_pct!=null&&' · '+pct(b.used_pct,0)+' terpakai'}{b.eta_hours!=null&&<b data-urgent={b.eta_hours<=1||undefined}> · habis {hours(b.eta_hours)}</b>}</small>{b.used_pct!=null&&<span className="cl2-usage"><i data-level={b.used_pct>=95?'red':b.used_pct>=80?'amber':undefined} style={{width:Math.min(100,b.used_pct)+'%'}}/></span>}</span>:<span className="cl2-cbudget"><small>Plafon belum diketahui</small></span>}
-  {post&&<span className="cl2-cneed">Saat ini <span>{b.budget_unlimited?'tanpa batas':money(b.daily_budget_rp)}</span> · normal H-1 <span>{post.normal_budget_rp==null?'belum diketahui':money(post.normal_budget_rp)}</span>{live&&<> · usulan <span>{post.proposed_budget_rp==null?'tidak diusulkan':money(post.proposed_budget_rp)}</span></>}</span>}
-  {ideal&&<span className="cl2-cneed">Tambahan ideal <span>+{shortMoney(b.ideal_increase_rp)}</span> · langkah aman <span>{b.safe_step_rp==null?'tidak diusulkan':'+'+shortMoney(b.safe_step_rp)}</span></span>}
- </button></li>;}
+ const ideal=!post&&live&&b.ideal_increase_rp!=null&&b.ideal_increase_rp>0;
+ return <tr ref={rowRef} data-campaign-id={c.campaign_id} data-revealed={shown||reduce?'yes':'no'} data-sev={t.severity}>
+    <td className="cl2-rname" data-label="Campaign"><button type="button" className="cl2-rdetail" aria-label={'Buka detail '+c.name} onClick={()=>onOpen(c.campaign_id)}><span><b>{c.name}</b><small>{activeStatus(c)?'Aktif':c.status} · {c.kind==='auto_total'?'Pool otomatis':kindName(c.kind)}{q!=='valid'&&<> · <Quality q={q}/></>}</small></span><span aria-hidden="true">›</span></button></td>
+    <td className="cl2-rroas" data-label="ROAS"><strong data-tone={tone}>{x(r)}</strong><small>Target {x(tg)}</small>{scale>0&&<span className="cl2-tbar" data-tone={tone} aria-hidden="true"><i style={{width:Math.min(100,(r as number)/scale*100)+'%'}}/><b style={{left:(tg as number)/scale*100+'%'}}/></span>}<small>Langsung {x(d)} · Interval {x(ri)}</small></td>
+    <td className="cl2-rnum" data-label="Biaya"><b>{shortMoney(c.current.spend)}</b></td>
+    <td className="cl2-rnum" data-label="GMV"><b>{shortMoney(c.current.gmv)}</b></td>
+    <td className="cl2-rbudget" data-label="Budget">{b.budget_unlimited?<b>Tanpa batas</b>:b.daily_budget_rp==null?<b>Belum diketahui</b>:<><b>{shortMoney(b.daily_budget_rp)} <small>· {pct(b.used_pct,0)}</small></b>{b.used_pct!=null&&<span className="cl2-usage"><i data-level={b.used_pct>=95?'red':b.used_pct>=80?'amber':undefined} style={{width:Math.min(100,b.used_pct)+'%'}}/></span>}<small>Sisa {shortMoney(b.remaining_rp)}</small></>}</td>
+    <td className="cl2-reta" data-label="Est. habis"><b data-risk={b.eta_hours!=null&&b.eta_hours<=1?'urgent':b.eta_hours!=null&&b.eta_hours<=2?'warning':'none'}>{hours(b.eta_hours)}</b></td>
+    <td className="cl2-raction" data-label="Prioritas"><SevChip s={t.severity}/><b>{t.label}</b>{post&&<small>Normal H-1 {post.normal_budget_rp==null?'—':shortMoney(post.normal_budget_rp)}{live&&<> · Usulan H+1 {post.proposed_budget_rp==null?'—':shortMoney(post.proposed_budget_rp)}</>}</small>}{ideal&&<small>Ideal +{shortMoney(b.ideal_increase_rp)} · langkah aman {b.safe_step_rp==null?'tidak diusulkan':'+'+shortMoney(b.safe_step_rp)}</small>}</td>
+   </tr>;
+}
+
 
 function FunnelGrid({f}:{f:{cumulative:Funnel;interval:Funnel|null}}){
  const rows:[string,(v:Funnel|null|undefined)=>string][]=[

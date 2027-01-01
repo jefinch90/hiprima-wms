@@ -211,3 +211,56 @@
  .cl2-proj details summary{min-height:44px;display:flex;align-items:center}
 }
 @media(prefers-reduced-motion:reduce){.cl2-root *,.cl2-root *::before,.cl2-root *::after{animation:none!important;transition:none!important}.cl2-chart[data-grow] .cl2-bars i{transform:none!important}.cl2-kpi:hover,.cl2-action>button:hover,.cl2-ccard>button:hover{transform:none}}
+
+/* Per-campaign comparison — responsive sortable rows, presentation only. */
+.cl2-coverage{border:1px solid #d4e7df;border-radius:14px;padding:10px 14px;margin-bottom:12px;background:#f4faf7;color:#304f48}
+.cl2-coverage-top{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap}
+.cl2-coverage-top strong{font-size:15px;color:#0b4d42}
+.cl2-coverage-top span{font-size:12px;font-weight:750;border-radius:99px;padding:5px 9px;background:#e7efec;color:#344e47}
+.cl2-coverage-top [data-kind=active]{background:#d9f5e7;color:#075b37}.cl2-coverage-top [data-kind=auto]{background:#d9eeff;color:#17486e}.cl2-coverage-top [data-kind=inactive]{background:#f5ecd8;color:#70470b}
+.cl2-coverage p{margin:7px 0 0;line-height:1.45;font-size:12px;color:#41605a}
+.cl2-sort{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#36534d;font-weight:750}
+.cl2-sort select,.cl2-sortdir{min-height:44px;border:1px solid #c9dfd8;background:white;border-radius:10px;color:#164b41;font:inherit;font-size:13px;font-weight:650;padding:0 10px}
+.cl2-sortdir{min-width:44px;font-size:19px;cursor:pointer}.cl2-sortdir:disabled{opacity:.45;cursor:default}
+.cl2-rowwrap{border:1px solid #cfe3dd;border-radius:14px;background:white;overflow:hidden}
+.cl2-rtable{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;text-align:left;font-variant-numeric:tabular-nums}
+.cl2-col-campaign{width:25%}.cl2-col-roas{width:16%}.cl2-col-cost{width:9%}.cl2-col-gmv{width:10%}.cl2-col-budget{width:15%}.cl2-col-eta{width:9%}.cl2-col-action{width:16%}
+.cl2-rtable thead{background:#eaf5f0;color:#204e43}.cl2-rtable th{font-weight:750;font-size:12px;text-align:left}
+.cl2-rtable th button{display:flex;align-items:center;justify-content:space-between;gap:4px;width:100%;min-height:44px;text-align:left;font:inherit;color:inherit;background:none;border:0;padding:8px 9px;cursor:pointer}
+.cl2-rtable th[aria-sort=ascending],.cl2-rtable th[aria-sort=descending]{background:#d2ebe2;color:#075548}.cl2-rtable th button span{color:#3e7566;font-size:13px}
+.cl2-rtable td{border-top:1px solid #e5eeea;padding:10px 9px;vertical-align:middle;font-size:13px;overflow-wrap:anywhere;color:#23453e}
+.cl2-rtable tbody tr:nth-child(even){background:#f8fbfa}.cl2-rtable tbody tr:hover{background:#eaf7f2}
+.cl2-rtable td b{display:block;font-weight:750}.cl2-rtable td small{display:block;color:#4a645d;font-size:11px;line-height:1.4}
+.cl2-rtable .cl2-rname{padding-left:13px;border-left:4px solid #c4d7d0}
+.cl2-rtable tr[data-sev=urgent] .cl2-rname{border-left-color:#dc2626}.cl2-rtable tr[data-sev=warning] .cl2-rname{border-left-color:#d97706}.cl2-rtable tr[data-sev=monitor] .cl2-rname{border-left-color:#16803d}
+.cl2-rdetail{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;min-height:44px;text-align:left;border:0;background:transparent;color:#0c5a4c;font:inherit;cursor:pointer;padding:0}.cl2-rdetail>span:last-child{font-size:22px;color:#22746a}
+.cl2-rdetail b{line-height:1.32}.cl2-rdetail small{margin-top:3px}
+.cl2-rroas strong{display:block;font-size:19px;line-height:1.12;color:#475555}.cl2-rroas strong[data-tone=good]{color:#047857}.cl2-rroas strong[data-tone=warn]{color:#a16207}.cl2-rroas strong[data-tone=bad]{color:#b91c1c}
+.cl2-rroas .cl2-tbar{margin:6px 0 5px;height:4px}.cl2-rroas small{line-height:1.25}
+.cl2-rbudget .cl2-usage{height:5px;margin:5px 0}.cl2-rbudget b small{display:inline;font-weight:800}
+.cl2-reta b{white-space:normal}.cl2-reta b[data-risk=urgent]{color:#b91c1c}.cl2-reta b[data-risk=warning]{color:#92400e}
+.cl2-raction .cl2-sev{margin-bottom:4px;white-space:normal}.cl2-raction b{font-size:12px;line-height:1.3}.cl2-raction small{margin-top:4px}
+.cl2-rdetail:focus-visible,.cl2-rtable th button:focus-visible,.cl2-sort select:focus-visible,.cl2-sortdir:focus-visible{outline:3px solid #14b8a6;outline-offset:-2px}
+@media(min-width:901px) and (max-width:1180px){.cl2-rtable td{padding:8px 6px;font-size:12px}.cl2-rtable th button{padding:8px 6px}.cl2-rroas strong{font-size:17px}.cl2-rtable td small{font-size:10px}.cl2-rtable .cl2-rname{padding-left:9px}}
+@media(max-width:900px){
+ .cl2-sort{flex:1 1 150px}.cl2-sort select{flex:1;max-width:100%;min-width:0}.cl2-sortdir{flex:none}
+ .cl2-rowwrap{border:0;background:transparent;overflow:visible}
+ .cl2-rtable,.cl2-rtable tbody{display:block}.cl2-rtable colgroup,.cl2-rtable thead{display:none}
+ .cl2-rtable tbody{display:grid;gap:8px}.cl2-rtable tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid #d4e7df;border-left:4px solid #c4d7d0;border-radius:14px;background:white;overflow:hidden}
+ .cl2-rtable tbody tr[data-sev=urgent]{border-left-color:#dc2626}.cl2-rtable tbody tr[data-sev=warning]{border-left-color:#d97706}.cl2-rtable tbody tr[data-sev=monitor]{border-left-color:#16803d}
+ .cl2-rtable tbody tr:nth-child(even){background:white}.cl2-rtable td{display:block;padding:7px 12px;border-top:0;font-size:13px}
+ .cl2-rtable td:not(.cl2-rname)::before{content:attr(data-label);display:block;font-size:10px;letter-spacing:.03em;font-weight:700;text-transform:uppercase;color:#4a645d;margin-bottom:4px}
+ .cl2-rtable .cl2-rname{grid-column:1/-1;border-left:0;border-bottom:1px solid #e7efec;padding:7px 12px}
+ .cl2-rtable .cl2-rroas{grid-area:2/1/4/2}.cl2-rtable .cl2-rnum{grid-column:2}.cl2-rtable .cl2-rbudget{border-top:1px solid #e7efec}.cl2-rtable .cl2-reta{border-top:1px solid #e7efec}
+ .cl2-rtable .cl2-raction{grid-column:1/-1;border-top:1px solid #e7efec;display:flex;align-items:center;gap:5px 9px;flex-wrap:wrap}.cl2-rtable .cl2-raction::before{display:none}.cl2-rtable .cl2-raction .cl2-sev{margin:0}.cl2-rtable .cl2-raction small{flex-basis:100%;margin:0}
+}
+
+/* Stage-1 motion: shared viewport-and-scroll-settled hook; numerical values stay readable. */
+.cl2-rtable tbody tr{transition:background-color .18s ease}
+.cl2-rtable tbody tr[data-revealed=no] td{opacity:.90}
+.cl2-rtable tbody td{transition:opacity .32s ease}
+.cl2-rtable tbody tr[data-revealed=yes] td{opacity:1}
+.cl2-rtable .cl2-tbar i,.cl2-rtable .cl2-usage i{animation:none;transform-origin:left;transform:scaleX(1);transition:transform .62s cubic-bezier(.2,.8,.2,1),width .62s cubic-bezier(.2,.8,.2,1),background-color .2s}
+.cl2-rtable tr[data-revealed=no] .cl2-tbar i,.cl2-rtable tr[data-revealed=no] .cl2-usage i{transform:scaleX(0)}
+.cl2-rtable .cl2-rdetail>span:last-child{transition:transform .18s ease}.cl2-rtable .cl2-rdetail:hover>span:last-child{transform:translateX(3px)}
+@media(prefers-reduced-motion:reduce){.cl2-rtable tbody tr td{opacity:1!important}.cl2-rtable .cl2-tbar i,.cl2-rtable .cl2-usage i{transform:none!important;transition:none!important}.cl2-rtable .cl2-rdetail>span:last-child{transform:none!important}}
