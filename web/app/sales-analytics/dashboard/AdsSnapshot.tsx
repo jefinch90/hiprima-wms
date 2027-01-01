@@ -5,7 +5,7 @@ import {Badge,Button,Card,Drawer,Field,QualityBadge,Rp,Segmented,StateBlock} fro
 import {Donut} from '@/components/hiprima/components/charts';
 import {Icon} from '@/components/hiprima/components/Icon';
 import {useCountUp,useGrow} from '@/components/hiprima/lib/motion';
-import AdsCampaignLive from './AdsCampaignLive';
+import AdsCampaignLiveV2Host from './AdsCampaignLiveV2Host';
 
 type Detail={n:number;name:string;kind:'individual'|'group'|'auto_total'|'auto_detail';product_id:string|null;status:string;spend:number;gmv:number;direct_gmv:number|null;conv:number;direct_conv:number|null;units:number;direct_units:number|null;impressions?:number;clicks?:number;impressions_display?:string;clicks_display?:string;ctr?:number;cart?:number|null;action?:string;recommendation?:string;why?:string;steps?:string[];evaluation?:string;target?:number;budget?:number;budget_unlimited?:boolean;settings_recent?:boolean;execution?:string};
 type Row={from:string;to:string;attributed_sales:number;spend:number;checked_at:string;native_csv_state:'verified'|'prepared'|'not_confirmed'|'ui_snapshot';source_file?:string;traffic_approx?:boolean;rolling?:boolean;range_snapshot?:boolean;composite?:boolean;orders?:number;seller_omzet:number|null;payout_covered_days:number;direct_sales?:number;impressions?:number;clicks?:number;conv?:number;direct_conv?:number;units?:number;direct_units?:number;campaigns?:Detail[];auto_details?:Detail[]};
@@ -219,7 +219,7 @@ export default function AdsSnapshot(){
  const periodSeg=daily?'day':weekly?'week':long30?'r30':period==='all'?'all':'month';
  const vsLabel=(p:Row)=>daily?day(p.from):weekly?shortWeek(p):mshort(p.from);
  const shopeeMark=<svg aria-hidden="true" className="hp-ads-mark" width="24" height="24" viewBox="0 0 32 32"><rect x="3" y="8" width="26" height="22" rx="4" fill="#EE4D2D"/><path d="M10 10V8a6 6 0 0 1 12 0v2" fill="none" stroke="#EE4D2D" strokeWidth="2.5" strokeLinecap="round"/><path d="M21 14c-1.2-2-7-2.3-8.5.2-2.1 3.6 8.3 2.4 7.6 6.9-.5 3-6.3 3.6-9.1 1" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round"/></svg>;
- if(campaignLive)return <section className="hp-stack hp-ads" aria-label="Campaign Live Shopee"><div className="cl-backrow"><Button icon="back" className="cl-back" onClick={()=>setCampaignLive(false)}>Kembali ke Evaluasi Ads</Button></div><AdsCampaignLive/></section>;
+ if(campaignLive)return <section className="hp-stack hp-ads" aria-label="Campaign Live Shopee"><AdsCampaignLiveV2Host onBack={()=>setCampaignLive(false)}/></section>;
  return <section className="hp-stack hp-ads" aria-label="Analisis Iklan Produk Shopee">
   <section className="hp-adshead" aria-labelledby="ads-t">
    <div className="hp-adshead__top"><h2 id="ads-t">{shopeeMark}Shopee Ads</h2><span className="hp-adshead__sub">hi.prima · Iklan Produk</span><Button variant="primary" className="cl-entry" onClick={()=>setCampaignLive(true)}><span className="cl-entry__dot" aria-hidden="true"/>Campaign Live · Per Jam<Icon name="arrowRight" size={16} aria-hidden="true"/></Button>{verified?<QualityBadge q="verified" label="CSV terverifikasi"/>:<QualityBadge q="snapshot" label={daily||rolling||rangeSnapshot?'Snapshot dashboard · sementara':'Snapshot / belum lengkap'}/>}</div>
