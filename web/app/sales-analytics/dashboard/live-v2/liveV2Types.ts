@@ -88,3 +88,13 @@ export type CampaignLiveV2View = {
   campaigns: CampaignV2[];
   provenance: {source: string; scope: string; note: string};
 };
+
+// Screen controls passed in by the host page (the integration owns data loading and hour derivation).
+// UI only: the screen calls these and never fetches or recomputes anything itself.
+export type LiveV2Controls = {
+  date: string; maxDate: string; minDate?: string; onDateChange: (day: string) => void;
+  onReload: () => void; reloading?: boolean;
+  latestHour: number | null; onSelectHour: (hour: number | null) => void;
+  // Day after a twin date (H+1): the host keeps v1's behaviour and passes its values here for display.
+  postEvent?: {label: string; budgets: Record<string, {normal_budget_rp: number | null; proposed_budget_rp: number | null}>};
+};

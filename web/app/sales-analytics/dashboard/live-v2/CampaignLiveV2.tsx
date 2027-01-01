@@ -5,7 +5,7 @@ import React,{useMemo,useRef,useState} from 'react';
 import {Button,Card,Drawer,Rp,Segmented} from '@/components/hiprima/components/primitives';
 import {Icon} from '@/components/hiprima/components/Icon';
 import {CountMemory,useCountUp,useGrow} from '@/components/hiprima/lib/motion';
-import type {CampaignLiveV2View,CampaignV2,ChangeMarker,Funnel,HourPoint,IntervalQuality,Projection,Severity} from './liveV2Types';
+import type {CampaignLiveV2View,CampaignV2,LiveV2Controls,ChangeMarker,Funnel,HourPoint,IntervalQuality,Projection,Severity} from './liveV2Types';
 import './campaign-live-v2.css';
 
 const n=(v:number|null|undefined,k=0)=>v==null||!Number.isFinite(v)?'—':new Intl.NumberFormat('id-ID',{minimumFractionDigits:k,maximumFractionDigits:k}).format(v);
@@ -19,9 +19,9 @@ const hours=(h:number|null)=>h==null?'—':h<1?'±'+n(Math.max(1,Math.round(h*60
 const signed=(v:number|null|undefined)=>v==null?'—':(v>0?'+':'')+money(v);
 const need=(v:number|null|undefined)=>v==null?'Belum diketahui':v===0?'Cukup':'+'+money(v);
 const kindName=(k:CampaignV2['kind'])=>k==='group'?'Grup':k==='auto_total'?'Otomatis':'Individual';
-type Mode='live'|'partial'|'stale'|'historical'|'missing';
-const modeNote:Record<Mode,string>={live:'Urutan: mendesak, perlu dicek, pantau. Bukan perubahan otomatis.',partial:'Cakupan snapshot hari ini sebagian. Alert tetap tampil, tetapi nominal dan langkah aman disembunyikan sampai cakupan lengkap.',stale:'Snapshot basi. Tunggu snapshot segar sebelum bertindak; nominal dan langkah aman disembunyikan.',historical:'Histori: hanya untuk evaluasi, bukan instruksi.',missing:'Belum ada snapshot untuk dinilai.'};
-const modeLine:Record<Mode,string>={live:'',partial:'Cakupan sebagian: cek lagi setelah snapshot lengkap.',stale:'Snapshot basi: tunggu snapshot segar.',historical:'Histori: hanya evaluasi.',missing:'Belum ada snapshot.'};
+type Mode='live'|'partial'|'stale'|'historical'|'missing'|'past';
+const modeNote:Record<Mode,string>={live:'Urutan: mendesak, perlu dicek, pantau. Bukan perubahan otomatis.',partial:'Cakupan snapshot hari ini sebagian. Alert tetap tampil, tetapi nominal dan langkah aman disembunyikan sampai cakupan lengkap.',stale:'Snapshot basi. Tunggu snapshot segar sebelum bertindak; nominal dan langkah aman disembunyikan.',historical:'Hanya untuk evaluasi. Rencana tindakan hanya untuk snapshot terbaru di tanggal kembar atau H+1.',missing:'Belum ada snapshot untuk dinilai.',past:'Jam lampau: hanya untuk evaluasi. Kembali ke terbaru untuk rencana tindakan.'};
+const modeLine:Record<Mode,string>={live:'',partial:'Cakupan sebagian: cek lagi setelah snapshot lengkap.',stale:'Snapshot basi: tunggu snapshot segar.',historical:'Histori: hanya evaluasi.',missing:'Belum ada snapshot.',past:'Jam lampau: hanya evaluasi.'};
 const approx=(f:Funnel|null|undefined)=>f?.traffic_approx?'≈ ':'';
 
 const sevLabel:Record<Severity,string>={urgent:'Mendesak',warning:'Perlu dicek',monitor:'Pantau',none:'Tidak aktif',unknown:'Belum dapat dinilai'};
@@ -42,11 +42,13 @@ function Quality({q}:{q:IntervalQuality|'observed'}){return <span className="cl2
 type Kind='gmv'|'spend'|'roas'|'roas_interval'|'ctr'|'cpc'|'cvr';
 const kindLabel:Record<Kind,string>={gmv:'GMV iklan',spend:'Biaya',roas:'ROAS',roas_interval:'ROAS interval',ctr:'CTR',cpc:'CPC',cvr:'Tingkat konversi'};
 
-export default function CampaignLiveV2({view,onBack}:{view:CampaignLiveV2View;onBack?:()=>void}){
+export default function CampaignLiveV2({view,onBack,controls:ctl}:{view:CampaignLiveV2View;onBack?:()=>void;controls?:LiveV2Controls}){
  const {header:h,account:a}=view;
  const byId=useMemo(()=>new Map(view.campaigns.map(c=>[c.campaign_id,c])),[view.campaigns]);
  const actions=view.actions.map(r=>byId.get(r.campaign_id)).filter((c):c is CampaignV2=>!!c);
- const dataMode:Mode=h.freshness==='historical'?'historical':h.freshness==='stale'?'stale':h.freshness==='missing'||h.coverage==='missing'?'missing':h.coverage==='partial'?'partial':'live';
+ const atLatest=!ctl||h.selected_hour==null||ctl.latestHour==null||h.selected_hour===ctl.latestHour;
+ const onToday=!ctl||ctl.date===ctl.maxDate;
+ const dataMode:Mode=ctl&&onToday&&!atLatest&&h.freshness!=='missing'?'past':h.freshness==='historical'?'historical':h.freshness==='stale'?'stale':h.freshness==='missing'||h.coverage==='missing'?'missing':h.coverage==='partial'?'partial':!atLatest?'past':'live';
  const live=dataMode==='live';
  const inActions=new Set(actions.map(c=>c.campaign_id));
  const allCampaigns=[...actions,...view.campaigns.filter(c=>!inActions.has(c.campaign_id))];
@@ -56,11 +58,17 @@ export default function CampaignLiveV2({view,onBack}:{view:CampaignLiveV2View;on
  const [kind,setKind]=useState<Kind>('gmv');
  const [mode,setMode]=useState<'cumulative'|'delta'>('cumulative');
  const [pick,setPick]=useState<number|null>(null);
+ const [query,setQuery]=useState('');
+ const [filter,setFilter]=useState<'all'|'attention'>('all');
  const [open,setOpen]=useState<string|null>(null);
  const [marker,setMarker]=useState<number|null>(null);
  const chartRef=useRef<HTMLDivElement>(null);
  const grow=useGrow(chartRef,kind+':'+mode+':'+h.report_day);
- const sel=view.hourly.find(p=>p.hour===(pick??h.selected_hour))??null;
+ const sel=view.hourly.find(p=>p.hour===(ctl?h.selected_hour??ctl.latestHour:pick??h.selected_hour))??null;
+ const choose=(hour:number)=>{if(ctl)ctl.onSelectHour(hour===ctl.latestHour?null:hour);else setPick(hour);};
+ const toLatest=ctl?()=>{if(!onToday)ctl.onDateChange(ctl.maxDate);ctl.onSelectHour(null);}:undefined;
+ const q=query.trim().toLowerCase();
+ const shown=allCampaigns.filter(c=>(filter==='all'||c.action.severity==='urgent'||c.action.severity==='warning')&&(!q||c.name.toLowerCase().includes(q)));
  const detail=open?byId.get(open)??null:null;
  const valueOf=(p:HourPoint,which:'now'|'cmp'):number|null=>{
   const interval=kind==='roas_interval'||mode==='delta';
@@ -78,11 +86,12 @@ export default function CampaignLiveV2({view,onBack}:{view:CampaignLiveV2View;on
    <div className="cl2-hero-top">
     {onBack&&<Button icon="back" variant="onDark" onClick={onBack}>Evaluasi Ads</Button>}
     <span className="cl2-brand" aria-hidden="true">S</span>
-    <div className="cl2-titles"><p>Shopee Ads · Iklan Produk · {h.account.replace('shopee - ','')}</p><h2>Campaign Live</h2></div>
-    <div className="cl2-date"><Icon name="calendar" size={16} aria-hidden="true"/><span>{dateLabel(h.report_day)}</span></div>
+    <div className="cl2-titles"><p>Shopee Ads · Iklan Produk · {h.account.replace('shopee - ','')}{ctl?.postEvent&&<> · {ctl.postEvent.label}</>}</p><h2>Campaign Live</h2></div>
+    {ctl?<div className="cl2-dctl"><label className="cl2-dfield"><span>Tanggal campaign</span><input type="date" value={ctl.date} max={ctl.maxDate} min={ctl.minDate} onChange={e=>{if(e.target.value)ctl.onDateChange(e.target.value)}}/></label><Button variant="onDark" icon="refresh" onClick={ctl.onReload} disabled={ctl.reloading}>{ctl.reloading?'Memuat…':'Muat ulang'}</Button></div>:
+    <div className="cl2-date"><Icon name="calendar" size={16} aria-hidden="true"/><span>{dateLabel(h.report_day)}</span></div>}
    </div>
    <div className="cl2-status" role="status">
-    <span className="cl2-chip" data-state={h.freshness}>{h.freshness==='fresh'&&<i className="cl2-dot" aria-hidden="true"/>}{freshLabel[h.freshness]}</span>
+    <span className="cl2-chip" data-state={h.freshness}>{h.freshness==='fresh'&&<i className="cl2-dot" aria-hidden="true"/>}{dataMode==='past'?'Jam lampau · baca-saja':freshLabel[h.freshness]}</span>
     <span className="cl2-chip">Snapshot {time(h.captured_at)} WIB</span>
     <span className="cl2-chip" data-state={h.coverage==='complete'?'ok':'warn'}>Cakupan {h.coverage==='complete'?'lengkap':h.coverage==='partial'?'sebagian':'tidak ada'}</span>
     <span className="cl2-chip">{h.hours_observed}/24 jam tercatat</span>
@@ -91,7 +100,7 @@ export default function CampaignLiveV2({view,onBack}:{view:CampaignLiveV2View;on
    </div>
   </section>
 
-  {!live&&<p className="cl2-modenote" data-mode={dataMode} role="status"><Icon name="info" size={16} aria-hidden="true"/>{modeNote[dataMode]}</p>}
+  {!live&&<div className="cl2-modenote" data-mode={dataMode} role="status"><Icon name="info" size={16} aria-hidden="true"/><div><b>{dataMode==='historical'?'Mode baca-saja · '+dateLabel(h.report_day):dataMode==='stale'?'Mode baca-saja · snapshot basi':dataMode==='past'?'Mode baca-saja · snapshot '+time(h.captured_at)+' WIB':dataMode==='partial'?'Cakupan snapshot sebagian':'Belum ada snapshot'}</b><span>{dataMode==='missing'?modeNote.missing:(dataMode==='partial'?'':'Angka di bawah adalah data asli snapshot '+(dataMode==='historical'?'tanggal itu':'tersebut')+', bukan data kosong. ')+modeNote[dataMode]}</span></div>{ctl&&(dataMode==='historical'||dataMode==='past')&&(!onToday||!atLatest)&&<Button variant="ghost" icon="back" onClick={toLatest}>Kembali ke terbaru</Button>}{ctl&&(dataMode==='stale'||dataMode==='missing')&&<Button variant="ghost" icon="refresh" onClick={ctl.onReload} disabled={ctl.reloading}>{ctl.reloading?'Memuat…':'Muat ulang'}</Button>}</div>}
 
   <div className="cl2-kpis">
    {([
@@ -132,19 +141,20 @@ export default function CampaignLiveV2({view,onBack}:{view:CampaignLiveV2View;on
    <FunnelGrid f={a.funnel}/>
   </Card>
 
-  <Card title="Tren per jam" icon="chart" className="cl2-chart-card" sub="Jam tanpa data tidak digambar sebagai nol. Penanda ▲ = perubahan setting teramati di antara dua snapshot.">
+  <Card title="Tren per jam" icon="chart" className="cl2-chart-card" sub={ctl?"Ketuk jam untuk menampilkan seluruh layar pada snapshot itu. Jam tanpa data tidak digambar sebagai nol; ▲ = perubahan setting teramati.":"Jam tanpa data tidak digambar sebagai nol. Penanda ▲ = perubahan setting teramati di antara dua snapshot."}>
    <div className="cl2-tools">
     <label className="cl2-select">Metrik<select value={kind} onChange={e=>setKind(e.target.value as Kind)} aria-label="Metrik grafik">{(Object.keys(kindLabel) as Kind[]).map(k=><option key={k} value={k}>{kindLabel[k]}</option>)}</select></label>
     <Segmented label="Jenis tren" value={kind==='roas_interval'?'delta':mode} onChange={v=>{if(kind!=='roas_interval')setMode(v)}} options={[{id:'cumulative',label:'Kumulatif',disabled:kind==='roas_interval'},{id:'delta',label:'Perubahan teramati'}]}/>
+    {ctl&&!atLatest&&<Button variant="ghost" icon="back" onClick={toLatest}>Kembali ke terbaru</Button>}
     <span className="cl2-legend"><i/> {dateLabel(h.report_day)}{h.compare_day&&<><i className="is-cmp"/> {dateLabel(h.compare_day)}</>}<i className="is-gap"/> tidak teramati</span>
    </div>
    <div className="cl2-chart" ref={chartRef} data-grow={grow} aria-label={'Grafik '+kindLabel[kind]+' per jam WIB'}>
-    {view.hourly.map(p=>{const v=valueOf(p,'now'),c=valueOf(p,'cmp'),ms=markersAt(p.hour),isSel=sel?.hour===p.hour,observed=p.quality!=='gap'&&p.quality!=='missing';
+    {view.hourly.map(p=>{const v=valueOf(p,'now'),c=valueOf(p,'cmp'),ms=markersAt(p.hour),isSel=sel?.hour===p.hour,isNow=!!ctl&&p.hour===ctl.latestHour,observed=p.quality!=='gap'&&p.quality!=='missing';
      return <div key={p.hour} className={'cl2-slot'+(isSel?' is-sel':'')} data-q={p.quality}>
       <div className="cl2-marks">{ms.length>0&&<button type="button" className="cl2-mark" data-count={ms.length>1?ms.length:undefined} aria-label={ms.length===1?'Perubahan setting '+(byId.get(ms[0].campaign_id)?.name??'')+', teramati antara '+time(ms[0].observed_between_start)+' dan '+time(ms[0].observed_between_end)+' WIB':ms.length+' perubahan setting teramati sekitar '+String(p.hour).padStart(2,'0')+'.00 WIB'} aria-expanded={marker===p.hour} aria-controls="cl2-marknote" onClick={()=>setMarker(marker===p.hour?null:p.hour)}>▲{ms.length>1&&<span>{ms.length}</span>}</button>}</div>
-      <button type="button" className="cl2-barbtn" disabled={!observed} aria-pressed={isSel} aria-label={String(p.hour).padStart(2,'0')+'.00 WIB; '+(observed?kindLabel[kind]+' '+fmtKind(v):'tidak teramati')} onClick={()=>setPick(p.hour)}>
+      <button type="button" className="cl2-barbtn" disabled={!observed} aria-pressed={isSel} aria-label={String(p.hour).padStart(2,'0')+'.00 WIB; '+(observed?kindLabel[kind]+' '+fmtKind(v):'tidak teramati')} onClick={()=>choose(p.hour)}>
        <span className="cl2-bars">{observed&&v!=null?<i style={{height:Math.max(v/max*100,v===0?1:3)+'%','--i':p.hour} as React.CSSProperties}/>:<span className="cl2-nobar" aria-hidden="true">{observed?'–':''}</span>}{c!=null&&<i className="is-cmp" style={{height:Math.max(c/max*100,c===0?1:3)+'%','--i':p.hour} as React.CSSProperties}/>}</span>
-       <span className="cl2-hour">{String(p.hour).padStart(2,'0')}</span>
+       <span className="cl2-hour">{String(p.hour).padStart(2,'0')}{isNow&&<em className="hp-sr"> (terbaru)</em>}</span>
       </button>
      </div>})}
    </div>
@@ -154,7 +164,8 @@ export default function CampaignLiveV2({view,onBack}:{view:CampaignLiveV2View;on
   </Card>
 
   <Card title="Per campaign" icon="layers" className="cl2-campaigns" sub={'Semua '+view.campaigns.length+' campaign. Ketuk kartu untuk funnel, budget dan penanda perubahan.'}>
-   {allCampaigns.length?<ul className="cl2-clist">{allCampaigns.map(c=><CampaignCard key={c.campaign_id} c={c} live={live} onOpen={()=>setOpen(c.campaign_id)}/>)}</ul>:<div className="cl2-neutral" role="status"><b>Belum ada campaign</b><p>Snapshot ini tidak memuat campaign Iklan Produk.</p></div>}
+   {allCampaigns.length>0&&<div className="cl2-ctools"><label className="cl2-search"><Icon name="search" size={16} aria-hidden="true"/><input type="search" placeholder="Cari campaign" aria-label="Cari campaign" value={query} onChange={e=>setQuery(e.target.value)}/></label><Segmented label="Filter campaign" value={filter} onChange={setFilter} options={[{id:'all',label:'Semua'},{id:'attention',label:'Perlu perhatian'}]}/><span className="cl2-count" aria-live="polite">{shown.length} dari {allCampaigns.length}</span></div>}
+   {!allCampaigns.length?<div className="cl2-neutral" role="status"><b>Belum ada campaign</b><p>Snapshot ini tidak memuat campaign Iklan Produk.</p></div>:shown.length?<ul className="cl2-clist">{shown.map(c=><CampaignCard key={c.campaign_id} c={c} live={live} post={ctl?.postEvent?ctl.postEvent.budgets[c.campaign_id]??{normal_budget_rp:null,proposed_budget_rp:null}:undefined} onOpen={()=>setOpen(c.campaign_id)}/>)}</ul>:<div className="cl2-neutral" role="status"><b>Tidak ada campaign yang cocok</b><p>Ubah kata kunci atau pilih Semua.</p></div>}
   </Card>
 
   <p className="cl2-prov"><Icon name="info" size={14} aria-hidden="true"/>{view.provenance.source} · {view.provenance.scope}. {view.provenance.note}</p>
@@ -174,9 +185,9 @@ function ActionRow({c,mode,onOpen}:{c:CampaignV2;mode:Mode;onOpen:()=>void}){con
   <span className="cl2-next" data-mode={mode}>{live?t.next_action:modeLine[mode]}</span>
  </button></li>;}
 
-function CampaignCard({c,live,onOpen}:{c:CampaignV2;live:boolean;onOpen:()=>void}){const b=c.budget,t=c.action,r=c.funnel.cumulative.roas,ri=c.funnel.interval?.roas??null,d=c.funnel.cumulative.direct_roas,tg=c.target_roas;
+function CampaignCard({c,live,post,onOpen}:{c:CampaignV2;live:boolean;post?:{normal_budget_rp:number|null;proposed_budget_rp:number|null};onOpen:()=>void}){const b=c.budget,t=c.action,r=c.funnel.cumulative.roas,ri=c.funnel.interval?.roas??null,d=c.funnel.cumulative.direct_roas,tg=c.target_roas;
  const tone=r==null||tg==null?'none':r>=tg?'good':r>=tg*.8?'warn':'bad',scale=r!=null&&tg!=null?Math.max(r,tg)*1.25:0,q=c.observed_interval.quality;
- const showDirect=d!=null&&x(d)!==x(r),ideal=live&&b.ideal_increase_rp!=null&&b.ideal_increase_rp>0;
+ const showDirect=d!=null&&x(d)!==x(r),ideal=!post&&live&&b.ideal_increase_rp!=null&&b.ideal_increase_rp>0;
  return <li className="cl2-ccard" data-sev={t.severity}><button type="button" onClick={onOpen} aria-label={'Buka detail '+c.name}>
   <b className="cl2-cname">{c.name}</b>
   <span className="cl2-ctop"><span className="cl2-cact"><SevChip s={t.severity}/><span>{t.label}</span></span><small className="cl2-cmeta">{c.status} · {kindName(c.kind)}{q!=='valid'&&<> · <Quality q={q}/></>}</small></span>
@@ -184,6 +195,7 @@ function CampaignCard({c,live,onOpen}:{c:CampaignV2;live:boolean;onOpen:()=>void
   {scale>0&&<span className="cl2-tbar" data-tone={tone} aria-hidden="true"><i style={{width:Math.min(100,(r as number)/scale*100)+'%'}}/><b style={{left:(tg as number)/scale*100+'%'}}/></span>}
   <span className="cl2-cmoney">{shortMoney(c.current.spend)} <span aria-hidden="true">→</span><span className="hp-sr">menjadi GMV</span> {shortMoney(c.current.gmv)}{showDirect&&<em> · ROAS langsung {x(d)}</em>}</span>
   {b.budget_unlimited?<span className="cl2-cbudget"><small>Tanpa batas plafon</small></span>:b.remaining_rp!=null||b.used_pct!=null?<span className="cl2-cbudget"><small>Sisa modal {money(b.remaining_rp)}{b.used_pct!=null&&' · '+pct(b.used_pct,0)+' terpakai'}{b.eta_hours!=null&&<b data-urgent={b.eta_hours<=1||undefined}> · habis {hours(b.eta_hours)}</b>}</small>{b.used_pct!=null&&<span className="cl2-usage"><i data-level={b.used_pct>=95?'red':b.used_pct>=80?'amber':undefined} style={{width:Math.min(100,b.used_pct)+'%'}}/></span>}</span>:<span className="cl2-cbudget"><small>Plafon belum diketahui</small></span>}
+  {post&&<span className="cl2-cneed">Budget normal <span>{money(post.normal_budget_rp)}</span>{live&&post.proposed_budget_rp!=null&&<> · usulan <span>{money(post.proposed_budget_rp)}</span></>}</span>}
   {ideal&&<span className="cl2-cneed">Tambahan ideal <span>+{shortMoney(b.ideal_increase_rp)}</span> · langkah aman <span>{b.safe_step_rp==null?'tidak diusulkan':'+'+shortMoney(b.safe_step_rp)}</span></span>}
  </button></li>;}
 
