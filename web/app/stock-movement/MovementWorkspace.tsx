@@ -623,16 +623,20 @@ ${m.reason || ""}`, m.sales_channel || "—",
   if (vendorOnly) return (
     <div className="flex min-h-screen w-full max-w-full bg-slate-50">
       <Sidebar />
-      <main data-wms-module="movement" className="min-w-0 max-w-full flex-1 overflow-x-hidden p-4 sm:p-6 md:p-10">
-        <div className="mx-auto w-full min-w-0 max-w-[1400px] space-y-4">
-          <header className="rounded-[22px] bg-wms-ocean px-4 py-5 text-white sm:px-6">
-            <Link href="/stock-movement/" className="inline-flex min-h-9 items-center gap-2 text-sm font-semibold !text-white hover:underline">
+      <main id="hiprima-vendor" data-wms-module="movement" className="vr-root sfx-root min-w-0 max-w-full flex-1 overflow-x-hidden p-4 sm:p-6 md:p-10">
+        <StockFx />
+        <div className="vr-wrap sfx-stagger mx-auto w-full min-w-0 max-w-[1400px] space-y-4">
+          <header className="vr-hero sfx-band flex flex-wrap items-start justify-between gap-3 rounded-[22px] bg-wms-ocean px-4 py-5 text-white sm:px-6">
+            <div className="min-w-0">
+              <p className="sfx-hide-scrolled text-xs font-bold uppercase tracking-widest">Pergerakan Stok</p>
+              <h1 className="my-1 flex items-center gap-2 text-2xl font-bold !text-white sm:text-3xl">
+                <PackageSearch size={24} aria-hidden="true" className="shrink-0" /> Pantau Retur Vendor
+              </h1>
+              <p className="sfx-hide-scrolled text-sm !text-teal-50">Cek barang yang masih di vendor dan mana yang perlu ditindaklanjuti.</p>
+            </div>
+            <Link href="/stock-movement/" aria-label="Kembali ke Pergerakan Stok" className="vr-back inline-flex min-h-9 items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-semibold !text-slate-900">
               <ArrowLeft size={16} aria-hidden="true" /> Pergerakan Stok
             </Link>
-            <h1 className="my-2 flex items-center gap-2 text-2xl font-bold !text-white sm:text-3xl">
-              <PackageSearch size={24} aria-hidden="true" className="shrink-0" /> Pantau Retur Vendor
-            </h1>
-            <p className="text-sm !text-teal-50">Cek barang yang masih di vendor dan mana yang perlu ditindaklanjuti.</p>
           </header>
           {loading ? <WmsLoadingState label="Memeriksa akses retur vendor…" /> :
             !canTrackVendor(userRole) ? <p role="alert" className="rounded-xl border bg-white p-4 text-sm text-slate-700">{errorMessage || "Akun ini tidak memiliki akses untuk memantau retur vendor."}</p> :
