@@ -19,6 +19,8 @@ const hours=(h:number|null)=>h==null?'—':h<1?'±'+n(Math.max(1,Math.round(h*60
 const signed=(v:number|null|undefined)=>v==null?'—':(v>0?'+':'')+money(v);
 const need=(v:number|null|undefined)=>v==null?'Belum diketahui':v===0?'Cukup':'+'+money(v);
 const kindName=(k:CampaignV2['kind'])=>k==='group'?'Grup':k==='auto_total'?'Otomatis':'Individual';
+type Post={normal_budget_rp:number|null;proposed_budget_rp:number|null};
+const neutralCopy:Record<Mode,[string,string]>={live:['Belum dapat dievaluasi','Snapshot ini belum memuat campaign aktif dengan biaya, GMV dan target ROAS yang lengkap, dan tidak ada alert aktif.'],partial:['Belum dapat dievaluasi','Cakupan snapshot hari ini sebagian, jadi rencana tindakan belum disusun. Data campaign tetap ada di Per campaign.'],stale:['Menunggu snapshot segar','Snapshot terakhir sudah basi, jadi rencana tindakan tidak disusun. Data campaign tetap ada di Per campaign.'],historical:['Mode baca-saja','Rencana tindakan tidak disusun untuk snapshot histori. Data campaign tetap lengkap di Per campaign.'],past:['Mode baca-saja','Rencana tindakan hanya untuk snapshot terbaru. Data campaign jam ini tetap lengkap di Per campaign.'],missing:['Belum ada snapshot','Belum ada snapshot untuk tanggal ini.']};
 type Mode='live'|'partial'|'stale'|'historical'|'missing'|'past';
 const modeNote:Record<Mode,string>={live:'Urutan: mendesak, perlu dicek, pantau. Bukan perubahan otomatis.',partial:'Cakupan snapshot hari ini sebagian. Alert tetap tampil, tetapi nominal dan langkah aman disembunyikan sampai cakupan lengkap.',stale:'Snapshot basi. Tunggu snapshot segar sebelum bertindak; nominal dan langkah aman disembunyikan.',historical:'Hanya untuk evaluasi. Rencana tindakan hanya untuk snapshot terbaru di tanggal kembar atau H+1.',missing:'Belum ada snapshot untuk dinilai.',past:'Jam lampau: hanya untuk evaluasi. Kembali ke terbaru untuk rencana tindakan.'};
 const modeLine:Record<Mode,string>={live:'',partial:'Cakupan sebagian: cek lagi setelah snapshot lengkap.',stale:'Snapshot basi: tunggu snapshot segar.',historical:'Histori: hanya evaluasi.',missing:'Belum ada snapshot.',past:'Jam lampau: hanya evaluasi.'};
@@ -67,6 +69,7 @@ export default function CampaignLiveV2({view,onBack,controls:ctl}:{view:Campaign
  const sel=view.hourly.find(p=>p.hour===(ctl?h.selected_hour??ctl.latestHour:pick??h.selected_hour))??null;
  const choose=(hour:number)=>{if(ctl)ctl.onSelectHour(hour===ctl.latestHour?null:hour);else setPick(hour);};
  const toLatest=ctl?()=>{if(!onToday)ctl.onDateChange(ctl.maxDate);ctl.onSelectHour(null);}:undefined;
+ const postFor=(id:string):Post|undefined=>ctl?.postEvent?ctl.postEvent.budgets[id]??{normal_budget_rp:null,proposed_budget_rp:null}:undefined;
  const q=query.trim().toLowerCase();
  const shown=allCampaigns.filter(c=>(filter==='all'||c.action.severity==='urgent'||c.action.severity==='warning')&&(!q||c.name.toLowerCase().includes(q)));
  const detail=open?byId.get(open)??null:null;
@@ -113,9 +116,9 @@ export default function CampaignLiveV2({view,onBack,controls:ctl}:{view:Campaign
 
   <div className="cl2-main">
    <Card title="Pusat keputusan" icon="target" id="cl2-actions" className="cl2-actions" sub={modeNote[dataMode]}>
-    {neutral?<div className="cl2-neutral" role="status"><b>Belum dapat dievaluasi</b><p>Snapshot ini belum memuat campaign aktif dengan biaya, GMV dan target ROAS yang lengkap, dan tidak ada alert aktif.</p>{a.wallet_alert&&<p className="cl2-neutral-wallet">Peringatan saldo iklan tetap aktif; lihat kotak Saldo.</p>}</div>:
+    {neutral?<div className="cl2-neutral" role="status"><b>{neutralCopy[dataMode][0]}</b><p>{neutralCopy[dataMode][1]}</p>{a.wallet_alert&&<p className="cl2-neutral-wallet">Peringatan saldo iklan tetap aktif; lihat kotak Saldo.</p>}</div>:
     !actions.length?<div className="cl2-neutral" role="status"><b>Tidak ada aksi dari sistem</b><p>Snapshot ini dapat dinilai, dan tidak ada campaign yang perlu ditindaklanjuti sekarang. Semua {view.campaigns.length} campaign tetap ada di Per campaign.</p>{a.wallet_alert&&<p className="cl2-neutral-wallet">Peringatan saldo iklan tetap aktif; lihat kotak Saldo.</p>}</div>:
-    <ol className="cl2-alist">{(showAll?actions:actions.slice(0,4)).map(c=><ActionRow key={c.campaign_id} c={c} mode={dataMode} onOpen={()=>setOpen(c.campaign_id)}/>)}</ol>}
+    <ol className="cl2-alist">{(showAll?actions:actions.slice(0,4)).map(c=><ActionRow key={c.campaign_id} c={c} mode={dataMode} post={postFor(c.campaign_id)} onOpen={()=>setOpen(c.campaign_id)}/>)}</ol>}
     {!neutral&&actions.length>4&&<Button variant="link" onClick={()=>setShowAll(s=>!s)}>{showAll?'Tampilkan 4 teratas':'Lihat semua '+actions.length+' campaign'}</Button>}
    </Card>
    <div className="cl2-side">
@@ -129,8 +132,8 @@ export default function CampaignLiveV2({view,onBack,controls:ctl}:{view:Campaign
     <section className="cl2-panel" aria-labelledby="cl2-need-t">
      <h3 id="cl2-need-t"><Icon name="clock" size={17} aria-hidden="true"/>Kebutuhan 2 jam &amp; proyeksi</h3>
      <div className="cl2-pair">
-      <div><small>Kebutuhan biaya 2 jam</small><b>{money(a.required_next_2h_rp)}</b><em>Estimasi teknis dari laju konservatif ×125%</em></div>
-      <div><small>Tambahan modal ideal</small><b>{a.ideal_increase_total_rp==null?'—':'+'+money(a.ideal_increase_total_rp)}</b><em>Kebutuhan teknis, bukan instruksi eksekusi</em></div>
+      <div><small>Risiko biaya 2 jam</small><b>{money(a.required_next_2h_rp)}</b><em>Estimasi risiko dari laju konservatif ×125%, bukan instruksi</em></div>
+      {ctl?.postEvent?<div><small>H+1 · budget</small><b>Ikuti budget normal</b><em>Tambahan modal Hari-H tidak diusulkan di H+1; lihat budget normal dan usulan di tiap campaign.</em></div>:<div><small>Tambahan modal ideal</small><b>{a.ideal_increase_total_rp==null?'—':'+'+money(a.ideal_increase_total_rp)}</b><em>Kebutuhan teknis, bukan instruksi eksekusi</em></div>}
      </div>
      <ProjectionBlock p={a.projection}/>
     </section>
@@ -165,27 +168,30 @@ export default function CampaignLiveV2({view,onBack,controls:ctl}:{view:Campaign
 
   <Card title="Per campaign" icon="layers" className="cl2-campaigns" sub={'Semua '+view.campaigns.length+' campaign. Ketuk kartu untuk funnel, budget dan penanda perubahan.'}>
    {allCampaigns.length>0&&<div className="cl2-ctools"><label className="cl2-search"><Icon name="search" size={16} aria-hidden="true"/><input type="search" placeholder="Cari campaign" aria-label="Cari campaign" value={query} onChange={e=>setQuery(e.target.value)}/></label><Segmented label="Filter campaign" value={filter} onChange={setFilter} options={[{id:'all',label:'Semua'},{id:'attention',label:'Perlu perhatian'}]}/><span className="cl2-count" aria-live="polite">{shown.length} dari {allCampaigns.length}</span></div>}
-   {!allCampaigns.length?<div className="cl2-neutral" role="status"><b>Belum ada campaign</b><p>Snapshot ini tidak memuat campaign Iklan Produk.</p></div>:shown.length?<ul className="cl2-clist">{shown.map(c=><CampaignCard key={c.campaign_id} c={c} live={live} post={ctl?.postEvent?ctl.postEvent.budgets[c.campaign_id]??{normal_budget_rp:null,proposed_budget_rp:null}:undefined} onOpen={()=>setOpen(c.campaign_id)}/>)}</ul>:<div className="cl2-neutral" role="status"><b>Tidak ada campaign yang cocok</b><p>Ubah kata kunci atau pilih Semua.</p></div>}
+   {!allCampaigns.length?<div className="cl2-neutral" role="status"><b>Belum ada campaign</b><p>Snapshot ini tidak memuat campaign Iklan Produk.</p></div>:shown.length?<ul className="cl2-clist">{shown.map(c=><CampaignCard key={c.campaign_id} c={c} live={live} post={postFor(c.campaign_id)} onOpen={()=>setOpen(c.campaign_id)}/>)}</ul>:<div className="cl2-neutral" role="status"><b>Tidak ada campaign yang cocok</b><p>Ubah kata kunci atau pilih Semua.</p></div>}
   </Card>
 
   <p className="cl2-prov"><Icon name="info" size={14} aria-hidden="true"/>{view.provenance.source} · {view.provenance.scope}. {view.provenance.note}</p>
 
   <Drawer open={!!detail} title={detail?.name??'Detail campaign'} sub={detail?<span>{detail.status} · {kindName(detail.kind)} · <Quality q={detail.observed_interval.quality}/></span>:undefined} onClose={()=>setOpen(null)} footer={<p className="cl2-caption">Keputusan read-only. Perubahan budget tetap lewat persetujuan Owner di Seller Centre.</p>}>
-   {detail&&<CampaignDetail c={detail} mode={dataMode} markers={view.markers.filter(m=>m.campaign_id===detail.campaign_id)}/>}
+   {detail&&<CampaignDetail c={detail} mode={dataMode} post={postFor(detail.campaign_id)} markers={view.markers.filter(m=>m.campaign_id===detail.campaign_id)}/>}
   </Drawer>
  </div></CountMemory>;
 }
 
-function ActionRow({c,mode,onOpen}:{c:CampaignV2;mode:Mode;onOpen:()=>void}){const t=c.action,live=mode==='live';
+function ActionRow({c,mode,post,onOpen}:{c:CampaignV2;mode:Mode;post?:Post;onOpen:()=>void}){const t=c.action,live=mode==='live';
  return <li className="cl2-action" data-sev={t.severity}><button type="button" onClick={onOpen} aria-label={'Buka detail '+c.name}>
-  <div className="cl2-action-top"><SevChip s={t.severity}/><span className="cl2-action-label">{t.label}</span>{c.budget.eta_hours!=null&&<span className="cl2-eta" data-urgent={c.budget.eta_hours<=1||undefined}>Habis {hours(c.budget.eta_hours)}</span>}</div>
+  <div className="cl2-action-top"><SevChip s={t.severity}/><span className="cl2-action-label">{t.label}</span>{c.budget.eta_hours!=null&&<span className="cl2-eta" data-urgent={c.budget.eta_hours<=1||undefined}>Risiko habis {hours(c.budget.eta_hours)}</span>}</div>
   <b className="cl2-action-name">{c.name}</b>
   <p>{t.reason}</p>
-  {live&&(t.technical_need_rp!=null||t.permitted_step_rp!=null)&&<div className="cl2-needs"><span><small>Kebutuhan teknis</small><b>{need(t.technical_need_rp)}</b></span><span><small>Langkah aman</small><b>{t.permitted_step_rp!=null?'+'+money(t.permitted_step_rp):'Tidak diusulkan'}</b></span>{t.impact_estimate_rp!=null&&<span><small>Dampak (skenario)</small><b>{shortMoney(t.impact_estimate_rp)}</b></span>}</div>}
+  {post?<PostNeeds c={c} post={post} live={live}/>:live&&(t.technical_need_rp!=null||t.permitted_step_rp!=null)&&<div className="cl2-needs"><span><small>Kebutuhan teknis</small><b>{need(t.technical_need_rp)}</b></span><span><small>Langkah aman</small><b>{t.permitted_step_rp!=null?'+'+money(t.permitted_step_rp):'Tidak diusulkan'}</b></span>{t.impact_estimate_rp!=null&&<span><small>Dampak (skenario)</small><b>{shortMoney(t.impact_estimate_rp)}</b></span>}</div>}
   <span className="cl2-next" data-mode={mode}>{live?t.next_action:modeLine[mode]}</span>
  </button></li>;}
 
-function CampaignCard({c,live,post,onOpen}:{c:CampaignV2;live:boolean;post?:{normal_budget_rp:number|null;proposed_budget_rp:number|null};onOpen:()=>void}){const b=c.budget,t=c.action,r=c.funnel.cumulative.roas,ri=c.funnel.interval?.roas??null,d=c.funnel.cumulative.direct_roas,tg=c.target_roas;
+function PostNeeds({c,post,live}:{c:CampaignV2;post:Post;live:boolean}){const b=c.budget;
+ return <div className="cl2-needs"><span><small>Budget saat ini</small><b>{b.budget_unlimited?'Tanpa batas':money(b.daily_budget_rp)}</b></span><span><small>Normal H-1</small><b>{post.normal_budget_rp==null?'Belum diketahui':money(post.normal_budget_rp)}</b></span>{live&&<span><small>Usulan H+1</small><b>{post.proposed_budget_rp==null?'Tidak diusulkan':money(post.proposed_budget_rp)}</b></span>}</div>;}
+
+function CampaignCard({c,live,post,onOpen}:{c:CampaignV2;live:boolean;post?:Post;onOpen:()=>void}){const b=c.budget,t=c.action,r=c.funnel.cumulative.roas,ri=c.funnel.interval?.roas??null,d=c.funnel.cumulative.direct_roas,tg=c.target_roas;
  const tone=r==null||tg==null?'none':r>=tg?'good':r>=tg*.8?'warn':'bad',scale=r!=null&&tg!=null?Math.max(r,tg)*1.25:0,q=c.observed_interval.quality;
  const showDirect=d!=null&&x(d)!==x(r),ideal=!post&&live&&b.ideal_increase_rp!=null&&b.ideal_increase_rp>0;
  return <li className="cl2-ccard" data-sev={t.severity}><button type="button" onClick={onOpen} aria-label={'Buka detail '+c.name}>
@@ -195,7 +201,7 @@ function CampaignCard({c,live,post,onOpen}:{c:CampaignV2;live:boolean;post?:{nor
   {scale>0&&<span className="cl2-tbar" data-tone={tone} aria-hidden="true"><i style={{width:Math.min(100,(r as number)/scale*100)+'%'}}/><b style={{left:(tg as number)/scale*100+'%'}}/></span>}
   <span className="cl2-cmoney">{shortMoney(c.current.spend)} <span aria-hidden="true">→</span><span className="hp-sr">menjadi GMV</span> {shortMoney(c.current.gmv)}{showDirect&&<em> · ROAS langsung {x(d)}</em>}</span>
   {b.budget_unlimited?<span className="cl2-cbudget"><small>Tanpa batas plafon</small></span>:b.remaining_rp!=null||b.used_pct!=null?<span className="cl2-cbudget"><small>Sisa modal {money(b.remaining_rp)}{b.used_pct!=null&&' · '+pct(b.used_pct,0)+' terpakai'}{b.eta_hours!=null&&<b data-urgent={b.eta_hours<=1||undefined}> · habis {hours(b.eta_hours)}</b>}</small>{b.used_pct!=null&&<span className="cl2-usage"><i data-level={b.used_pct>=95?'red':b.used_pct>=80?'amber':undefined} style={{width:Math.min(100,b.used_pct)+'%'}}/></span>}</span>:<span className="cl2-cbudget"><small>Plafon belum diketahui</small></span>}
-  {post&&<span className="cl2-cneed">Budget normal <span>{money(post.normal_budget_rp)}</span>{live&&post.proposed_budget_rp!=null&&<> · usulan <span>{money(post.proposed_budget_rp)}</span></>}</span>}
+  {post&&<span className="cl2-cneed">Saat ini <span>{b.budget_unlimited?'tanpa batas':money(b.daily_budget_rp)}</span> · normal H-1 <span>{post.normal_budget_rp==null?'belum diketahui':money(post.normal_budget_rp)}</span>{live&&<> · usulan <span>{post.proposed_budget_rp==null?'tidak diusulkan':money(post.proposed_budget_rp)}</span></>}</span>}
   {ideal&&<span className="cl2-cneed">Tambahan ideal <span>+{shortMoney(b.ideal_increase_rp)}</span> · langkah aman <span>{b.safe_step_rp==null?'tidak diusulkan':'+'+shortMoney(b.safe_step_rp)}</span></span>}
  </button></li>;}
 
@@ -219,16 +225,16 @@ const verLabel=(v:ChangeMarker['verification_status'])=>v==='source_timestamp_ve
 function MarkerNote({items,onClose}:{items:{m:ChangeMarker;name:string}[];onClose:()=>void}){
  return <div className="cl2-marknote" id="cl2-marknote" role="status"><ul>{items.map(({m,name},i)=><li key={i}><b>{name}</b><span>{markParts(m)}</span><em>Teramati antara {time(m.observed_between_start)}–{time(m.observed_between_end)} WIB · {verLabel(m.verification_status)}</em></li>)}</ul><Button variant="quiet" icon="close" onClick={onClose}><span className="hp-sr">Tutup</span></Button></div>;}
 
-function CampaignDetail({c,mode,markers}:{c:CampaignV2;mode:Mode;markers:ChangeMarker[]}){const t=c.action,b=c.budget,live=mode==='live';
+function CampaignDetail({c,mode,post,markers}:{c:CampaignV2;mode:Mode;post?:Post;markers:ChangeMarker[]}){const t=c.action,b=c.budget,live=mode==='live';
  return <div className="cl2-detail">
   <section className="cl2-dblock" data-sev={t.severity}><div className="cl2-action-top"><SevChip s={t.severity}/><span className="cl2-action-label">{t.label}</span></div><p>{t.reason}</p>{live?<strong>{t.next_action}</strong>:<strong className="cl2-dnote">{modeNote[mode]}</strong>}
-   <dl className="cl2-dl">{live&&<><div><dt>Kebutuhan teknis</dt><dd>{need(t.technical_need_rp)}</dd></div><div><dt>Langkah aman</dt><dd>{t.permitted_step_rp==null?'Tidak diusulkan':'+'+money(t.permitted_step_rp)}</dd></div><div><dt>Dampak (skenario)</dt><dd>{money(t.impact_estimate_rp)}</dd></div></>}<div><dt>Keyakinan</dt><dd>{confLabel[t.confidence]}</dd></div>{live&&<div><dt>Cek lagi</dt><dd>{t.check_again_at?time(t.check_again_at)+' WIB':'—'}</dd></div>}<div><dt>Guard</dt><dd>{t.guard_status??'—'}</dd></div></dl>
-   {live&&t.impact_basis&&<p className="cl2-caption">{t.impact_basis}. Bukan penjualan hilang yang faktual.</p>}</section>
-  <section><h4>Budget &amp; pacing · estimasi</h4><dl className="cl2-dl">
+   <dl className="cl2-dl">{post?<><div><dt>Budget saat ini</dt><dd>{b.budget_unlimited?'Tanpa batas':money(b.daily_budget_rp)}</dd></div><div><dt>Normal H-1</dt><dd>{post.normal_budget_rp==null?'Belum diketahui':money(post.normal_budget_rp)}</dd></div>{live&&<div><dt>Usulan H+1</dt><dd>{post.proposed_budget_rp==null?'Tidak diusulkan':money(post.proposed_budget_rp)}</dd></div>}</>:live&&<><div><dt>Kebutuhan teknis</dt><dd>{need(t.technical_need_rp)}</dd></div><div><dt>Langkah aman</dt><dd>{t.permitted_step_rp==null?'Tidak diusulkan':'+'+money(t.permitted_step_rp)}</dd></div><div><dt>Dampak (skenario)</dt><dd>{money(t.impact_estimate_rp)}</dd></div></>}<div><dt>Keyakinan</dt><dd>{confLabel[t.confidence]}</dd></div>{live&&<div><dt>Cek lagi</dt><dd>{t.check_again_at?time(t.check_again_at)+' WIB':'—'}</dd></div>}<div><dt>Guard</dt><dd>{t.guard_status??'—'}</dd></div></dl>
+   {!post&&live&&t.impact_basis&&<p className="cl2-caption">{t.impact_basis}. Bukan penjualan hilang yang faktual.</p>}</section>
+  <section><h4>Budget &amp; pacing · estimasi risiko, bukan instruksi</h4><dl className="cl2-dl">
    <div><dt>Plafon harian</dt><dd>{b.budget_unlimited?'Tanpa batas':money(b.daily_budget_rp)}</dd></div><div><dt>Sisa</dt><dd>{b.budget_unlimited?'—':money(b.remaining_rp)}</dd></div>
    <div><dt>Laju biaya</dt><dd>{money(b.spend_per_hour_rp)}/jam</dd></div><div><dt>ETA habis</dt><dd>{hours(b.eta_hours)}</dd></div>
-   <div><dt>Kebutuhan 2 jam</dt><dd>{money(b.required_next_2h_rp)}</dd></div><div><dt>Modal ideal</dt><dd>{money(b.ideal_budget_rp)}</dd></div>
-   {live&&<div><dt>Setelah langkah aman</dt><dd>{money(b.post_step_budget_rp)}</dd></div>}<div><dt>Saldo iklan akun</dt><dd>{money(b.wallet_balance_rp)}</dd></div></dl>{b.note&&<p className="cl2-caption">{b.note}</p>}</section>
+   <div><dt>Risiko biaya 2 jam</dt><dd>{money(b.required_next_2h_rp)}</dd></div>{!post&&<div><dt>Modal ideal</dt><dd>{money(b.ideal_budget_rp)}</dd></div>}
+   {!post&&live&&<div><dt>Setelah langkah aman</dt><dd>{money(b.post_step_budget_rp)}</dd></div>}<div><dt>Saldo iklan akun</dt><dd>{money(b.wallet_balance_rp)}</dd></div></dl>{b.note&&<p className="cl2-caption">{b.note}</p>}</section>
   <section><h4>Funnel · kumulatif vs interval</h4><FunnelGrid f={c.funnel}/>{c.observed_interval.revision_keys.length>0&&<p className="cl2-caption">Metrik direvisi sumber ({c.observed_interval.revision_keys.join(', ')}): delta tidak dihitung.</p>}</section>
   <section><h4>Proyeksi akhir hari</h4><ProjectionBlock p={c.projection}/></section>
   {markers.length>0&&<section><h4>Perubahan setting teramati</h4><ul className="cl2-mlist">{markers.map((m,i)=><li key={i}>{markParts(m)}<em>Antara {time(m.observed_between_start)}–{time(m.observed_between_end)} WIB · {verLabel(m.verification_status)}</em></li>)}</ul></section>}
