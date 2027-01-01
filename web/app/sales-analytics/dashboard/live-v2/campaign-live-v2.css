@@ -260,7 +260,7 @@
 .cl2-rtable tbody tr[data-revealed=no] td{opacity:.90}
 .cl2-rtable tbody td{transition:opacity .32s ease}
 .cl2-rtable tbody tr[data-revealed=yes] td{opacity:1}
-.cl2-rtable .cl2-tbar i,.cl2-rtable .cl2-usage i{animation:none;transform-origin:left;transform:scaleX(1);transition:transform .62s cubic-bezier(.2,.8,.2,1),width .62s cubic-bezier(.2,.8,.2,1),background-color .2s}
-.cl2-rtable tr[data-revealed=no] .cl2-tbar i,.cl2-rtable tr[data-revealed=no] .cl2-usage i{transform:scaleX(0)}
+/* Fill width comes directly from the same count-up value as its label. No second transition lag. */
+.cl2-rtable .cl2-tbar i,.cl2-rtable .cl2-usage i{animation:none;transform:none;transition:background-color .2s}
 .cl2-rtable .cl2-rdetail>span:last-child{transition:transform .18s ease}.cl2-rtable .cl2-rdetail:hover>span:last-child{transform:translateX(3px)}
 @media(prefers-reduced-motion:reduce){.cl2-rtable tbody tr td{opacity:1!important}.cl2-rtable .cl2-tbar i,.cl2-rtable .cl2-usage i{transform:none!important;transition:none!important}.cl2-rtable .cl2-rdetail>span:last-child{transform:none!important}}
