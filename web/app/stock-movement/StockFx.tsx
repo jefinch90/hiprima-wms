@@ -40,6 +40,7 @@ export function StockFx() {
     let base = 0;
     let raf = 0;
     let look: Look | null = null; /* current animated values while an animation runs */
+    let widthCheck: () => boolean = () => false;
     const DURATION = 250;
     const ease = (p: number) => 1 - Math.pow(1 - p, 3);
     const title = () => band?.querySelector<HTMLElement>("h1") ?? null;
@@ -91,6 +92,7 @@ export function StockFx() {
       const end = scrolled ? shut : open;
       const t0 = performance.now();
       const step = (now: number) => {
+        if (widthCheck()) return; /* width changed: settled at the new size instead */
         const p = Math.min(1, Math.max(0, (now - t0) / DURATION)); /* a frame time can be a little before t0 */
         const e = ease(p);
         setLook({ pt: start.pt + (end.pt - start.pt) * e, pb: start.pb + (end.pb - start.pb) * e, fs: start.fs + (end.fs - start.fs) * e });
@@ -121,24 +123,28 @@ export function StockFx() {
       else if (y < 40 && root.dataset.sfxScrolled) toggle(false);
       setShowTop(y > 700);
     };
-    /* Page width changes (rotation, sidebar pin or unpin, window resize) re-measure the full header.
+    /* Page width changes (rotation, sidebar pin or unpin, window resize): the old sizes no longer
+     * apply, so any running animation stops and the header goes straight to its end size for the new
+     * width, measured and compensated in one step. The window resize event runs before the next
+     * frame is drawn; the ResizeObserver catches width changes without one (sidebar pin or unpin).
      * The phone address bar showing or hiding only changes the height, so it is ignored. */
     let width = root.clientWidth;
-    const remeasure = () => {
-      if (!band || !root.dataset.sfxComp) return;
-      const was = look;
-      const anim = root.dataset.sfxAnim;
-      measure(!!root.dataset.sfxScrolled);
-      if (anim && was) setLook(was);
-      gap();
+    const onWidth = () => {
+      const w = root.clientWidth;
+      if (w === width) return false;
+      width = w;
+      if (!band || !root.dataset.sfxComp) return true;
+      cancelAnimationFrame(raf);
+      const scrolled = !!root.dataset.sfxScrolled;
+      setLook(null);
+      measure(scrolled);
+      settle(scrolled);
+      return true;
     };
-    const widthRo = "ResizeObserver" in window ? new ResizeObserver(() => {
-      if (root.clientWidth === width) return;
-      width = root.clientWidth;
-      remeasure();
-    }) : null;
+    widthCheck = onWidth;
+    const widthRo = "ResizeObserver" in window ? new ResizeObserver(() => { onWidth(); }) : null;
     widthRo?.observe(root);
-    const onResize = () => { if (!widthRo) remeasure(); };
+    const onResize = () => { onWidth(); };
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onResize, { passive: true });
     onScroll();
