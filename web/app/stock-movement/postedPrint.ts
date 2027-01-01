@@ -1,11 +1,12 @@
 export function openMovementPrint(
   title: string, meta: string[], headers: string[], rows: string[][],
-  landscape = false, summary?: string,
+  landscape = false, summary?: string, existingWindow?: Window,
 ) {
-  const win = window.open("", "_blank", "width=1050,height=740");
-  if (!win) return false;
+  const win = existingWindow ?? window.open("", "_blank", "width=1050,height=740");
+  if (!win || win.closed) return false;
   win.opener = null;
   const d = win.document;
+  if(existingWindow)d.body.replaceChildren();
   d.title = title;
   if (!landscape) {
     const viewport = d.createElement("meta");

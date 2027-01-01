@@ -1,5 +1,5 @@
 "use client";
-import {skuCodeContains} from "@/utils/sku-search";
+
 
 
 import {
@@ -48,8 +48,6 @@ import { openMovementPrint } from "./postedPrint";
 import {VendorRepairLine, VendorRepairQueue, vendorDefectMax, isVendorDefect, type VendorDocument} from "./VendorRepairTracking";
 import { createClient } from "@/utils/supabase/client";
 import {
-  classifyMovements,
-  outboundGroup,
   outboundLabel,
   type MovementRow,
   type MovementTab,
@@ -117,7 +115,7 @@ const qtyToneIn = new Set(["opening", "inbound", "adjustment_in", "return_in"]);
 const qtyToneOut = new Set(["outbound", "adjustment_out", "return_out"]);
 const qtyTone = (type: string) => qtyToneIn.has(type) ? "is-in" : qtyToneOut.has(type) ? "is-out" : "is-neutral";
 
-const movementPageSize = 500;
+
 const outboundFilterLabels = {sale:"Penjualan",non_sale:"Non-penjualan",unknown:"Belum terklasifikasi"} as const;
 const tabLabels: Record<MovementTab, string> = {
   operational: "Operasional",
@@ -203,8 +201,7 @@ function ScopedPage({
     getSearchQuerySnapshot,
     () => "",
   );
-  const [actorNames, setActorNames] = useState<Record<string, string>>({});
-  const [actorSnapshot, setActorSnapshot] = useState<{rows: MovementRow[]; role: AppRole | null} | null>(null);
+
   const [printNotice, setPrintNotice] = useState("");
   const [printAllTabs, setPrintAllTabs] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -224,13 +221,18 @@ function ScopedPage({
   const [storeWrite,setStoreWrite]=useState(false);
   const [userRole, setUserRole] = useState<AppRole | null>(null);
   const [phase, setPhase] = useState<RuntimePhase | null>(null);
-  const [goLiveAt, setGoLiveAt] = useState<string | null>(null);
-  const [movements, setMovements] = useState<MovementRow[]>([]);
-  const actorsBusy = actorSnapshot?.rows !== movements || actorSnapshot?.role !== userRole;
+  type HistoryRow = MovementRow & {category: MovementTab; actor_name: string | null};
+  type Counts = Record<MovementTab, number>;
+  type HistoryPage = {phase: RuntimePhase; total: number; counts: Partial<Counts>; matched: Partial<Counts>; channels: string[]; rows: HistoryRow[]};
+  const [snapshot, setSnapshot] = useState<{key:string;data:HistoryPage} | null>(null);
+  const [pageError, setPageError] = useState<{key:string;message:string} | null>(null);
+  const [refreshNo, setRefreshNo] = useState(0);
+  const [printBusy, setPrintBusy] = useState(false);
+  const exporting = useRef(false);
   const [tab, setTab] = useState<MovementTab>("operational");
   const [pageSize, setPageSize] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
-  const [loading, setLoading] = useState(true);
+  const [authLoading, setAuthLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [searchDirty, setSearchDirty] = useState(false);
@@ -249,286 +251,106 @@ function ScopedPage({
   const [dateToInput, setDateToInput] = useState("");
   const [filters, setFilters] = useState<MovementFilters>(emptyFilters);
 
-  useEffect(() => {
-    let valid = true;
-    setActorNames({});
-    const ids = [...new Set(movements.map(r => r.created_by).filter((id): id is string => !!id))];
-    async function loadNames() {
-      const names: Record<string,string> = Object.create(null);
-      for (let i=0; i<ids.length && valid; i+=100) {
-        const batch = ids.slice(i,i+100);
-        if (userRole === "owner" || userRole === "admin") {
-          const {data,error} = await supabase.rpc("wms_movement_audit_actor_names",{p_actor_ids:batch});
-          if (!error && Array.isArray(data)) {
-            for (const p of data) if (p.actor_name) names[p.actor_id] = p.actor_name;
-            continue;
-          }
-        }
-        const {data} = await supabase.from("profiles").select("id,full_name").in("id",batch);
-        for (const p of data ?? []) if (p.full_name) names[p.id] = p.full_name;
-      }
-      if (valid) setActorNames(names);
-    }
-    void loadNames().catch(() => {}).finally(() => { if (valid) setActorSnapshot({rows:movements,role:userRole}); });
-    return () => { valid = false; };
-  }, [movements, supabase, userRole]);
-
   const loadMovements = useCallback(async () => {
-    setLoading(true);
+    setAuthLoading(true);
     setErrorMessage("");
-
+    setPageError(null);
+    setSnapshot(null);
     try {
-      const {
-        data: { user },
-        error: authError,
-      } = await supabase.auth.getUser();
-
-      if (authError) throw Error(authError.message);
-      if (!user) {
-        router.replace("/login");
-        return;
-      }
-
-      const { data: profile, error: profileError } = await supabase
-        .from("profiles")
-        .select("role, is_active")
-        .eq("id", user.id)
-        .single();
-
-      if (profileError) throw Error(profileError.message);
-      if (!profile) throw Error("Profile WMS tidak ditemukan.");
-      if (!profile.is_active) throw Error("Akun WMS tidak aktif.");
-      if (!isAppRole(profile.role)) {
-        throw Error("Role akun WMS tidak dikenali.");
-      }
-      if (vendorOnly) {
-        setUserRole(profile.role);
-        return;
-      }
-      if(["sales_coordinator","operational_manager"].includes(profile.role)){
+      const {data:{user},error:authError}=await supabase.auth.getUser();
+      if(authError) throw Error(authError.message);
+      if(!user){router.replace("/login");return;}
+      const {data:profile,error:profileError}=await supabase.from("profiles").select("role, is_active").eq("id",user.id).single();
+      if(profileError) throw Error(profileError.message);
+      if(!profile?.is_active || !isAppRole(profile.role)) throw Error("Akun WMS tidak aktif atau role tidak dikenali.");
+      if(!vendorOnly && ["sales_coordinator","operational_manager"].includes(profile.role)){
         const grant=await supabase.rpc("wms_sc_my_store");
         setStoreWrite(!grant.error&&grant.data===true);
       }
       setUserRole(profile.role);
-
-      const { data: runtimeData, error: runtimeError } =
-        profile.role==="sales_coordinator" ? await supabase.rpc("wms_scom_read_v1",{op:"runtime",wh:warehouseId||null}) : await supabase.rpc("wms_control_state");
-      if (runtimeError) throw Error(runtimeError.message);
-
-      const runtime = runtimeData as { phase?: RuntimePhase } | null;
-      if (
-        !runtime?.phase ||
-        !["PREPARATION", "IMPORTING", "READY", "LIVE"].includes(
-          runtime.phase,
-        )
-      ) {
-        throw Error("Status runtime WMS tidak valid.");
-      }
-      setPhase(runtime.phase);
-
-      let activationTime: string | null = null;
-      if (runtime.phase === "LIVE") {
-        const { data, error } = profile.role==="sales_coordinator" ? {data:runtimeData.activation,error:null} : await supabase.rpc(
-          "wms_stock_movement_go_live_at",
-        );
-        if (error) {
-          throw Error(
-            `Timestamp Go Live resmi tidak dapat dibaca. Tinjau SQL terpisah V4.7.4 terlebih dahulu. Detail: ${error.message}`,
-          );
-        }
-        if (typeof data !== "string" || Number.isNaN(Date.parse(data))) {
-          throw Error("Timestamp Go Live resmi tidak valid.");
-        }
-        activationTime = data;
-      }
-
-      let loadedRows: MovementRow[] | null = null;
-      let lastPagingError = "Jumlah histori berubah saat sedang dimuat.";
-
-      for (let attempt = 0; attempt < 3 && !loadedRows; attempt += 1) {
-        let expectedCount: number | null = null;
-        let offset = 0;
-        const pageRows: MovementRow[] = [];
-        const movementIds = new Set<string>();
-        let restart = false;
-
-        while (expectedCount === null || offset < expectedCount) {
-          const { data, error } = await supabase.rpc(
-            profile.role==="sales_coordinator" ? "wms_scom_movement_tracking_v2" : "wms_stock_movements_tracking_v2",
-            {p_warehouse_id:warehouseId||null,p_offset:offset},
-          );
-          if (error) throw Error(error.message);
-
-          const page = (data ?? []) as MovementRow[];
-          const pageCount = Number(page[0]?.total_count ?? 0);
-
-          if (!Number.isSafeInteger(pageCount) || pageCount < 0) {
-            throw Error("Jumlah histori movement dari server tidak valid.");
-          }
-
-          if (expectedCount === null) expectedCount = pageCount;
-          if (pageCount !== expectedCount) {
-            lastPagingError =
-              "Jumlah histori berubah saat sedang dimuat; pemuatan akan dicoba ulang.";
-            restart = true;
-            break;
-          }
-
-          if (pageCount === 0) {
-            if (page.length !== 0) {
-              throw Error("Data histori kosong memiliki jumlah yang tidak valid.");
-            }
-            break;
-          }
-
-          if (page.length === 0 || page.length > movementPageSize) {
-            lastPagingError =
-              "Halaman histori tidak lengkap; pemuatan akan dicoba ulang.";
-            restart = true;
-            break;
-          }
-
-          if (page.some((row) => movementIds.has(row.movement_id))) {
-            lastPagingError =
-              "Paginasi histori tumpang tindih; pemuatan akan dicoba ulang.";
-            restart = true;
-            break;
-          }
-
-          for (const row of page) {
-            movementIds.add(row.movement_id);
-            pageRows.push(row);
-          }
-          offset += page.length;
-
-          if (offset < expectedCount && page.length < movementPageSize) {
-            lastPagingError =
-              "Paginasi histori tidak mencakup seluruh data; pemuatan akan dicoba ulang.";
-            restart = true;
-            break;
-          }
-        }
-
-        if (restart) continue;
-
-        if (expectedCount === 0 || pageRows.length === expectedCount) {
-          loadedRows = pageRows;
-        } else {
-          lastPagingError =
-            "Rekonsiliasi histori tidak cocok; pemuatan akan dicoba ulang.";
-        }
-      }
-
-      if (!loadedRows) {
-        throw Error(`${lastPagingError} Silakan muat ulang halaman.`);
-      }
-
-      setMovements(loadedRows);
-      setGoLiveAt(activationTime);
       setCurrentPage(1);
-    } catch (error) {
-      setMovements([]);
-      setGoLiveAt(null);
-      setPhase(null);
-      setUserRole(null);
-      setErrorMessage(
-        error instanceof Error ? error.message : String(error),
-      );
-    } finally {
-      setLoading(false);
+      setRefreshNo(x=>x+1);
+    } catch(e) {
+      setUserRole(null);setPhase(null);setSnapshot(null);
+      setErrorMessage(e instanceof Error?e.message:String(e));
+    } finally {setAuthLoading(false);}
+  },[router,supabase,vendorOnly]);
+
+  useEffect(()=>{void loadMovements();},[loadMovements]);
+
+  const effectiveFilters = useMemo(() => ({
+    ...filters,search:searchSubmitted?filters.search:searchQuery,
+  }),[filters,searchQuery,searchSubmitted]);
+
+  const selectedCategory = printAllTabs ? "all" : tab;
+  const requestKey = JSON.stringify([userRole,refreshNo,effectiveFilters,selectedCategory,currentPage,pageSize]);
+  const requestPage=useCallback(async(f:MovementFilters,category:MovementTab|"all",limit:number,offset:number)=>{
+    const {data,error}=await supabase.rpc("wms_movement_history_page_v1",{
+      p_warehouse_id:warehouseId||null,p_filters:f,p_tab:category,p_limit:limit,p_offset:offset,
+    });
+    if(error)throw Error(error.message);
+    const raw=data as HistoryPage;
+    if(!raw||!Array.isArray(raw.rows)||!Array.isArray(raw.channels)||!raw.counts||!raw.matched||
+      !Number.isSafeInteger(raw.total)||raw.total<0||
+      !["PREPARATION","IMPORTING","READY","LIVE"].includes(raw.phase))throw Error("Respons histori tidak valid.");
+    const keys=Object.keys(tabLabels) as MovementTab[];
+    for(const k of keys) if(!Number.isSafeInteger(raw.counts[k]??0)||!Number.isSafeInteger(raw.matched[k]??0)||
+      (raw.matched[k]??0)<0||(raw.counts[k]??0)<(raw.matched[k]??0))throw Error("Jumlah histori tidak valid.");
+    if(keys.reduce((n,k)=>n+(raw.counts[k]??0),0)!==raw.total)throw Error("Rekonsiliasi histori tidak cocok.");
+    const n=category==="all"?keys.reduce((sum,k)=>sum+(raw.matched[k]??0),0):(raw.matched[category]??0);
+    if(raw.rows.length!==Math.min(limit,Math.max(0,n-offset))||new Set(raw.rows.map(x=>x.movement_id)).size!==raw.rows.length||
+      raw.rows.some(x=>!keys.includes(x.category)||(category!=="all"&&x.category!==category)))throw Error("Halaman histori tidak lengkap.");
+    return raw;
+  },[supabase,warehouseId]);
+
+  useEffect(()=>{
+    if(!userRole||vendorOnly||authLoading)return;
+    let valid=true;
+    requestPage(effectiveFilters,selectedCategory,pageSize,(currentPage-1)*pageSize)
+      .then(data=>{if(valid){setSnapshot({key:requestKey,data});setPhase(data.phase);setPageError(null);}})
+      .catch(e=>{if(valid){setPageError({key:requestKey,message:e instanceof Error?e.message:String(e)});}});
+    return()=>{valid=false;};
+  },[requestPage,requestKey,effectiveFilters,selectedCategory,currentPage,pageSize,userRole,vendorOnly,authLoading]);
+
+  const loading=authLoading||(!vendorOnly&&!!userRole&&snapshot?.key!==requestKey&&pageError?.key!==requestKey);
+  const currentData=snapshot?.key===requestKey?snapshot.data:null;
+  const summary=snapshot?.data;
+  const fullCount=summary?.total??0;
+  const counts:Counts={operational:summary?.counts.operational??0,migration:summary?.counts.migration??0,archive:summary?.counts.archive??0,unclassified:summary?.counts.unclassified??0};
+  const matchedCounts:Counts={operational:currentData?.matched.operational??0,migration:currentData?.matched.migration??0,archive:currentData?.matched.archive??0,unclassified:currentData?.matched.unclassified??0};
+  const filteredCount=printAllTabs?Object.values(matchedCounts).reduce((n,c)=>n+c,0):matchedCounts[tab];
+  const totalPages=Math.max(1,Math.ceil(filteredCount/pageSize));
+  const pageRows=currentData?.rows??[];
+  const actorNames=Object.fromEntries(pageRows.filter(x=>x.created_by&&x.actor_name).map(x=>[x.created_by!,x.actor_name!]));
+  const selectedTabById=new Map(pageRows.map(x=>[x.movement_id,x.category]));
+  const actorsBusy=loading;
+  const channels=useMemo(()=>{
+    const official=new Set(officialSalesChannels);
+    const extra=(summary?.channels??[]).filter(x=>!official.has(x)).sort((a,b)=>a.localeCompare(b,"id"));
+    return [...officialSalesChannels,...extra];
+  },[summary]);
+  useEffect(()=>{if(currentData&&currentPage>totalPages)setCurrentPage(totalPages);},[currentData,currentPage,totalPages]);
+
+  // Only export requests load more than the visible page. Match the exact filter/category,
+  // validate full count and uniqueness, and never return a partial report.
+  async function fullAuditRows(f:MovementFilters,category:MovementTab|"all",maxRows?:number) {
+    for(let attempt=0;attempt<2;attempt++){
+      let expected:number|null=null,sourceTotal:number|null=null,offset=0;
+      const collected:HistoryRow[]=[], ids=new Set<string>();
+      let changed=false;
+      while(expected===null||offset<expected){
+        const data=await requestPage(f,category,500,offset);
+        const n=category==="all"?Object.values(data.matched).reduce((a,b)=>a+b,0):(data.matched[category]??0);
+        if(expected===null){expected=n;sourceTotal=data.total;if(maxRows!==undefined&&n>maxRows)throw Error("Lebih dari 3.000 baris. Bagi periode dengan filter tanggal agar laporan tidak terpotong.");}
+        if(n!==expected||data.total!==sourceTotal||data.rows.some(x=>ids.has(x.movement_id))){changed=true;break;}
+        for(const row of data.rows){ids.add(row.movement_id);collected.push(row);}
+        offset+=data.rows.length;
+        if(!data.rows.length)break;
+      }
+      if(!changed&&collected.length===expected)return {auditRows:collected.map(row=>({key:row.category,row})),actorNames:Object.fromEntries(collected.filter(r=>r.created_by&&r.actor_name).map(r=>[r.created_by!,r.actor_name!]))};
     }
-  }, [router, supabase, warehouseId, vendorOnly]);
-
-  useEffect(() => {
-    void Promise.resolve().then(loadMovements);
-  }, [loadMovements]);
-
-  const classified = useMemo(
-    () => classifyMovements(movements, phase, goLiveAt),
-    [goLiveAt, movements, phase],
-  );
-
-  const channels = useMemo(
-    () => {
-      const historicalChannels = movements
-        .map((movement) => movement.sales_channel?.trim())
-        .filter((channel): channel is string => Boolean(channel));
-      const official = new Set(officialSalesChannels);
-      const legacyChannels = Array.from(new Set(historicalChannels))
-        .filter((channel) => !official.has(channel))
-        .sort((left, right) => left.localeCompare(right, "id"));
-      return [...officialSalesChannels, ...legacyChannels];
-    },
-    [movements],
-  );
-
-  const effectiveFilters = useMemo(
-    () => ({
-      ...filters,
-      search: searchSubmitted ? filters.search : searchQuery,
-    }),
-    [filters, searchQuery, searchSubmitted],
-  );
-
-  const matchesFilters = useCallback((movement: MovementRow) => {
-    const searchTerm = effectiveFilters.search.toLocaleLowerCase("id-ID");
-    const referenceTerm = effectiveFilters.reference.toLocaleLowerCase("id-ID");
-      const searchableText = [
-        movement.sku,
-        movement.product_code,
-        movement.product_name,
-        movement.from_location,
-        movement.to_location,
-        movement.reference_no,
-        movement.reason,
-        movement.notes,
-        movement.sales_channel,
-        movement.movement_no,
-        outboundLabel(movement),
-        movement.created_by ? actorNames[movement.created_by] : null,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLocaleLowerCase("id-ID");
-      const date = (effectiveFilters.dateFrom || effectiveFilters.dateTo) ? localDate(movement.created_at) : "";
-
-      return (
-        (!searchTerm || skuCodeContains(movement.sku,searchTerm)||skuCodeContains(movement.product_code,searchTerm)||searchableText.includes(searchTerm)) &&
-        (!effectiveFilters.type ||
-          (effectiveFilters.type==="adjustment" && movement.movement_type.startsWith("adjustment_")) || movement.movement_type === effectiveFilters.type) &&
-        (!referenceTerm ||
-          (movement.reference_no ?? "")
-            .toLocaleLowerCase("id-ID")
-            .includes(referenceTerm)) &&
-        (!effectiveFilters.outbound || outboundGroup(movement)===effectiveFilters.outbound) &&
-        (!effectiveFilters.salesChannel ||
-          movement.sales_channel === effectiveFilters.salesChannel) &&
-        (!effectiveFilters.dateFrom ||
-          date >= effectiveFilters.dateFrom) &&
-        (!effectiveFilters.dateTo || date <= effectiveFilters.dateTo)
-      );
-  }, [effectiveFilters, actorNames]);
-  const matchedCategories = useMemo(() => ({
-    operational: classified.operational.filter(matchesFilters),
-    migration: classified.migration.filter(matchesFilters),
-    archive: classified.archive.filter(matchesFilters),
-    unclassified: classified.unclassified.filter(matchesFilters),
-  }),[classified,matchesFilters]);
-  const auditRows = useMemo(() => {
-    const keys = printAllTabs ? Object.keys(tabLabels) as MovementTab[] : [tab];
-    const list=keys.flatMap(key => matchedCategories[key].map(row => ({ key,row })));
-    return printAllTabs ? list.sort((a,b)=>Number(b.row.movement_no)-Number(a.row.movement_no)) : list;
-  }, [matchedCategories, printAllTabs, tab]);
-  const filteredRows = useMemo(() => auditRows.map(x=>x.row),[auditRows]);
-  const selectedTabById = useMemo(() => new Map(auditRows.map(x=>[x.row.movement_id,x.key])),[auditRows]);
-  const totalPages = Math.max(
-    Math.ceil(filteredRows.length / pageSize),
-    1,
-  );
-  const pageRows = filteredRows.slice(
-    (currentPage - 1) * pageSize,
-    currentPage * pageSize,
-  );
+    throw Error("Histori berubah saat menyiapkan laporan. Coba lagi.");
+  }
   const canWarehouseTransaction =
     userRole === "owner" ||
     userRole === "admin" ||
@@ -555,13 +377,20 @@ function ScopedPage({
     });
   }
 
-  function printAudit() {
-    if (loading || actorsBusy || !auditRows.length) return;
-    if (auditRows.length > 3000) {
+  async function printAudit() {
+    if (loading || exporting.current || !filteredCount) return;
+    if (filteredCount > 3000) {
       setPrintNotice("Lebih dari 3.000 baris. Bagi periode dengan filter tanggal agar laporan tidak terpotong.");
       return;
     }
     const selected = effectiveFilters;
+    const category = selectedCategory;
+    const popup=window.open("","_blank","width=1050,height=740");
+    if(!popup){setPrintNotice("Izinkan popup di browser untuk membuka pratinjau cetak.");return;}
+    popup.opener=null;popup.document.title="Menyiapkan laporan…";popup.document.body.textContent="Menyiapkan laporan audit…";
+    exporting.current=true;setPrintBusy(true);setPrintNotice("");
+    try {
+    const {auditRows,actorNames}=await fullAuditRows(selected,category,3000);
     const missingNames = auditRows.filter(({row}) => row.created_by && !actorNames[row.created_by]).length;
     const withoutActor = auditRows.filter(({row}) => !row.created_by).length;
     const meta = [
@@ -585,15 +414,17 @@ ${m.reason || ""}`, m.sales_channel || "—",
       m.created_by ? actorNames[m.created_by] || `ID: ${m.created_by}` : "Tidak tersedia", m.notes || "—",
     ]);
     const ok = openMovementPrint("Hi.PRIMA | Laporan Pergerakan Stok", meta,
-      ["Movement / Waktu", "Jenis / Kategori", "SKU / Produk", "Qty", "Asal / Tujuan", "Referensi / Alasan", "Kanal", "Petugas", "Catatan"], rows, true);
+      ["Movement / Waktu", "Jenis / Kategori", "SKU / Produk", "Qty", "Asal / Tujuan", "Referensi / Alasan", "Kanal", "Petugas", "Catatan"], rows, true,undefined,popup);
     setPrintNotice(ok ? "" : "Izinkan popup di browser untuk membuka pratinjau cetak.");
+    }catch(e){popup.close();setPrintNotice(e instanceof Error?e.message:String(e));}finally{exporting.current=false;setPrintBusy(false);}
   }
 
   async function exportExcel() {
-    if (excelBusy || actorsBusy || loading || !auditRows.length) return;
-    setExcelBusy(true); setPrintNotice("");
+    if (exporting.current || loading || !filteredCount) return;
+    exporting.current=true;setExcelBusy(true); setPrintNotice("");
     try {
       const f = effectiveFilters;
+      const {auditRows,actorNames}=await fullAuditRows(f,selectedCategory);
       const scope: [string,string|number][] = [
         ["Dokumen", "Internal · Audit Pergerakan Stok"],
         ["Waktu ekspor", formatDate(new Date().toISOString())+" WIB"],
@@ -632,7 +463,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
         "Kanal penjualan","Petugas","Catatan"],lines,localDate(new Date().toISOString()),rollups);
     } catch {
       setPrintNotice("Excel belum bisa dibuat. Coba lagi atau persempit periode.");
-    } finally { setExcelBusy(false); }
+    } finally { exporting.current=false;setExcelBusy(false); }
   }
 
   function resetVendorDialog() {
@@ -725,10 +556,10 @@ ${m.reason || ""}`, m.sales_channel || "—",
 
   const activeFilters = Object.values(effectiveFilters).some(Boolean);
   const reconciledCount =
-    classified.operational.length +
-    classified.migration.length +
-    classified.archive.length +
-    classified.unclassified.length;
+    counts.operational +
+    counts.migration +
+    counts.archive +
+    counts.unclassified;
 
   const vendorDetails = (
 <dialog ref={vendorDialog} id="posted-vendor-print-preview" aria-labelledby="posted-vendor-title"
@@ -912,12 +743,12 @@ ${m.reason || ""}`, m.sales_channel || "—",
 
 
 
-            {errorMessage && (
+            {(errorMessage || pageError?.key===requestKey) && (
               <div
                 role="alert"
                 className="my-5 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
               >
-                {errorMessage}
+                {errorMessage || (pageError?.key===requestKey?pageError.message:"")}
               </div>
             )}
 
@@ -928,31 +759,31 @@ ${m.reason || ""}`, m.sales_channel || "—",
               {[
                 {
                   label: "Total histori",
-                  value: movements.length,
+                  value: fullCount,
                   icon: FileClock,
                   accent: "ocean" as const,
                 },
                 {
                   label: "Operasional",
-                  value: classified.operational.length,
+                  value: counts.operational,
                   icon: Activity,
                   accent: "teal" as const,
                 },
                 {
                   label: "Migrasi stok",
-                  value: classified.migration.length,
+                  value: counts.migration,
                   icon: PackagePlus,
                   accent: "indigo" as const,
                 },
                 {
                   label: "Arsip lama",
-                  value: classified.archive.length,
+                  value: counts.archive,
                   icon: Archive,
                   accent: "ocean" as const,
                 },
                 {
                   label: "Perlu verifikasi",
-                  value: classified.unclassified.length,
+                  value: counts.unclassified,
                   icon: CircleAlert,
                   accent: "lemon" as const,
                 },
@@ -961,7 +792,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                   key={card.label}
                   memKey={"mv-kpi:" + card.label}
                   n={card.value}
-                  loading={loading}
+                  loading={authLoading || !summary}
                   label={card.label}
                   icon={card.icon}
                   accent={card.accent}
@@ -971,20 +802,20 @@ ${m.reason || ""}`, m.sales_channel || "—",
             <div
               role="status"
               className={`mv-recon mb-5 flex items-center gap-2 rounded-xl border px-3 py-2.5 text-sm ${
-                reconciledCount === movements.length
+                reconciledCount === fullCount
                   ? "border-emerald-200 bg-emerald-50 text-emerald-900"
                   : "border-amber-200 bg-amber-50 text-amber-900"
               }`}
             >
-              {reconciledCount === movements.length ? (
+              {reconciledCount === fullCount ? (
                 <CircleCheck aria-hidden="true" className="shrink-0" size={18} />
               ) : (
                 <CircleAlert aria-hidden="true" className="shrink-0" size={18} />
               )}
               <span>
                 Rekonsiliasi: {formatNumber(reconciledCount)} dari{" "}
-                {formatNumber(movements.length)} movement
-                {reconciledCount === movements.length
+                {formatNumber(fullCount)} movement
+                {reconciledCount === fullCount
                   ? " tercakup tanpa duplikasi."
                   : " belum cocok; periksa kembali data."}
               </span>
@@ -1133,7 +964,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                   .filter(
                     (key) =>
                       key !== "unclassified" ||
-                      classified.unclassified.length > 0,
+                      counts.unclassified > 0,
                   )
                   .map((key) => (
                     <button
@@ -1154,7 +985,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                     >
                       {tabLabels[key]}
                       <span className="ml-2 rounded-full bg-white px-2 py-0.5 text-xs text-slate-600">
-                        {formatNumber(matchedCategories[key].length)}
+                        {formatNumber(matchedCounts[key])}
                       </span>
                     </button>
                   ))}
@@ -1164,7 +995,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                 <div>
                   <h2 className="text-lg font-semibold">{printAllTabs ? "Semua kategori histori" : tabLabels[tab]}</h2>
                   <p className="text-sm text-slate-500">
-                    {formatNumber(filteredRows.length)} movement sesuai filter
+                    {formatNumber(filteredCount)} movement sesuai filter
                     {warehouseName ? ` · ${warehouseName}` : ""}
                   </p>
                 </div>
@@ -1172,11 +1003,11 @@ ${m.reason || ""}`, m.sales_channel || "—",
                   <p className="text-slate-500">Halaman {currentPage} dari {totalPages}</p>
                   <label className="flex items-center gap-2"><input type="checkbox" checked={printAllTabs}
                     onChange={(e) => {setPrintAllTabs(e.target.checked);setPrintNotice("");setCurrentPage(1);}}/> Semua kategori histori</label>
-                  <button type="button" onClick={printAudit} disabled={loading || actorsBusy || !auditRows.length}
+                  <button type="button" onClick={()=>void printAudit()} disabled={loading || printBusy || excelBusy || !filteredCount}
                     className="inline-flex items-center gap-2 rounded-lg bg-wms-ocean px-3 py-2 font-semibold text-white disabled:opacity-45">
-                    <Printer size={16} aria-hidden="true"/> Cetak Laporan Audit ({formatNumber(auditRows.length)})
+                    <Printer size={16} aria-hidden="true"/> {printBusy ? "Menyiapkan laporan…" : "Cetak Laporan Audit ("+formatNumber(filteredCount)+")"}
                   </button>
-                  <button type="button" onClick={()=>void exportExcel()} disabled={loading || actorsBusy || excelBusy || !auditRows.length}
+                  <button type="button" onClick={()=>void exportExcel()} disabled={loading || excelBusy || printBusy || !filteredCount}
                     className="inline-flex items-center gap-2 rounded-lg border border-teal-700 px-3 py-2 font-semibold text-teal-900 disabled:opacity-45">
                     <Download size={16} aria-hidden="true"/> {excelBusy ? "Menyiapkan Excel…" : "Unduh Excel"}
                   </button>
@@ -1185,12 +1016,12 @@ ${m.reason || ""}`, m.sales_channel || "—",
               {printNotice && <p role="status" className="border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{printNotice}</p>}
               {vendorDetails}
 
-              {classified.unclassified.length > 0 && !loading && (
+              {counts.unclassified > 0 && !loading && (
                 <div
                   role="status"
                   className="border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:px-5"
                 >
-                  {formatNumber(classified.unclassified.length)} histori belum
+                  {formatNumber(counts.unclassified)} histori belum
                   terklasifikasi karena data persiapan awal atau waktu aktivasi WMS
                   resmi tidak cukup. Histori ini tetap tersedia terpisah pada
                   tab Perlu Verifikasi dan tidak dihitung sebagai Arsip Lama.
@@ -1356,7 +1187,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    disabled={currentPage <= 1}
+                    disabled={loading || currentPage <= 1}
                     onClick={() =>
                       setCurrentPage((page) => Math.max(page - 1, 1))
                     }
@@ -1366,7 +1197,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                   </button>
                   <button
                     type="button"
-                    disabled={currentPage >= totalPages}
+                    disabled={loading || currentPage >= totalPages}
                     onClick={() =>
                       setCurrentPage((page) =>
                         Math.min(page + 1, totalPages),
