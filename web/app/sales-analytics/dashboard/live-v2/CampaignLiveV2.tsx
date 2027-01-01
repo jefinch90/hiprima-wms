@@ -51,6 +51,7 @@ export default function CampaignLiveV2({view,onBack}:{view:CampaignLiveV2View;on
  const inActions=new Set(actions.map(c=>c.campaign_id));
  const allCampaigns=[...actions,...view.campaigns.filter(c=>!inActions.has(c.campaign_id))];
  const urgent=actions.filter(c=>c.action.severity==='urgent'||c.action.severity==='warning');
+ const neutral=!a.evaluable&&!urgent.length;
  const [showAll,setShowAll]=useState(false);
  const [kind,setKind]=useState<Kind>('gmv');
  const [mode,setMode]=useState<'cumulative'|'delta'>('cumulative');
@@ -103,10 +104,10 @@ export default function CampaignLiveV2({view,onBack}:{view:CampaignLiveV2View;on
 
   <div className="cl2-main">
    <Card title="Pusat keputusan" icon="target" id="cl2-actions" className="cl2-actions" sub={modeNote[dataMode]}>
-    {!a.evaluable&&!urgent.length?<div className="cl2-neutral" role="status"><b>Belum dapat dievaluasi</b><p>Snapshot ini belum memuat campaign aktif dengan biaya, GMV dan target ROAS yang lengkap, dan tidak ada alert aktif.</p>{a.wallet_alert&&<p className="cl2-neutral-wallet">Peringatan saldo iklan tetap aktif; lihat kotak Saldo.</p>}</div>:
+    {neutral?<div className="cl2-neutral" role="status"><b>Belum dapat dievaluasi</b><p>Snapshot ini belum memuat campaign aktif dengan biaya, GMV dan target ROAS yang lengkap, dan tidak ada alert aktif.</p>{a.wallet_alert&&<p className="cl2-neutral-wallet">Peringatan saldo iklan tetap aktif; lihat kotak Saldo.</p>}</div>:
     !actions.length?<div className="cl2-neutral" role="status"><b>Tidak ada aksi dari sistem</b><p>Snapshot ini dapat dinilai, dan tidak ada campaign yang perlu ditindaklanjuti sekarang. Semua {view.campaigns.length} campaign tetap ada di Per campaign.</p>{a.wallet_alert&&<p className="cl2-neutral-wallet">Peringatan saldo iklan tetap aktif; lihat kotak Saldo.</p>}</div>:
     <ol className="cl2-alist">{(showAll?actions:actions.slice(0,4)).map(c=><ActionRow key={c.campaign_id} c={c} mode={dataMode} onOpen={()=>setOpen(c.campaign_id)}/>)}</ol>}
-    {actions.length>4&&<Button variant="link" onClick={()=>setShowAll(s=>!s)}>{showAll?'Tampilkan 4 teratas':'Lihat semua '+actions.length+' campaign'}</Button>}
+    {!neutral&&actions.length>4&&<Button variant="link" onClick={()=>setShowAll(s=>!s)}>{showAll?'Tampilkan 4 teratas':'Lihat semua '+actions.length+' campaign'}</Button>}
    </Card>
    <div className="cl2-side">
     <section className="cl2-panel" aria-labelledby="cl2-wallet-t">

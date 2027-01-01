@@ -103,7 +103,7 @@
 .cl2-chart{display:grid;grid-template-columns:repeat(24,minmax(30px,1fr));gap:5px;overflow-x:auto;margin:16px 0 8px;padding-bottom:4px;scrollbar-width:thin}
 .cl2-slot{display:grid;grid-template-rows:22px auto;min-width:0}
 .cl2-marks{display:flex;justify-content:center;align-items:end;gap:2px}
-.cl2-mark{border:0;background:#b45309;color:#fff;border-radius:6px;font-size:10px;line-height:1;min-width:20px;height:20px;padding:0 3px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:1px;font-weight:800}
+.cl2-root .cl2-mark{border:0;background:#b45309;color:#fff;border-radius:6px;font-size:10px;line-height:1;min-width:20px;height:20px;padding:0 3px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:1px;font-weight:800}
 .cl2-mark span{font-size:10px}
 .cl2-mark[aria-expanded=true]{background:#7c2d12;box-shadow:0 0 0 3px #fde68a}
 .cl2-mark:focus-visible,.cl2-barbtn:focus-visible{outline:3px solid #14b8a6;outline-offset:2px}
@@ -134,7 +134,7 @@
 .cl2-usage i{display:block;height:100%;border-radius:5px;background:#1f9d82;transform-origin:left;animation:cl2-growx .9s cubic-bezier(.2,.8,.2,1) both}
 .cl2-usage i[data-level=amber]{background:#d97706}.cl2-usage i[data-level=red]{background:#dc2626}
 @keyframes cl2-growx{from{transform:scaleX(0)}}
-.cl2-prov{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--cl2-muted);margin:0}
+.cl2-prov{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:#2f4943;margin:0}
 
 /* Drawer detail */
 .cl2-detail{display:grid;gap:16px}
@@ -196,7 +196,7 @@
 @media(max-width:1023.98px){
  .cl2-root .hp-seg__opt,.cl2-root .hp-btn{min-height:44px}
  .cl2-marknote .hp-btn{min-width:44px;flex:none}
- .cl2-mark{min-width:44px;height:44px;font-size:14px;border-radius:10px;padding:0 6px}.cl2-mark span{font-size:13px}
+ .cl2-root .cl2-mark{min-width:44px;width:auto;height:44px;font-size:14px;border-radius:10px;padding:0 6px}.cl2-root .cl2-mark span{font-size:13px}
  .cl2-kpi .hp-rp{display:inline-flex;align-items:center;min-height:44px}
  .cl2-slot{grid-template-rows:46px auto}
  .cl2-proj details summary{min-height:44px;display:flex;align-items:center}
