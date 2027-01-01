@@ -171,3 +171,8 @@
   #hiprima-inbound-compact.in-root[data-sfx-scrolled] .inbound-header { padding-left: 14px !important; padding-right: 10px !important; }
   #hiprima-inbound-compact.in-root[data-sfx-scrolled] .inbound-header > div:first-child { flex: 0 1 auto; }
 }
+
+/* Touch screens: the way back in the header is at least 44 px tall */
+@media (max-width: 1023.98px) {
+  #hiprima-inbound-compact.in-root .inbound-header a { min-height: 44px !important; }
+}

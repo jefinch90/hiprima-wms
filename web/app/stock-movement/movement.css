@@ -1,6 +1,6 @@
 /* Pergerakan Stok: gaya tahap 1 (hanya layar ini, di bawah .mv-root). Tanpa perubahan data atau logika. */
 .mv-root {
-  --mv-ink: #0f2e2b; --mv-ink-2: #3d5a56; --mv-ink-3: #6b817d; --mv-line: #dfe8e5; --mv-line-2: #eef3f1;
+  --mv-ink: #0f2e2b; --mv-ink-2: #3d5a56; --mv-ink-3: #5b716d; --mv-line: #dfe8e5; --mv-line-2: #eef3f1;
   --mv-teal: #0f6e60; --mv-teal-900: #0b4a43; --mv-mint: #a7f3d0; --mv-paper: #f6faf8;
   --mv-in: #047857; --mv-out: #b42318;
   background: radial-gradient(1200px 500px at 70% -10%, rgba(94, 234, 212, .12), transparent 60%), #eef4f2;
@@ -170,4 +170,17 @@
 @media (prefers-reduced-motion: reduce) {
   .mv-root .mv-kpi[data-loading] article > p:last-child { animation: none; }
   .mv-root .mv-tabs button:hover { transform: none; }
+}
+
+/* Touch screens: checkboxes get a 44 x 44 px touch area (box drawn at 20 px) */
+@media (max-width: 1023.98px) {
+  .mv-root input[type="checkbox"] {
+    appearance: none; -webkit-appearance: none; flex: none; width: 44px !important; height: 44px !important; margin: -12px; border: 0; border-radius: 10px; cursor: pointer; vertical-align: middle;
+    background: no-repeat center / 20px 20px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect x='1' y='1' width='18' height='18' rx='4' fill='white' stroke='%2394a3b8' stroke-width='2'/%3E%3C/svg%3E");
+  }
+  .mv-root input[type="checkbox"]:checked {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect x='0' y='0' width='20' height='20' rx='5' fill='%230f766e'/%3E%3Cpath d='M5 10.5l3.2 3.2L15 7' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+  .mv-root input[type="checkbox"]:disabled { cursor: not-allowed; opacity: .5; }
+  .mv-root input[type="checkbox"]:focus-visible { outline: 2px solid #0f766e; outline-offset: -4px; }
 }
