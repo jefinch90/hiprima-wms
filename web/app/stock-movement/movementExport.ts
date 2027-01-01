@@ -23,7 +23,7 @@ export async function downloadMovementExcel(
   const detail = book.addWorksheet("Pergerakan Stok");
   detail.addRow(headers);
   for (const row of rows) detail.addRow(row);
-  const widths = [16,23,21,22,23,19,34,17,11,28,28,30,21,20,25,41];
+  const widths = [16,23,21,22,23,19,34,17,11,28,28,30,21,20,25,41,32];
   widths.forEach((width,i) => {detail.getColumn(i+1).width=width;});
   detail.getColumn(2).numFmt = "dd/mm/yyyy hh:mm";
   detail.getColumn(9).numFmt = "#,##0";

@@ -221,7 +221,7 @@ function ScopedPage({
   const [storeWrite,setStoreWrite]=useState(false);
   const [userRole, setUserRole] = useState<AppRole | null>(null);
   const [phase, setPhase] = useState<RuntimePhase | null>(null);
-  type HistoryRow = MovementRow & {category: MovementTab; actor_name: string | null};
+  type HistoryRow = MovementRow & {category: MovementTab; actor_name: string | null; display_reference?: string | null};
   type Counts = Record<MovementTab, number>;
   type HistoryPage = {phase: RuntimePhase; total: number; counts: Partial<Counts>; matched: Partial<Counts>; channels: string[]; rows: HistoryRow[]};
   const [snapshot, setSnapshot] = useState<{key:string;data:HistoryPage} | null>(null);
@@ -285,7 +285,7 @@ function ScopedPage({
   const selectedCategory = printAllTabs ? "all" : tab;
   const requestKey = JSON.stringify([userRole,refreshNo,effectiveFilters,selectedCategory,currentPage,pageSize]);
   const requestPage=useCallback(async(f:MovementFilters,category:MovementTab|"all",limit:number,offset:number)=>{
-    const {data,error}=await supabase.rpc("wms_movement_history_page_v1",{
+    const {data,error}=await supabase.rpc("wms_movement_history_page_v2",{
       p_warehouse_id:warehouseId||null,p_filters:f,p_tab:category,p_limit:limit,p_offset:offset,
     });
     if(error)throw Error(error.message);
@@ -409,7 +409,7 @@ ${m.product_name}
 ${m.product_code || ""}`, formatNumber(m.quantity),
       `Asal: ${m.from_location || "—"}
 Tujuan: ${m.to_location || "—"}`,
-      `${m.reference_no || "—"}
+      `${m.display_reference && m.display_reference!==m.reference_no ? m.display_reference+" · "+m.reference_no : m.reference_no || "—"}
 ${m.reason || ""}`, m.sales_channel || "—",
       m.created_by ? actorNames[m.created_by] || `ID: ${m.created_by}` : "Tidak tersedia", m.notes || "—",
     ]);
@@ -446,7 +446,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
         movementLabels[m.movement_type] ?? m.movement_type, outboundLabel(m),
         m.sku, m.product_name, m.product_code || "", Number(m.quantity),
         m.from_location || "", m.to_location || "", m.reference_no || "", m.reason || "",
-        m.sales_channel || "", m.created_by ? actorNames[m.created_by] || "ID: "+m.created_by : "Tidak tersedia", m.notes || "",
+        m.sales_channel || "", m.created_by ? actorNames[m.created_by] || "ID: "+m.created_by : "Tidak tersedia", m.notes || "", m.display_reference || m.reference_no || "",
       ]);
       const byType = new Map<string,{type:string;subtype:string;movementCount:number;qty:number}>();
       for (const {row} of auditRows) {
@@ -460,7 +460,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
       const rollups=[...byType.values()].sort((a,b)=>a.type.localeCompare(b.type,"id")||a.subtype.localeCompare(b.subtype,"id"));
       await downloadMovementExcel(scope,["No. movement","Waktu WIB","Kategori histori","Jenis","Subtipe Barang Keluar",
         "SKU","Produk","Kode produk","Qty","Gudang / rak asal","Gudang / rak tujuan","Referensi","Alasan",
-        "Kanal penjualan","Petugas","Catatan"],lines,localDate(new Date().toISOString()),rollups);
+        "Kanal penjualan","Petugas","Catatan","Referensi tampilan"],lines,localDate(new Date().toISOString()),rollups);
     } catch {
       setPrintNotice("Excel belum bisa dibuat. Coba lagi atau persempit periode.");
     } finally { exporting.current=false;setExcelBusy(false); }
@@ -1135,7 +1135,7 @@ ${m.reason || ""}`, m.sales_channel || "—",
                             {movement.to_location ?? "–"}
                           </td>
                           <td className="mv-c-ref break-words px-3 py-4" data-l="Referensi">
-                            <div>{movement.reference_no ?? "–"}</div>
+                            {movement.display_reference && movement.display_reference!==movement.reference_no ? <details className="min-w-0"><summary className="cursor-pointer font-semibold text-teal-800">{movement.display_reference}</summary><div className="mt-1 break-all select-all text-xs text-slate-500" title="ID audit asli">{movement.reference_no}</div></details> : <div>{movement.reference_no ?? "–"}</div>}
                             {movement.movement_type === "return_out" && movement.reference_no &&
                               (userRole === "owner" || userRole === "admin" || userRole === "warehouse_manager" || userRole === "warehouse_staff") && (
                               <button type="button" aria-haspopup="dialog" aria-controls="posted-vendor-print-preview" disabled={vendorBusy} onClick={() => void prepareVendor(movement.movement_id,movement.reference_no!)}
