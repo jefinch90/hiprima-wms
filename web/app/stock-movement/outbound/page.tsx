@@ -382,7 +382,7 @@ export default function SmartOutbound(){
  @media(max-width:640px){#hiprima-outbound-compact .outbound-document input,#hiprima-outbound-compact .outbound-document select,#hiprima-outbound-compact .outbound-search input,#hiprima-outbound-compact .outbound-search button {height:44px!important;min-height:44px!important;} #hiprima-outbound-compact .outbound-search > div:first-of-type {flex-wrap:wrap;}}
 
  #hiprima-outbound-compact .outbound-header {padding:14px 22px!important;min-height:0!important;}
- #hiprima-outbound-compact .outbound-header h1 {font-size:26px!important;line-height:1.2!important;margin-top:4px!important;color:white!important;}
+ #hiprima-outbound-compact .outbound-header h1 {font-size:var(--sfx-title-fs,26px)!important;line-height:1.2!important;margin-top:4px!important;color:white!important;}
  #hiprima-outbound-compact .outbound-header p {margin-bottom:0!important;}
  #hiprima-outbound-compact .outbound-header p:last-child {margin-top:4px!important;font-size:14px!important;}
  #hiprima-outbound-compact .outbound-header button,#hiprima-outbound-compact .outbound-header a {font-size:13px!important;min-height:0!important;padding:8px 12px!important;}

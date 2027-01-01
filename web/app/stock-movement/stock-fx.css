@@ -67,6 +67,20 @@
   background: linear-gradient(90deg, #e7efec, #f8faf9, #e7efec); background-size: 200% 100%; animation: sfx-shine 1.2s linear infinite;
 }
 
+/* ===== Global page layout (same standard as Performa Penjualan) =====
+ * Edge spacing follows the window (clamp 12-30px), content stops at 1500px and stays centred,
+ * and the title and metric sizes follow the content width (cqi), so a page keeps its proportions
+ * when the sidebar is pinned, unpinned or the window is wider. Phones and tablets keep their sizes.
+ * Pages that set their own title size use var(--sfx-title-fs, <their size>). */
+.sfx-root { padding: clamp(12px, 2vw, 30px) !important; }
+.sfx-root > .sfx-stagger { width: 100%; max-width: 1500px !important; margin-inline: auto !important; container-type: inline-size; }
+@media (min-width: 1024px) {
+  .sfx-root > .sfx-stagger { --sfx-title-fs: clamp(24px, calc(1.6cqi + 8px), 32px); --sfx-kpi-fs: clamp(22px, calc(1.6cqi + 4px), 30px); }
+  .sfx-root:not([data-sfx-scrolled]) > .sfx-stagger :is(.sfx-band, header[data-wms-hero]) h1 { font-size: var(--sfx-title-fs) !important; }
+  .sfx-root > .sfx-stagger .sfx-kpis :is(strong, b, p, div, span):has(> .sfx-num),
+  .sfx-root > .sfx-stagger .sfx-kpis .mv-kpi article > p:last-child { font-size: var(--sfx-kpi-fs) !important; }
+}
+
 /* ===== Sticky header that shrinks on scroll ===== */
 /* Padding and title size are animated by StockFx frame by frame (not CSS transitions), so the margin
  * that keeps the page height steady always matches the header's height. */

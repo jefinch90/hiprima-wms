@@ -320,7 +320,7 @@ function ScopedPage({warehouseId,warehouseName,renderWarehousePicker}:WarehouseP
 
  return <div className="min-h-screen w-full overflow-x-clip bg-slate-50 text-slate-900"><div className="flex min-h-screen w-full max-w-full"><Sidebar/><main data-wms-v661="wms-v661-inbound-ready" id="hiprima-inbound-compact" className="in-root sfx-root min-w-0 flex-1 overflow-x-clip p-3 md:p-5"><style>{`
  #hiprima-inbound-compact .inbound-header { padding: 14px 22px !important; min-height: 0 !important; }
- #hiprima-inbound-compact .inbound-header h1 { color: #ffffff !important; font-size: 1.625rem !important; line-height: 1.2 !important; margin-top: 4px !important; }
+ #hiprima-inbound-compact .inbound-header h1 { color: #ffffff !important; font-size: var(--sfx-title-fs, 1.625rem) !important; line-height: 1.2 !important; margin-top: 4px !important; }
  #hiprima-inbound-compact .inbound-header p { margin-bottom: 0 !important; }
  #hiprima-inbound-compact .inbound-warehouse > section { margin: 0 !important; padding: 10px 14px !important; }
  #hiprima-inbound-compact .inbound-warehouse select { margin-top: 4px !important; padding: 7px 12px !important; min-height: 36px !important; }
