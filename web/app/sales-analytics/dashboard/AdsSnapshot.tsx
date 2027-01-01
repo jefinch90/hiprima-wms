@@ -114,7 +114,9 @@ function CampaignDetail({row,period,onClose,weekly=false}:{row:Detail|null;perio
 }
 
 export default function AdsSnapshot(){
- const [campaignLive,setCampaignLive]=useState(false);
+ const [campaignLive,setCampaignLive]=useState<boolean|null>(null);
+ useEffect(()=>{const sync=()=>{const u=new URL(window.location.href);setCampaignLive(u.searchParams.get('adsMode')==='live'||u.hash==='#cl-priority')};sync();window.addEventListener('popstate',sync);return()=>window.removeEventListener('popstate',sync)},[]);
+ const changeCampaignMode=(live:boolean)=>{const u=new URL(window.location.href);if(live){u.searchParams.set('adsMode','live')}else{u.searchParams.delete('adsMode')}if(u.hash==='#cl-priority')u.hash='';window.history.pushState(null,'',u);setCampaignLive(live);window.scrollTo({top:0,behavior:'auto'})};
  const [data,setData]=useState<Snapshot|null>(null),[error,setError]=useState(''),[period,setPeriod]=useState('latest'),[retry,setRetry]=useState(0),[query,setQuery]=useState(''),[kind,setKind]=useState('manual'),[sort,setSort]=useState('spend'),[detail,setDetail]=useState<Detail|null>(null);
  const db=useMemo(()=>createClient(),[]);
  useEffect(()=>{let cancel=false;setError('');setData(null);void(async()=>{try{let r=await db.rpc('wms_product_ads_snapshot_import_v1',{});if(r.error?.code==='PGRST202')r=await db.rpc('wms_product_ads_snapshot_ranges_v1',{});if(r.error?.code==='PGRST202')r=await db.rpc('wms_product_ads_snapshot_rolling_v1',{});if(r.error?.code==='PGRST202')r=await db.rpc('wms_product_ads_snapshot_daily_v1',{});if(r.error?.code==='PGRST202')r=await db.rpc('wms_product_ads_snapshot_v3',{});if(cancel)return;if(r.error)throw new Error(r.error.message);if(!r.data||r.data.status!=='verified_or_snapshot'||!Array.isArray(r.data.rows))throw new Error('Data Ads tidak valid');setData(r.data as Snapshot);}catch(e){if(!cancel)setError(e instanceof Error?e.message:'Gagal memuat data');}})();return()=>{cancel=true};},[db,retry]);
@@ -219,10 +221,11 @@ export default function AdsSnapshot(){
  const periodSeg=daily?'day':weekly?'week':long30?'r30':period==='all'?'all':'month';
  const vsLabel=(p:Row)=>daily?day(p.from):weekly?shortWeek(p):mshort(p.from);
  const shopeeMark=<svg aria-hidden="true" className="hp-ads-mark" width="24" height="24" viewBox="0 0 32 32"><rect x="3" y="8" width="26" height="22" rx="4" fill="#EE4D2D"/><path d="M10 10V8a6 6 0 0 1 12 0v2" fill="none" stroke="#EE4D2D" strokeWidth="2.5" strokeLinecap="round"/><path d="M21 14c-1.2-2-7-2.3-8.5.2-2.1 3.6 8.3 2.4 7.6 6.9-.5 3-6.3 3.6-9.1 1" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round"/></svg>;
- if(campaignLive)return <section className="hp-stack hp-ads" aria-label="Campaign Live Shopee"><AdsCampaignLiveV2Host onBack={()=>setCampaignLive(false)}/></section>;
+ if(campaignLive==null)return <section className="hp-stack hp-ads" role="status">Memuat Analisis Ads…</section>;
+ if(campaignLive)return <section className="hp-stack hp-ads" aria-label="Campaign Live Shopee"><AdsCampaignLiveV2Host onBack={()=>changeCampaignMode(false)}/></section>;
  return <section className="hp-stack hp-ads" aria-label="Analisis Iklan Produk Shopee">
   <section className="hp-adshead" aria-labelledby="ads-t">
-   <div className="hp-adshead__top"><h2 id="ads-t">{shopeeMark}Shopee Ads</h2><span className="hp-adshead__sub">hi.prima · Iklan Produk</span><Button variant="primary" className="cl-entry" onClick={()=>setCampaignLive(true)}><span className="cl-entry__dot" aria-hidden="true"/>Campaign Live · Per Jam<Icon name="arrowRight" size={16} aria-hidden="true"/></Button>{verified?<QualityBadge q="verified" label="CSV terverifikasi"/>:<QualityBadge q="snapshot" label={daily||rolling||rangeSnapshot?'Snapshot dashboard · sementara':'Snapshot / belum lengkap'}/>}</div>
+   <div className="hp-adshead__top"><h2 id="ads-t">{shopeeMark}Shopee Ads</h2><span className="hp-adshead__sub">hi.prima · Iklan Produk</span><Button variant="primary" className="cl-entry" onClick={()=>changeCampaignMode(true)}><span className="cl-entry__dot" aria-hidden="true"/>Campaign Live · Per Jam<Icon name="arrowRight" size={16} aria-hidden="true"/></Button>{verified?<QualityBadge q="verified" label="CSV terverifikasi"/>:<QualityBadge q="snapshot" label={daily||rolling||rangeSnapshot?'Snapshot dashboard · sementara':'Snapshot / belum lengkap'}/>}</div>
    {data&&months.length>0&&<>
     <p className="hp-info hp-info--row"><span>Data periode s.d. <b>{selected.length?day(selected[selected.length-1].to):'—'}</b></span><span>· jadwal update <b>05.00 WIB setiap hari</b></span>{focus?.checked_at&&<span>· diambil <b>{updated(focus.checked_at)}</b></span>}</p>
     <div className="hp-period">
