@@ -1,0 +1,64 @@
+/* Pergerakan Stok history table: tidy wrapping, 2-line notes and a Cycle Count summary (UI only). */
+
+/* Codes wrap after - _ / . first (see breakParts), and anywhere only when a part is still too long */
+.mv-root .mv-table .mv-c-sku, .mv-root .mv-table .mv-ref-code { word-break: normal; overflow-wrap: anywhere; }
+/* Large quantities wrap after a thousands dot instead of running into the next column */
+.mv-root .mv-table .mv-c-qty { padding-left: 8px; padding-right: 8px; word-break: normal; overflow-wrap: anywhere; }
+/* Channel names such as WhatsApp or TikTok Shop stay whole words */
+.mv-root .mv-table .mv-c-ch { word-break: normal; overflow-wrap: normal; hyphens: none; }
+
+/* Product name and notes stop at two lines, so rows keep a steady height */
+.mv-root .mv-table :is(.mv-prod-name, .mv-note-text) {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
+}
+.mv-root .mv-table .mv-note-text { white-space: normal; }
+
+/* Cycle Count: Sistem | Fisik | Selisih. Each pair keeps its label above its number and the pairs wrap
+   to the next line when the cell is narrow, so long numbers never overlap. */
+.mv-root .mv-table .mv-cc { display: flex; flex-wrap: wrap; column-gap: 12px; row-gap: 2px; margin-bottom: 3px; font-variant-numeric: tabular-nums; line-height: 1.25; }
+.mv-root .mv-table .mv-cc-i { display: inline-flex; flex-direction: column; min-width: 0; max-width: 100%; }
+.mv-root .mv-table .mv-cc-i > small { color: var(--mv-ink-3); font-size: 11px; }
+.mv-root .mv-table .mv-cc-i > b { color: var(--mv-ink); font-size: 13.5px; font-weight: 700; overflow-wrap: anywhere; }
+.mv-root .mv-table .mv-cc-i > b.is-in { color: var(--mv-in); }
+.mv-root .mv-table .mv-cc-i > b.is-out { color: var(--mv-out); }
+/* With a summary, the reason line stays on one line; the full note is one tap away */
+.mv-root .mv-table .mv-note-text.is-short { -webkit-line-clamp: 1; line-clamp: 1; }
+
+/* A cut-off product name opens the row detail */
+.mv-root .mv-table .mv-prod-name.is-clipped { cursor: pointer; text-decoration: underline dotted #94a3b8; text-underline-offset: 3px; }
+.mv-root .mv-table .mv-prod-name.is-clipped:focus-visible { outline: 2px solid #0f766e; outline-offset: 2px; border-radius: 4px; }
+
+/* Opens the full, unchanged note */
+.mv-root .mv-table .mv-note-more {
+  display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; padding: 0; border: 0; background: none; cursor: pointer;
+  color: #0f6e60; font-size: 12px; font-weight: 600; white-space: nowrap; text-decoration: underline; text-underline-offset: 3px;
+}
+.mv-root .mv-table .mv-note-more:hover { color: #0b4a43; }
+.mv-root .mv-table .mv-note-more:focus-visible { outline: 2px solid #0f766e; outline-offset: 2px; border-radius: 4px; }
+
+/* Desktop column widths: more room for notes and references */
+@media (min-width: 1024px) {
+  .mv-root table.mv-table col:nth-child(1) { width: 5.5%; }
+  .mv-root table.mv-table col:nth-child(2) { width: 8.5%; }
+  .mv-root table.mv-table col:nth-child(3) { width: 9%; }
+  .mv-root table.mv-table col:nth-child(4) { width: 8.5%; }
+  .mv-root table.mv-table col:nth-child(5) { width: 11.5%; }
+  .mv-root table.mv-table col:nth-child(6) { width: 7.5%; }
+  .mv-root table.mv-table col:nth-child(7) { width: 10.5%; }
+  .mv-root table.mv-table col:nth-child(8) { width: 12%; }
+  .mv-root table.mv-table col:nth-child(9) { width: 8%; }
+  .mv-root table.mv-table col:nth-child(10) { width: 7.5%; }
+  .mv-root table.mv-table col:nth-child(11) { width: 11.5%; }
+}
+
+/* Cards on small screens: note parts sit in the value column, and the detail button is 44 px tall */
+@media (max-width: 1023.98px) {
+  .mv-root .mv-table .mv-note-more { min-height: 44px; margin-top: 0; }
+  /* Two lines of product name are 44 px tall, so a cut-off name is a full-size touch target */
+  .mv-root .mv-table .mv-prod-name { line-height: 22px; }
+  .mv-root .mv-table .mv-c-ref summary { min-height: 44px; display: flex; align-items: center; gap: 6px; }
+}
+@media (max-width: 720px) {
+  .mv-root .mv-table .mv-c-note { row-gap: 2px; }
+  .mv-root .mv-table .mv-c-note > * { grid-column: 2; justify-self: start; }
+}

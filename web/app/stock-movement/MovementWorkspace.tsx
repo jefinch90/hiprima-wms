@@ -4,6 +4,7 @@
 
 import {
   FormEvent,
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -24,6 +25,7 @@ import {
   CircleAlert,
   CircleCheck,
   Download,
+  FileText,
   FileClock,
   PackageMinus,
   PackagePlus,
@@ -55,10 +57,64 @@ import {
 } from "./movementHistory";
 import {WmsSearchField,WmsActionIcon} from "@/components/wms/SearchControls";
 import "./movement.css";
+import "./movement-table.css";
+import { breakParts, cycleSummary } from "./movementNotes";
 import "./stock-fx.css";
 import { StockFx, useExitAnim } from "./StockFx";
 import { CountMemory, useCountUp } from "@/components/hiprima/lib/motion";
 import type { ComponentProps } from "react";
+
+/* Watches whether a line-clamped element really hides text (its content is taller or wider than the
+   box), so the table offers the full text exactly when something is cut off. */
+function useClipped<T extends HTMLElement>(dep: unknown): [React.RefObject<T | null>, boolean] {
+  const ref = useRef<T>(null);
+  const [clipped, setClipped] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const check = () => setClipped(el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1);
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    void document.fonts?.ready.then(check);
+    return () => ro.disconnect();
+  }, [dep]);
+  return [ref, clipped];
+}
+
+/* Product name, two lines at most; when it is cut off, tapping it opens the row detail. */
+function ProductName({ name, onOpen }: { name: string | null | undefined; onOpen: () => void }) {
+  const [ref, clipped] = useClipped<HTMLDivElement>(name);
+  const open = clipped ? {
+    role: "button", tabIndex: 0, "aria-haspopup": "dialog" as const, "aria-controls": "movement-note-detail",
+    "aria-label": `Lihat nama produk lengkap: ${name ?? ""}`, onClick: onOpen,
+    onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(); } },
+  } : {};
+  return <div ref={ref} className={"mv-prod-name" + (clipped ? " is-clipped" : "")} title={name ?? undefined} {...open}>{name}</div>;
+}
+
+/* Note cell: a valid Cycle Count summary, then the note in two lines at most. The button to the full,
+   unchanged note shows whenever the summary replaced it or the text is really cut off. */
+function NoteCell({ row, onOpen }: { row: MovementRow; onOpen: () => void }) {
+  const cc = cycleSummary(row.notes, row.movement_type, Number(row.quantity));
+  const text = cc ? cc.rest : row.notes;
+  const [ref, clipped] = useClipped<HTMLDivElement>(text);
+  const num = (n: number) => n.toLocaleString("id-ID");
+  const diff = cc ? (cc.diff > 0 ? "+" : "−") + num(Math.abs(cc.diff)) : "";
+  return <>
+    {cc && <div className="mv-cc" aria-label={`Sistem ${num(cc.system)}, fisik ${num(cc.physical)}, selisih ${diff}`}>
+      <span className="mv-cc-i" aria-hidden="true"><small>Sistem</small><b>{num(cc.system)}</b></span>
+      <span className="mv-cc-i" aria-hidden="true"><small>Fisik</small><b>{num(cc.physical)}</b></span>
+      <span className="mv-cc-i" aria-hidden="true"><small>Selisih</small><b className={cc.diff > 0 ? "is-in" : "is-out"}>{diff}</b></span>
+    </div>}
+    {text ? <div ref={ref} className={"mv-note-text" + (cc ? " is-short" : "")}>{text}</div> : !cc && "–"}
+    {!!row.notes && (!!cc || clipped) && (
+      <button type="button" className="mv-note-more" aria-haspopup="dialog" aria-controls="movement-note-detail"
+        title="Lihat catatan lengkap" aria-label={`Lihat catatan lengkap #${row.movement_no}`} onClick={onOpen}>
+        <FileText size={13} aria-hidden="true" /> Catatan lengkap
+      </button>
+    )}
+  </>;
+}
 
 /* KPI card that counts up when it is really seen (tahap 1). The wrapper is the observed
    element and the glass card; WmsMetricCard itself is unchanged. */
@@ -212,6 +268,9 @@ function ScopedPage({
   const [vendorDefects, setVendorDefects] = useState<Record<number,string>>({});
   const [vendorBusy, setVendorBusy] = useState(false);
   const vendorDialog = useRef<HTMLDialogElement>(null);
+  const noteDialog = useRef<HTMLDialogElement>(null);
+  const [noteRow, setNoteRow] = useState<HistoryRow | null>(null);
+  useEffect(() => { if (noteRow && noteDialog.current && !noteDialog.current.open) noteDialog.current.showModal(); }, [noteRow]);
   const vendorRun = useRef(0);
   const [vendorError, setVendorError] = useState("");
   const [vendorReference, setVendorReference] = useState("");
@@ -1019,6 +1078,23 @@ ${m.reason || ""}`, m.sales_channel || "—",
               </div>
               {printNotice && <p role="status" className="border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{printNotice}</p>}
               {vendorDetails}
+              <dialog ref={noteDialog} id="movement-note-detail" aria-labelledby="movement-note-title" onClose={() => setNoteRow(null)}
+                onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}
+                className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-900/40">
+                {noteRow && <div className="space-y-3 p-4 sm:p-6">
+                  <div className="space-y-1">
+                    <h2 id="movement-note-title" className="text-lg font-semibold text-wms-ocean">Detail #{noteRow.movement_no}</h2>
+                    <p className="break-words font-semibold text-slate-900">{noteRow.product_name}</p>
+                    <p className="break-words text-sm text-slate-600">{noteRow.sku} · {noteRow.display_reference || noteRow.reference_no || "Tanpa referensi"}</p>
+                  </div>
+                  {noteRow.notes ? <div><h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Catatan</h3>
+                    <p className="whitespace-pre-wrap break-words rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-800">{noteRow.notes}</p></div>
+                    : <p className="text-sm text-slate-500">Tanpa catatan.</p>}
+                  <div className="flex justify-end border-t border-slate-100 pt-3">
+                    <button type="button" onClick={() => noteDialog.current?.close()} className="mv-note-close inline-flex min-h-11 items-center gap-1 rounded-lg border border-slate-300 px-4 py-2 text-sm"><WmsActionIcon name="close"/>Tutup</button>
+                  </div>
+                </div>}
+              </dialog>
 
               {counts.unclassified > 0 && !loading && (
                 <div
@@ -1066,16 +1142,16 @@ ${m.reason || ""}`, m.sales_channel || "—",
                   <table className="mv-table w-full min-w-[1240px] table-fixed text-left text-sm">
                     <colgroup>
                       <col className="w-[5%]" />
-                      <col className="w-[11%]" />
+                      <col className="w-[8.5%]" />
                       <col className="w-[9%]" />
-                      <col className="w-[10%]" />
-                      <col className="w-[15%]" />
-                      <col className="w-[6%]" />
+                      <col className="w-[8.5%]" />
+                      <col className="w-[11.5%]" />
+                      <col className="w-[7.5%]" />
+                      <col className="w-[10.5%]" />
                       <col className="w-[12%]" />
+                      <col className="w-[8%]" />
+                      <col className="w-[7.5%]" />
                       <col className="w-[12%]" />
-                      <col className="w-[9%]" />
-                      <col className="w-[10%]" />
-                      <col className="w-[10%]" />
                     </colgroup>
                     <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
                       <tr>
@@ -1122,24 +1198,24 @@ ${m.reason || ""}`, m.sales_channel || "—",
                               </span>
                             )}
                           </td>
-                          <td className="mv-c-sku break-all px-3 py-4 font-semibold">
-                            {movement.sku}
+                          <td className="mv-c-sku px-3 py-4 font-semibold">
+                            {breakParts(movement.sku ?? "").map((part, i) => <Fragment key={i}>{part}<wbr /></Fragment>)}
                           </td>
                           <td className="mv-c-prod break-words px-3 py-4">
-                            <div>{movement.product_name}</div>
+                            <ProductName name={movement.product_name} onOpen={() => setNoteRow(movement)} />
                             <div className="mt-1 text-xs text-slate-400">
                               {movement.product_code}
                             </div>
                           </td>
                           <td className={`mv-c-qty px-3 py-4 text-right font-bold ${qtyTone(movement.movement_type)}`} data-l="Qty">
-                            {formatNumber(movement.quantity)}
+                            {formatNumber(movement.quantity).split(".").map((part, i, all) => <Fragment key={i}>{part}{i < all.length - 1 && <>.<wbr /></>}</Fragment>)}
                           </td>
                           <td className="mv-c-move break-words px-3 py-4" data-l="Pergerakan">
                             {movement.from_location ?? "–"} →{" "}
                             {movement.to_location ?? "–"}
                           </td>
                           <td className="mv-c-ref break-words px-3 py-4" data-l="Referensi">
-                            {movement.display_reference && movement.display_reference!==movement.reference_no ? <details className="min-w-0"><summary className="cursor-pointer font-semibold text-teal-800">{movement.display_reference}</summary><div className="mt-1 break-all select-all text-xs text-slate-500" title="ID audit asli">{movement.reference_no}</div></details> : <div>{movement.reference_no ?? "–"}</div>}
+                            {movement.display_reference && movement.display_reference!==movement.reference_no ? <details className="min-w-0"><summary className="cursor-pointer font-semibold text-teal-800">{movement.display_reference}</summary><div className="mt-1 break-all select-all text-xs text-slate-500" title="ID audit asli">{movement.reference_no}</div></details> : <div className="mv-ref-code">{movement.reference_no ? breakParts(movement.reference_no).map((part, i) => <Fragment key={i}>{part}<wbr /></Fragment>) : "–"}</div>}
                             {movement.movement_type === "return_out" && movement.reference_no &&
                               (userRole === "owner" || userRole === "admin" || userRole === "warehouse_manager" || userRole === "warehouse_staff") && (
                               <button type="button" aria-haspopup="dialog" aria-controls="posted-vendor-print-preview" disabled={vendorBusy} onClick={() => void prepareVendor(movement.movement_id,movement.reference_no!)}
@@ -1159,8 +1235,8 @@ ${m.reason || ""}`, m.sales_channel || "—",
                           <td className="mv-c-by break-words px-3 py-4 text-slate-600" data-l="Petugas">
                             {movement.created_by ? actorNames[movement.created_by] || (actorsBusy ? "Memuat…" : "Nama tidak tersedia") : "Tidak tersedia"}
                           </td>
-                          <td className="mv-c-note break-words px-3 py-4 text-slate-500" data-l="Catatan">
-                            {movement.notes ?? "–"}
+                          <td className="mv-c-note px-3 py-4 text-slate-500" data-l="Catatan">
+                            <NoteCell row={movement} onOpen={() => setNoteRow(movement)} />
                           </td>
                         </tr>
                       );})}
