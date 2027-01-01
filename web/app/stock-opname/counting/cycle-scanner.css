@@ -21,3 +21,23 @@
 .cycleScan .posActionLabel{display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .cycleScan .cycleMode[aria-pressed=true]{background:#17695f!important;color:#fff!important;border-color:#17695f!important;box-shadow:none!important}
 .cycleScan .cycleMode[aria-pressed=false]{background:#fff!important;color:#475569!important;border-color:#cbd5e1!important;box-shadow:none!important}
+
+/* Cycle Count stage-1, isolated to counting only. */
+.ccStageHero,.cycleScan .cycleHero{background:linear-gradient(118deg,#0b514b,#087b74 78%,#0d8a80);color:white;box-shadow:0 8px 22px #0b514b22}
+.ccStageHero{padding:14px 16px!important;border-color:#0c776f!important}
+.ccStageHero p{color:#d6f5ef!important}
+.ccStageHero h1{color:white!important;font-size:clamp(20px,2vw,30px)!important;overflow-wrap:anywhere}
+.ccStageHero a{min-height:44px;border-color:#a7e5d9;color:#125d53!important;background:white!important}
+.cycleScan .cycleCard{box-shadow:0 6px 18px #124c4420;border-color:#bddbd3;transition:box-shadow .18s ease,transform .18s ease}
+.cycleScan .cycleHero,.cycleScan .cycleCard{position:relative;overflow:visible}
+.cycleScan .cycleLast{animation:ccScanPop .22s ease-out;box-shadow:0 4px 12px #0b775416}
+.cycleScan button,.cycleScan input,.cycleScan select{min-height:44px;touch-action:manipulation}
+.cycleScan button{min-width:44px}
+.cycleScan button:focus-visible,.cycleScan input:focus-visible{outline:2px solid #168b82;outline-offset:2px}
+.cycleScan .cycleHero[data-seen="1"],.cycleScan .cycleCard[data-seen="1"]{animation:ccScanReveal .34s ease-out both}
+@media (hover:hover) and (pointer:fine){.cycleScan .cycleCard:hover{box-shadow:0 8px 24px #1188792c}}
+@keyframes ccScanReveal{from{transform:translateY(5px);opacity:.88}to{transform:translateY(0);opacity:1}}
+@keyframes ccScanPop{from{transform:scale(.98);opacity:.8}to{transform:scale(1);opacity:1}}
+@media(max-width:420px){.ccStageHero{padding:12px!important}.cycleScan .cycleHero{padding:12px!important}.cycleScan .cycleDialog{padding:14px}.cycleScan .cycleHero h3{font-size:18px}}
+@media(prefers-reduced-motion:reduce){.cycleScan *{animation:none!important;transition:none!important}}
+

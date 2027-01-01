@@ -232,6 +232,16 @@ type ReviewLine = {
 
 
 
+type RelayoutRack = {location_id:string;rack:string;qty:number};
+type RelayoutGroup = {variant_id:string;sku:string;system:number;physical:number;net:number;minus_qty:number;plus_qty:number;classification:string;missing:RelayoutRack[];found:RelayoutRack[]};
+type RelayoutMove = {variant_id:string;sku:string;from_location_id:string;to_location_id:string;from_rack:string;to_rack:string;qty:number};
+type RelayoutPlan = {session_id:string;session_code:string;total_lines:number;total_racks:number;unchanged_lines?:number;token:string;can_finalize:boolean;groups:RelayoutGroup[];moves:RelayoutMove[];blockers:RelayoutGroup[];transfer_results?:{reference_no?:string}[]};
+const permanentDisplayRack=(r:RackRow)=>r.area_code.toUpperCase()==="NORMAL"&&(/^(?:D1-(?:[TW](?:0[1-9]|[1-9][0-9]+)|DINDING|RAK-HITAM|P0[1-5])|LEMARI HIJAB [A-E])$/i.test(r.location_code.trim())||/^LEMARI HIJAB [A-E]$/i.test(r.location_name.trim()));
+const relayoutPlanValid=(x:unknown,id:string):x is RelayoutPlan=>{
+ if(!x||typeof x!=="object")return false;
+ const p=x as RelayoutPlan;
+ return p.session_id===id&&typeof p.token==="string"&&/^[a-f0-9]{32}$/i.test(p.token)&&typeof p.can_finalize==="boolean"&&Array.isArray(p.groups)&&Array.isArray(p.moves)&&Array.isArray(p.blockers)&&Number.isSafeInteger(p.total_lines)&&Number.isSafeInteger(p.total_racks);
+};
 type CycleReconcilePreview = {
   token: string;
   total_lines: number;
@@ -557,6 +567,28 @@ export default function StockOpnameReviewPage() {
   const [pendingReasonCount, setPendingReasonCount] = useState(0);
 
   const [reconcileReceipt, setReconcileReceipt] = useState<CycleReconcilePreview | null>(null);
+  const [relayoutScope,setRelayoutScope]=useState<{id:string;state:"checking"|"eligible"|"ineligible"|"error"}|null>(null);
+  const [relayoutPlan,setRelayoutPlan]=useState<RelayoutPlan|null>(null);
+  const [relayoutReceipt,setRelayoutReceipt]=useState<RelayoutPlan|null>(null);
+  const [relayoutBusy,setRelayoutBusy]=useState(false);
+  const [relayoutError,setRelayoutError]=useState("");
+  const markedRelayout=!!session?.notes&&/penataan\s+display/i.test(session.notes);
+  const possibleRelayout=session?.opname_type==="cycle_count"&&session.status==="review"&&(markedRelayout||(racks.length>=2&&racks.every(permanentDisplayRack)));
+  const relayoutScopeState=relayoutScope?.id===sessionId?relayoutScope.state:"checking";
+  const holdLegacyFinalize=possibleRelayout&&(markedRelayout||relayoutScopeState!=="ineligible");
+  useEffect(()=>{
+   let active=true;setRelayoutPlan(null);setRelayoutError("");
+   if(!possibleRelayout||!sessionId||!FINALIZE_ROLES.includes(role))return;
+   setRelayoutScope({id:sessionId,state:"checking"});
+   void(async()=>{const {data,error}=await supabase.rpc("wms_cycle_relayout_scope_v1",{p_session_id:sessionId});if(active)setRelayoutScope({id:sessionId,state:error||typeof data!=="boolean"?"error":data?"eligible":"ineligible"});})();
+   return()=>{active=false;};
+  },[possibleRelayout,sessionId,role,supabase]);
+  useEffect(()=>{
+   let active=true;setRelayoutReceipt(null);
+   if(session?.status!=="finalized"||session?.opname_type!=="cycle_count"||!sessionId)return;
+   void(async()=>{const {data,error}=await supabase.rpc("wms_cycle_relayout_receipt_v1",{p_session_id:sessionId});if(active&&!error&&relayoutPlanValid(data,sessionId))setRelayoutReceipt(data);})();
+   return()=>{active=false;};
+  },[sessionId,session?.status,session?.opname_type,supabase]);
   useEffect(() => {
     let active = true;
     setReconcileReceipt(null);
@@ -1600,7 +1632,38 @@ export default function StockOpnameReviewPage() {
 
 
 
+  async function handleRelayoutPreview(){
+    if(!sessionId||!canFinalize||relayoutScopeState!=="eligible"||relayoutBusy||finalizing||savingLineId!==null)return;
+    setRelayoutBusy(true);setRelayoutError("");setRelayoutPlan(null);
+    try{
+      const {data,error}=await supabase.rpc("wms_cycle_relayout_preview_v1",{p_session_id:sessionId});
+      if(error)throw new Error(error.message);
+      if(!relayoutPlanValid(data,sessionId))throw new Error("Preview rekonsiliasi tidak valid.");
+      setRelayoutPlan(data);
+    }catch(e){setRelayoutError(e instanceof Error?e.message:"Gagal membaca preview.");}
+    finally{setRelayoutBusy(false);}
+  }
+  async function handleRelayoutFinalize(){
+    const plan=relayoutPlan;
+    if(!plan||!sessionId||plan.session_id!==sessionId||!plan.can_finalize||plan.blockers.length||!canFinalize||relayoutScopeState!=="eligible"||relayoutBusy||finalizing||savingLineId!==null)return;
+    setFinalizing(true);setRelayoutError("");
+    try{
+      const qty=plan.moves.reduce((n,m)=>n+m.qty,0);
+      const confirmed=await appConfirm(["Finalisasi Penataan Display",plan.session_code,plan.total_racks+" rak · "+plan.total_lines+" baris hitung",plan.moves.length+" pasangan transfer · "+formatNumber(qty)+" pcs","Tidak ada adjustment stok (0 masuk / 0 keluar).","Peringatan: hanya lanjut jika barang sudah berada pada lokasi fisik yang ditunjukkan dan seluruh rak sudah dihitung.", "Hitungan asli tersimpan dalam audit dan tidak diproyeksikan ulang. Stok berubah → finalisasi ditolak."].join("\n"));
+      if(!confirmed)return;
+      const {data,error}=await supabase.rpc("wms_cycle_relayout_finalize_v1",{p_session_id:sessionId,p_token:plan.token});
+      if(error)throw new Error(error.message);
+      const result=(data??[])[0] as FinalizeResult|undefined;
+      if(!result||result.adjustment_lines!==0||result.qty_adjustment_in!==0||result.qty_adjustment_out!==0)throw new Error("Hasil belum terverifikasi. Muat ulang sesi; jangan posting ulang secara manual.");
+      setRelayoutReceipt(plan);setRelayoutPlan(null);
+      await loadSummary(sessionId);
+      if(activeRackId)await loadLines(sessionId,activeRackId);
+      await appAlert("Penataan Display selesai. Transfer resmi tercatat; adjustment 0. Hitungan asli tetap tersimpan.");
+    }catch(e){setRelayoutError(e instanceof Error?e.message:"Finalisasi belum terverifikasi; periksa sesi.");setRelayoutPlan(null);}
+    finally{setFinalizing(false);}
+  }
   async function handleFinalize() {
+    if(holdLegacyFinalize)return;
 
     if (
 
@@ -1952,6 +2015,37 @@ export default function StockOpnameReviewPage() {
 
 
 
+            {possibleRelayout&&FINALIZE_ROLES.includes(role)&&holdLegacyFinalize&&(
+              <section className="mb-4 min-w-0 rounded-2xl border border-teal-200 bg-white p-4 shadow-sm" aria-label="Rekonsiliasi Penataan Display">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-teal-900 to-teal-700 p-4 text-white">
+                  <div className="min-w-0"><p className="text-xs font-bold uppercase tracking-wide text-teal-100">Cycle Count · Store</p><h2 className="text-xl font-bold">Penataan Display</h2><p className="mt-1 text-sm text-teal-50">Barang sudah pindah secara fisik? Rekonsiliasi seluruh rak sebagai transfer, bukan adjustment ganda.</p></div>
+                  <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-teal-900">Belum diposting</span>
+                </div>
+                {relayoutScopeState!=="eligible" ? <p role="status" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900">{relayoutScopeState==="checking"?"Memeriksa kelengkapan scope...":relayoutScopeState==="ineligible"?"Scope belum lengkap. Seluruh rak display permanen Normal Store wajib masuk satu sesi; jangan Finalize.":"Scope tidak dapat diverifikasi. Muat ulang dan jangan Finalize."}</p>:<>
+                 <p className="mt-3 text-sm text-slate-700">Hitung setiap rak satu kali. Jika ada selisih, selesaikan recount dan alasan yang diwajibkan sistem. Jangan lakukan mutasi selama penghitungan.</p>
+                 <div className="mt-3 flex flex-wrap gap-2">
+                  <button type="button" className="min-h-11 rounded-lg bg-teal-700 px-4 text-sm font-bold text-white disabled:opacity-50" disabled={!canFinalize||relayoutBusy||finalizing||savingLineId!==null} onClick={()=>void handleRelayoutPreview()}>{relayoutBusy?"Memeriksa...":relayoutPlan?"Perbarui preview":"Pratinjau penataan"}</button>
+                  {relayoutPlan&&<button type="button" className="min-h-11 rounded-lg bg-slate-900 px-4 text-sm font-bold text-white disabled:opacity-40" disabled={!relayoutPlan.can_finalize||!!relayoutPlan.blockers.length||!canFinalize||relayoutBusy||finalizing||savingLineId!==null} onClick={()=>void handleRelayoutFinalize()}>{finalizing?"Memproses...":"Finalisasi transfer · 0 adjustment"}</button>}
+                 </div>
+                 {!canFinalize&&<p className="mt-2 text-xs text-amber-800">Recount / alasan selisih belum lengkap atau WMS belum LIVE.</p>}
+                </>}
+                {relayoutError&&<p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-900">{relayoutError}</p>}
+                {relayoutPlan&&<div className="mt-3 space-y-3">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3"><p className="text-xs font-bold text-slate-700">Tetap</p><b className="text-2xl tabular-nums text-slate-900">{relayoutPlan.unchanged_lines===undefined?"—":formatNumber(relayoutPlan.unchanged_lines)}</b><p className="text-xs text-slate-600">SKU × rak · qty fisik sama; tidak diubah</p></div>
+                    <div className="min-w-0 rounded-xl border border-teal-200 bg-teal-50 p-3"><p className="text-xs font-bold text-teal-800">Pindah</p><b className="text-2xl tabular-nums text-teal-900">{formatNumber(relayoutPlan.moves.reduce((n,m)=>n+m.qty,0))} pcs</b><p className="text-xs text-teal-800">{relayoutPlan.moves.length} rute asal → tujuan, usulan transfer</p></div>
+                    <div className="min-w-0 rounded-xl border border-amber-200 bg-amber-50 p-3"><p className="text-xs font-bold text-amber-800">Perlu cek</p><b className="text-2xl tabular-nums text-amber-900">{formatNumber(relayoutPlan.blockers.length)}</b><p className="text-xs text-amber-800">SKU dengan rute ambigu / jumlah selisih</p></div>
+                  </div><p className="text-xs text-slate-600">{relayoutPlan.total_racks} rak · {relayoutPlan.total_lines} baris. Tetap berarti lokasi dan qty sama, bukan identitas unit fisik individual; tidak ada perubahan stok untuk baris tetap.</p>
+                  {relayoutPlan.blockers.length>0?<p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"><b>Finalisasi ditahan.</b> Rute ambigu atau jumlah per SKU tidak balance. Tidak ada transfer maupun adjustment otomatis; investigasi terlebih dahulu.</p>:<p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-900">Total per SKU balance. Periksa usulan rute fisik; adjustment 0 pcs.</p>}
+                  <details open className="rounded-xl border border-slate-200">
+                    <summary className="min-h-11 cursor-pointer px-3 py-3 text-sm font-bold">Usulan transfer ({relayoutPlan.moves.length})</summary>
+                    <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">{relayoutPlan.moves.map(m=><div key={m.variant_id+m.from_location_id+m.to_location_id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 px-3 py-2 text-sm"><div className="min-w-0"><b className="break-words">{m.sku}</b><div className="break-words text-xs text-slate-600">{m.from_rack} → {m.to_rack}</div></div><b className="self-center text-teal-700">{formatNumber(m.qty)} pcs</b></div>)}</div>
+                  </details>
+                  {relayoutPlan.blockers.length>0&&<div className="space-y-2">{relayoutPlan.blockers.map(g=><div key={g.variant_id} className="min-w-0 rounded-lg border border-amber-200 bg-white p-3 text-sm"><div className="flex flex-wrap justify-between gap-2"><b className="break-words">{g.sku}</b><b className="text-amber-800">{g.net===0?"Rute ambigu":`Selisih total ${g.net>0?"+":""}${formatNumber(g.net)} pcs`}</b></div><p className="mt-1 text-xs">Sistem {formatNumber(g.system)} · Fisik {formatNumber(g.physical)}</p><div className="mt-2 grid gap-2 sm:grid-cols-2"><div className="rounded bg-rose-50 p-2 text-xs text-rose-900">Kurang: {g.missing.map(r=>r.rack+" ("+formatNumber(r.qty)+")").join(", ")||"—"}</div><div className="rounded bg-emerald-50 p-2 text-xs text-emerald-900">Lebih: {g.found.map(r=>r.rack+" ("+formatNumber(r.qty)+")").join(", ")||"—"}</div></div></div>)}</div>}
+                </div>}
+              </section>
+            )}
+            {relayoutReceipt&&session?.status==="finalized"&&<details className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950"><summary className="min-h-11 cursor-pointer font-bold">Penataan Display selesai · {relayoutReceipt.moves.length} transfer · 0 adjustment</summary><p>Hitungan asli dipertahankan di audit. Referensi: {relayoutReceipt.transfer_results?.map(x=>x.reference_no).filter(Boolean).join(", ")||"Lihat histori transfer"}</p><ul className="mt-2">{relayoutReceipt.moves.map(m=><li key={m.variant_id+m.from_location_id+m.to_location_id}>{m.sku}: {m.from_rack} → {m.to_rack} · {formatNumber(m.qty)} pcs</li>)}</ul></details>}
             {reconcileReceipt && session?.status === "finalized" && (
               <details className="mb-4 shrink-0 rounded-2xl border border-teal-200 bg-teal-50 p-4 text-sm text-teal-950">
                 <summary className="cursor-pointer font-semibold">Rekonsiliasi mutasi tercatat · {reconcileReceipt.changed_rows.length} SKU (lihat hitungan asli)</summary>
@@ -3430,7 +3524,7 @@ export default function StockOpnameReviewPage() {
                           }
 
                           disabled={
-  !canFinalize ||
+  !canFinalize || holdLegacyFinalize ||
   finalizing ||
   savingLineId !== null
 }
@@ -3439,7 +3533,7 @@ export default function StockOpnameReviewPage() {
 
                         >
 
-                          {pendingRecountCount >
+                          {holdLegacyFinalize ? "Gunakan Rekonsiliasi Penataan Display" : pendingRecountCount >
 
                           0
 
@@ -3490,3 +3584,4 @@ export default function StockOpnameReviewPage() {
   );
 
 }
+
