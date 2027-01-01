@@ -215,9 +215,23 @@ export default function CampaignLiveV2({view,onBack,controls:ctl}:{view:Campaign
  </div></CountMemory>;
 }
 
-function ActionRow({c,mode,post,onOpen}:{c:CampaignV2;mode:Mode;post?:Post;onOpen:()=>void}){const t=c.action,live=mode==='live',attention=t.severity==='urgent'||t.severity==='warning';
+// Explicit wording for the existing decision; positive proposals come only from the guarded selector.
+function decisionPresentation(c:CampaignV2,live:boolean,post?:Post):{label:string;tone:'hold'|'propose'|'check'|'neutral';note:string}{
+ const t=c.action,b=c.budget;
+ if(!live)return {label:'Hanya evaluasi',tone:'neutral',note:'Lihat data terbaru sebelum mengambil tindakan.'};
+ if(t.code==='no_data')return {label:'Tunggu data lengkap',tone:'neutral',note:t.next_action};
+ if(!activeStatus(c))return {label:'Biarkan nonaktif',tone:'neutral',note:t.next_action};
+ if(post&&post.proposed_budget_rp!=null&&Number.isFinite(post.proposed_budget_rp)&&b.daily_budget_rp!=null&&post.proposed_budget_rp<b.daily_budget_rp)return {label:'Ajukan budget '+money(post.proposed_budget_rp),tone:'propose',note:'Usulan H+1, perlu persetujuan Owner. '+t.next_action};
+ if(!post&&t.code==='scale_candidate'&&t.permitted_step_rp!=null&&Number.isFinite(t.permitted_step_rp)&&t.permitted_step_rp>0)return {label:'Ajukan kenaikan +'+money(t.permitted_step_rp),tone:'propose',note:'Perlu persetujuan Owner. '+t.next_action};
+ if(t.code==='budget'||t.code==='risk'||t.code==='scale_candidate')return {label:'Tahan budget',tone:'hold',note:'Jangan tambah budget saat ini. '+t.next_action};
+ if(t.code==='review')return {label:'Cek ulang setting',tone:'check',note:'Jangan ubah setting dulu. '+t.next_action};
+ return {label:'Pertahankan budget',tone:'neutral',note:t.next_action};
+}
+function DecisionBadge({c,live,post}:{c:CampaignV2;live:boolean;post?:Post}){const d=decisionPresentation(c,live,post);return <span className="cl2-decision-chip" data-tone={d.tone}>{d.label}</span>;}
+
+function ActionRow({c,mode,post,onOpen}:{c:CampaignV2;mode:Mode;post?:Post;onOpen:()=>void}){const t=c.action,live=mode==='live',attention=t.severity==='urgent'||t.severity==='warning',d=decisionPresentation(c,live,post);
  return <li className="cl2-action" data-sev={t.severity}><button type="button" onClick={onOpen} aria-label={'Buka detail '+c.name}>
-  <div className="cl2-actbody"><div className="cl2-action-top"><SevChip s={t.severity}/><span className="cl2-action-label">{t.label}</span></div><b className="cl2-action-name">{c.name}</b>{attention&&<span className="cl2-next" data-mode={mode}>{live?t.next_action:modeLine[mode]}</span>}</div>
+  <div className="cl2-actbody"><div className="cl2-action-top"><SevChip s={t.severity}/><span className="cl2-action-label">{t.label}</span></div><b className="cl2-action-name">{c.name}</b><div className="cl2-decision-inline"><DecisionBadge c={c} live={live} post={post}/>{live&&t.check_again_at&&<small>Cek {time(t.check_again_at)} WIB</small>}</div>{attention&&<span className="cl2-next" data-mode={mode}>{live?t.next_action:modeLine[mode]}</span>}</div>
   <div className="cl2-actstats">{c.budget.eta_hours!=null&&<span className="cl2-eta" data-urgent={c.budget.eta_hours<=1||undefined}>Habis {hours(c.budget.eta_hours)}</span>}{live&&attention&&(post?<div className="cl2-actvalue"><small>Usulan H+1</small><b>{post.proposed_budget_rp==null?'Tidak diusulkan':money(post.proposed_budget_rp)}</b></div>:<div className="cl2-actvalues"><div className="cl2-actvalue"><small>Kebutuhan teknis</small><b>{need(t.technical_need_rp)}</b></div><div className="cl2-actvalue"><small>Langkah aman</small><b>{t.permitted_step_rp==null?'Tidak diusulkan':'+'+money(t.permitted_step_rp)}</b></div></div>)}</div>
   <span className="cl2-actarrow" aria-hidden="true"><Icon name="arrowRight" size={17}/></span>
  </button></li>;}
@@ -243,7 +257,7 @@ function CampaignRows({rows,sort,dir,revealed,onSort,live,postFor,onOpen}:{rows:
  const head=(key:CampaignSort,label:string)=> <th scope="col" aria-sort={sort===key?(dir==='asc'?'ascending':'descending'):'none'}><button type="button" onClick={()=>onSort(key)}>{label}<span aria-hidden="true">{sort===key?(dir==='asc'?'↑':'↓'):'↕'}</span></button></th>;
  return <div className="cl2-rowwrap"><table className="cl2-rtable" aria-label="Performa per campaign">
   <colgroup><col className="cl2-col-campaign"/><col className="cl2-col-roas"/><col className="cl2-col-cost"/><col className="cl2-col-gmv"/><col className="cl2-col-budget"/><col className="cl2-col-eta"/><col className="cl2-col-action"/></colgroup>
-  <thead><tr>{head('name','Campaign')}{head('roas','ROAS')}{head('spend','Biaya')}{head('gmv','GMV')}{head('used','Budget')}{head('eta','Est. habis')}{head('priority','Prioritas')}</tr></thead>
+  <thead><tr>{head('name','Campaign')}{head('roas','ROAS')}{head('spend','Biaya')}{head('gmv','GMV')}{head('used','Budget')}{head('eta','Est. habis')}{head('priority','Keputusan')}</tr></thead>
   <tbody ref={bodyRef}>{rows.map(c=><CampaignDisplayRow key={c.campaign_id} c={c} live={live} post={postFor(c.campaign_id)} revealed={revealed} onOpen={onOpen}/>)}</tbody>
  </table></div>;
 }
@@ -264,7 +278,7 @@ function CampaignDisplayRow({c,live,post,revealed,onOpen}:{c:CampaignV2;live:boo
     <td className="cl2-rnum" data-label="GMV"><b>{shortMoney(c.current.gmv)}</b></td>
     <td ref={usedRef} className="cl2-rbudget" data-label="Budget">{b.budget_unlimited?<b>Tanpa batas</b>:b.daily_budget_rp==null?<b>Belum diketahui</b>:<><b>{shortMoney(b.daily_budget_rp)} <small>· {pct(displayedUsed,0)}</small></b>{b.used_pct!=null&&<span className="cl2-usage"><i data-level={b.used_pct>=95?'red':b.used_pct>=80?'amber':undefined} style={{width:Math.max(0,Math.min(100,displayedUsed??0))+'%'}}/></span>}<small>Sisa {shortMoney(b.remaining_rp)}</small></>}</td>
     <td className="cl2-reta" data-label="Est. habis"><b data-risk={b.eta_hours!=null&&b.eta_hours<=1?'urgent':b.eta_hours!=null&&b.eta_hours<=2?'warning':'none'}>{hours(b.eta_hours)}</b></td>
-    <td className="cl2-raction" data-label="Prioritas"><SevChip s={t.severity}/><b>{t.label}</b>{post&&<small>Normal H-1 {post.normal_budget_rp==null?'—':shortMoney(post.normal_budget_rp)}{live&&<> · Usulan H+1 {post.proposed_budget_rp==null?'—':shortMoney(post.proposed_budget_rp)}</>}</small>}{ideal&&<small>Ideal +{shortMoney(b.ideal_increase_rp)} · langkah aman {b.safe_step_rp==null?'tidak diusulkan':'+'+shortMoney(b.safe_step_rp)}</small>}</td>
+    <td className="cl2-raction" data-label="Keputusan"><DecisionBadge c={c} live={live} post={post}/><SevChip s={t.severity}/><b>{t.label}</b>{post&&<small>Normal H-1 {post.normal_budget_rp==null?'—':shortMoney(post.normal_budget_rp)}{live&&<> · Usulan H+1 {post.proposed_budget_rp==null?'—':shortMoney(post.proposed_budget_rp)}</>}</small>}{ideal&&<small>Ideal +{shortMoney(b.ideal_increase_rp)} · langkah aman {b.safe_step_rp==null?'tidak diusulkan':'+'+shortMoney(b.safe_step_rp)}</small>}</td>
    </tr>;
 }
 
@@ -289,11 +303,12 @@ const verLabel=(v:ChangeMarker['verification_status'])=>v==='source_timestamp_ve
 function MarkerNote({items,onClose}:{items:{m:ChangeMarker;name:string}[];onClose:()=>void}){
  return <div className="cl2-marknote" id="cl2-marknote" role="status"><ul>{items.map(({m,name},i)=><li key={i}><b>{name}</b><span>{markParts(m)}</span><em>Teramati antara {time(m.observed_between_start)}–{time(m.observed_between_end)} WIB · {verLabel(m.verification_status)}</em></li>)}</ul><Button variant="quiet" icon="close" onClick={onClose}><span className="hp-sr">Tutup</span></Button></div>;}
 
-function CampaignDetail({c,mode,post,markers}:{c:CampaignV2;mode:Mode;post?:Post;markers:ChangeMarker[]}){const t=c.action,b=c.budget,live=mode==='live';
+function CampaignDetail({c,mode,post,markers}:{c:CampaignV2;mode:Mode;post?:Post;markers:ChangeMarker[]}){const t=c.action,b=c.budget,live=mode==='live',d=decisionPresentation(c,live,post);
  return <div className="cl2-detail">
-  <section className="cl2-dblock" data-sev={t.severity}><div className="cl2-action-top"><SevChip s={t.severity}/><span className="cl2-action-label">{t.label}</span></div><p>{t.reason}</p>{live?<strong>{t.next_action}</strong>:<strong className="cl2-dnote">{modeNote[mode]}</strong>}
+  <section className="cl2-recommend" data-tone={d.tone}><div className="cl2-recommend-top"><small><Icon name="target" size={16} aria-hidden="true"/>REKOMENDASI TINDAKAN</small>{live&&t.check_again_at&&<span>Cek lagi {time(t.check_again_at)} WIB</span>}</div><h3>{d.label}</h3><p>{live?d.note:modeNote[mode]}</p>{live&&<div className="cl2-recommend-evidence"><span>ROAS <b>{x(c.funnel.cumulative.roas)}</b></span><span>ROAS langsung <b>{x(c.funnel.cumulative.direct_roas)}</b></span><span>ROAS interval <b>{x(c.funnel.interval?.roas)}</b></span>{c.target_roas!=null&&<span>Target <b>{x(c.target_roas)}</b></span>}</div>}</section>
+  <section className="cl2-dblock" data-sev={t.severity}><div className="cl2-action-top"><SevChip s={t.severity}/><span className="cl2-action-label">{t.label}</span></div><p>{t.reason}</p>
    <dl className="cl2-dl">{post?<><div><dt>Budget saat ini</dt><dd>{b.budget_unlimited?'Tanpa batas':money(b.daily_budget_rp)}</dd></div><div><dt>Normal H-1</dt><dd>{post.normal_budget_rp==null?'Belum diketahui':money(post.normal_budget_rp)}</dd></div>{live&&<div><dt>Usulan H+1</dt><dd>{post.proposed_budget_rp==null?'Tidak diusulkan':money(post.proposed_budget_rp)}</dd></div>}</>:live&&<><div><dt>Kebutuhan teknis</dt><dd>{need(t.technical_need_rp)}</dd></div><div><dt>Langkah aman</dt><dd>{t.permitted_step_rp==null?'Tidak diusulkan':'+'+money(t.permitted_step_rp)}</dd></div><div><dt>Dampak (skenario)</dt><dd>{money(t.impact_estimate_rp)}</dd></div></>}<div><dt>Keyakinan</dt><dd>{confLabel[t.confidence]}</dd></div>{live&&<div><dt>Cek lagi</dt><dd>{t.check_again_at?time(t.check_again_at)+' WIB':'—'}</dd></div>}<div><dt>Guard</dt><dd>{t.guard_status??'—'}</dd></div></dl>
-   {!post&&live&&t.impact_basis&&<p className="cl2-caption">{t.impact_basis}. Bukan penjualan hilang yang faktual.</p>}</section>
+   {!post&&live&&t.impact_basis&&<p className="cl2-caption">{t.impact_basis}</p>}</section>
   <section><h4>Budget &amp; pacing · estimasi risiko, bukan instruksi</h4><dl className="cl2-dl">
    <div><dt>Plafon harian</dt><dd>{b.budget_unlimited?'Tanpa batas':money(b.daily_budget_rp)}</dd></div><div><dt>Sisa</dt><dd>{b.budget_unlimited?'—':money(b.remaining_rp)}</dd></div>
    <div><dt>Laju biaya</dt><dd>{money(b.spend_per_hour_rp)}/jam</dd></div><div><dt>ETA habis</dt><dd>{hours(b.eta_hours)}</dd></div>

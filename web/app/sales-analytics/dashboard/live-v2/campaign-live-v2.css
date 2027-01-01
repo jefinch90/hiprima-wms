@@ -309,3 +309,26 @@
 .hp-adshead .cl-entry .cl2-dot{display:inline-block;flex:0 0 8px;margin:0 3px 0 0;box-shadow:0 0 0 2px rgba(255,255,255,.3)}
 @media(max-width:640px){.hp-adshead__top .cl-entry{order:5;flex:1 1 100%;justify-content:center}}
 @media(prefers-reduced-motion:reduce){.hp-adshead .cl-entry .cl2-dot::after{animation:none;opacity:0}}
+
+/* Explicit recommendation hierarchy. This is a presentation of the guarded decision,
+   never a replacement for the underlying rule or an automatic budget write. */
+.cl2-decision-inline{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.cl2-decision-inline small{font-size:11px;color:var(--cl2-muted);font-weight:700}
+.cl2-decision-chip{display:inline-flex;align-items:center;border-radius:7px;padding:4px 8px;color:#244b41;background:#e5f2ed;font-size:12px;font-weight:800;line-height:1.35;overflow-wrap:anywhere;max-width:100%}
+.cl2-decision-chip[data-tone=hold]{color:#92400e;background:#fef3c7}
+.cl2-decision-chip[data-tone=propose]{color:#065f46;background:#c8f0df}
+.cl2-decision-chip[data-tone=check]{color:#854d0e;background:#fff0cb}
+.cl2-raction .cl2-decision-chip{margin-bottom:4px;align-self:flex-start}
+.cl2-recommend{border-radius:16px;border:1px solid #b9d8cc;background:linear-gradient(125deg,#e3f3ed,#f7fcf9);padding:16px;display:grid;gap:8px;min-width:0}
+.cl2-recommend[data-tone=hold],.cl2-recommend[data-tone=check]{border-color:#edd092;background:linear-gradient(120deg,#fff4d5,#fffdf7)}
+.cl2-recommend[data-tone=propose]{border-color:#83c6ab;background:linear-gradient(120deg,#d6f4e7,#f7fffb)}
+.cl2-recommend-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.cl2-recommend-top small{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:800;letter-spacing:.055em;color:#27594c}
+.cl2-recommend-top>span{font-size:11px;font-weight:750;border:1px solid #b9d8cc;padding:5px 8px;border-radius:8px;color:#27594c;background:#fff}
+.cl2-recommend h3{font-size:25px;font-weight:850;line-height:1.2;letter-spacing:-.025em;color:#0f4b3e;margin:0;overflow-wrap:anywhere}
+.cl2-recommend[data-tone=hold] h3,.cl2-recommend[data-tone=check] h3{color:#854d0e}
+.cl2-recommend p{font-size:13px;line-height:1.5;color:#344b41;margin:0;overflow-wrap:anywhere}
+.cl2-recommend-evidence{display:flex;flex-wrap:wrap;gap:5px 10px;padding-top:7px;border-top:1px solid #b9d8cc}
+.cl2-recommend-evidence span{font-size:11px;color:#3d5e54;display:flex;gap:4px;flex-wrap:wrap}
+.cl2-recommend-evidence b{font-size:12px;color:#153e34}
+@media(max-width:640px){.cl2-recommend{padding:13px}.cl2-recommend h3{font-size:23px}.cl2-raction .cl2-decision-chip{margin:0}}
