@@ -117,3 +117,7 @@
 }
 .cl-summary-head :is(.hp-badge--snapshot,.hp-badge--stale){color:#8a4b06}
 .cl-kpi.is-key .cl-vs{background:rgba(0,0,0,.2)}
+
+/* Review fixes: entry button text 4.5:1 across the whole gradient; neutral tile note */
+.hp-adshead .cl-entry{background:linear-gradient(120deg,#0a4640,#0c5e53 60%,#0d6659);border-color:#0a4640}
+.cl-mini-note{font-size:11px;color:#5b716d}
