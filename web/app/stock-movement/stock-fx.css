@@ -68,9 +68,17 @@
 }
 
 /* ===== Sticky header that shrinks on scroll ===== */
-.sfx-band, .sfx-root header[data-wms-hero] { position: sticky; top: 0; z-index: 25; transition: padding .25s ease, border-radius .25s ease, box-shadow .25s ease; }
+/* Padding and title size are animated by StockFx frame by frame (not CSS transitions), so the margin
+ * that keeps the page height steady always matches the header's height. */
+.sfx-band, .sfx-root header[data-wms-hero] { position: sticky; top: 0; z-index: 25; transition: border-radius .25s ease, box-shadow .25s ease; }
 @media (max-width: 1023.98px) { .sfx-band, .sfx-root header[data-wms-hero] { top: 62px; } } /* below the sticky mobile toolbar */
-.sfx-band h1, .sfx-root header[data-wms-hero] h1 { transition: font-size .25s ease; }
+.sfx-root { overflow-anchor: none; }
+.sfx-root[data-sfx-comp]:not([data-sfx-measure]) :is(.sfx-band, header[data-wms-hero]) { margin-bottom: var(--sfx-band-gap, 0px) !important; }
+.sfx-root[data-sfx-anim]:not([data-sfx-measure]) :is(.sfx-band, header[data-wms-hero]) { padding-top: var(--sfx-pt) !important; padding-bottom: var(--sfx-pb) !important; }
+.sfx-root[data-sfx-anim]:not([data-sfx-measure]) :is(.sfx-band, header[data-wms-hero]) h1 { font-size: var(--sfx-fs) !important; }
+.sfx-root[data-sfx-measure] :is(.sfx-band, header[data-wms-hero]),
+.sfx-root[data-sfx-measure] :is(.sfx-band, header[data-wms-hero]) *,
+.sfx-root[data-sfx-anim] :is(.sfx-band, header[data-wms-hero]) * { transition: none !important; }
 .sfx-root[data-sfx-scrolled] :is(.sfx-band, header[data-wms-hero]) {
   padding-top: 10px !important; padding-bottom: 10px !important; border-radius: 0 0 18px 18px;
   box-shadow: 0 -24px 0 0 #0b4a43, 0 18px 36px -20px rgba(4, 47, 43, .85);
