@@ -10,7 +10,7 @@ import {WmsSearchField} from "@/components/wms/SearchControls";
 
 export type Desk={cashier_name?:string|null;store:string;manager:boolean;supervisor:boolean;self_approval?:boolean;correction_only?:boolean;sc_correction?:boolean;shift:string|null;style:Style;sales:boolean;reversals:boolean};
 type Rack={location:string;qc:string;rack:string};
-type Detail={net?:number;discount?:number;movement:string;product:string;sku:string;color?:string;size?:string;qty:number;price:number;location:string;variant:string;rack:string;qc?:string;destination?:string};
+type Detail={net?:number;discount?:number;movement:string;product:string;sku:string;color?:string;size?:string;qty:number;price:number;location:string;variant:string;rack:string;qc?:string;sale_qc?:string;destination?:string};
 type Close={opened?:string;debit_edc?:Record<string,number>;expected:number;float:number;net:Record<string,number>;counted:number;difference:number};
 type CorrectionStatus={id:string;kind:string;status:"Menunggu"|"Disetujui"|"Ditolak"|"Selesai"};
 export type Ticket=Partial<Close>&{correction?:CorrectionStatus|null;remaining?:Record<string,number>;edc_bank?:"BCA"|"BNI"|null;receipt_no?:string;original_receipt_no?:string|null;cashier_name?:string|null;gross?:number;loyalty_revision?:number;loyalty_discount?:number;earned?:number;spent?:number;balance?:number;loyalty_return?:{restore:number;reverse_earn:number};promo?:{scope?:"sku"|"receipt";title:string;rev:number;saving:number};action:string;request:string;operator:string;time:string;style:Style;lines:Detail[];total:number;method:string;paid:number;change:number;kind?:string;delta:number;sale?:string;replacement?:Detail};
@@ -141,7 +141,7 @@ function Paper({ticket,style,sample,original=false}:{ticket?:Ticket;style:Style;
  <div>Tanggal <span>{trxDate.format(new Date(t.time))}</span></div>
  <div>Jam <span>{trxTime.format(new Date(t.time))} WIB</span></div>
  <div>{t.cashier_name?"Kasir":"Kode kasir"} <span>{t.cashier_name||t.operator||"—"}</span></div><hr/>
- {t.lines.map((l,i)=><section key={i}><b>{l.product}</b>{[l.color,l.size,l.sku].filter(Boolean).join(" / ")}
+ {t.lines.map((l,i)=><section key={i}><b>{l.product}{'sale_qc' in l&&l.sale_qc==='DEFECT'?' · IMPF':''}</b>{[l.color,l.size,l.sku].filter(Boolean).join(" / ")}
  <div>{l.qty} × {rp(l.price)} <b>{rp(ticket?.promo?.scope&&!ticket.kind?l.price*l.qty:("net" in l&&typeof l.net==="number")?l.net:l.price*l.qty)}</b></div>
  {ticket?.promo?.scope==="sku"&&!ticket.kind&&"discount" in l&&!!l.discount&&<><div>Promo SKU · {ticket.promo.title} <b>−{rp(l.discount)}</b></div><div>Neto <b>{rp(l.price*l.qty-l.discount)}</b></div></>}</section>)}
  {ticket?.promo?.scope&&!ticket.kind&&ticket.gross!=null&&<div>Subtotal <span>{rp(ticket.gross)}</span></div>}
@@ -332,7 +332,7 @@ export function Operations({newTransaction,lastTicket,printable,continuePayment,
  {t.action==="checkout"&&<span className={"correctionBadge "+(voided?"voided":correctionLabel(t).tone)}>{voided?"Dibatalkan · Void selesai":correctionLabel(t).text}</span>}
  <div className="historyCardActions">
  <button type="button" className="light" aria-label={"Lihat struk "+receiptNo} aria-expanded={inspecting} disabled={busy||pending} onClick={()=>{reset();if(!inspecting)setPreviewTicket(t);}}><ActionLabel icon={inspecting?"x":"view"}>{inspecting?"Tutup struk":"Lihat struk"}</ActionLabel></button>
- {eligible&&<button type="button" aria-label={(!desk.shift&&desk.reversals?"Buka shift untuk koreksi ":"Ajukan koreksi ")+receiptNo} aria-expanded={selected} disabled={locked||!desk.reversals||(!desk.shift&&!desk.sales)} onClick={()=>{if(!desk.shift){open("Shift",undefined,{tab:"Riwayat",receipt:receiptNo,filter:t.receipt_no||t.request});return;}reset();if(selected)return;setKind("Retur");setReason("Ukuran");setTicket(t);const first=t.lines.findIndex(l=>remainingQty(t,l)>0);setIndex(Math.max(0,first));void run(async()=>setRacks(await rpc("racks",{}) as Rack[]));}}><ActionLabel icon={!desk.reversals?"lock":!desk.shift?"open":selected?"x":"undo"}>{!desk.reversals?"Koreksi nonaktif":!desk.shift?"Buka shift dulu":selected?"Tutup koreksi":"Ajukan koreksi"}</ActionLabel></button>}
+ {eligible&&<button type="button" aria-label={(!desk.shift&&desk.reversals?"Buka shift untuk koreksi ":"Ajukan koreksi ")+receiptNo} aria-expanded={selected} disabled={locked||!desk.reversals||(!desk.shift&&!desk.sales)} onClick={()=>{if(!desk.shift){open("Shift",undefined,{tab:"Riwayat",receipt:receiptNo,filter:t.receipt_no||t.request});return;}reset();if(selected)return;const first=t.lines.findIndex(l=>remainingQty(t,l)>0&&l.sale_qc!=='DEFECT');setKind(first<0?'Void':'Retur');setReason("Ukuran");setTicket(t);setIndex(Math.max(0,first));void run(async()=>setRacks(await rpc("racks",{}) as Rack[]));}}><ActionLabel icon={!desk.reversals?"lock":!desk.shift?"open":selected?"x":"undo"}>{!desk.reversals?"Koreksi nonaktif":!desk.shift?"Buka shift dulu":selected?"Tutup koreksi":"Ajukan koreksi"}</ActionLabel></button>}
  {t.action==="checkout"&&activeCorrection(t)&&t.correction&&<button type="button" className="light correctionHistoryLink" aria-label={"Lihat pengajuan "+receiptNo} disabled={locked} onClick={()=>open("Persetujuan",{id:t.correction!.id,receipt:receiptNo})}><ActionLabel icon="view">Lihat pengajuan ›</ActionLabel></button>}
  </div>
  {eligible&&(!desk.reversals||!desk.shift||locked)&&<p className="correctionShiftHint">{!desk.reversals?"Fitur koreksi belum aktif. Hubungi supervisor.":locked?"Selesaikan permintaan yang sedang diproses terlebih dahulu.":desk.sales?"Shift belum aktif. Buka shift untuk mengajukan koreksi.":"Shift belum aktif. Hubungi supervisor."}</p>}
@@ -341,19 +341,19 @@ export function Operations({newTransaction,lastTicket,printable,continuePayment,
  {ticket?.request===t.request&&eligible&&<fieldset className="correctionRequestForm" disabled={locked||!desk.reversals||!desk.shift}>
  <legend>{desk.self_approval===true?"Koreksi langsung · Owner/Admin":"Ajukan koreksi · perlu supervisor lain"}</legend>
  <div className="correctionRequestTarget"><b>Struk terpilih: {receiptNo}</b><strong>{rp(t.total)} · {t.method}{t.edc_bank?" EDC "+t.edc_bank:""}</strong></div>
- <div className="correctionRequestItems">{t.lines.map(l=><p key={l.movement}>{l.sku} × {l.qty} · {l.rack}</p>)}</div>
- <select aria-label="Jenis koreksi" value={kind} onChange={e=>setKind(e.target.value)}>{(ticket.method==="Gratis"||ticket.loyalty_revision!=null?["Retur","Void"]:["Retur","Tukar","Void"]).filter(k=>k!=="Void"||ticket.lines.every(l=>remainingQty(ticket,l)===l.qty)).map(k=><option key={k}>{k}</option>)}</select>
+ <div className="correctionRequestItems">{t.lines.map(l=><p key={l.movement}>{l.sku}{l.sale_qc==='DEFECT'?' · IMPF':''} × {l.qty} · {l.rack}</p>)}</div>
+ <select aria-label="Jenis koreksi" value={kind} onChange={e=>setKind(e.target.value)}>{(ticket.method==="Gratis"||ticket.loyalty_revision!=null?["Retur","Void"]:["Retur","Tukar","Void"]).filter(k=>k==='Void'?ticket.lines.every(l=>remainingQty(ticket,l)===l.qty):ticket.lines.some(l=>l.sale_qc!=='DEFECT'&&remainingQty(ticket,l)>0)).map(k=><option key={k}>{k}</option>)}</select>
  {ticket.loyalty_revision!=null&&<p>Untuk tukar barang, lakukan Retur lalu buat transaksi baru.</p>}
  <select aria-label="Alasan" value={reason} onChange={e=>setReason(e.target.value)}>{["Ukuran","Kondisi","Salah transaksi","Berubah pikiran"].map(k=><option key={k}>{k}</option>)}</select>
- {kind==="Void"?<p>Seluruh struk kembali NORMAL ke rak asal. Hanya jika semua barang utuh.</p>:<>
- <select aria-label="Barang asal" value={index} onChange={e=>{setIndex(+e.target.value);setQty("1");setSwap(undefined);}}>{ticket.lines.map((l,i)=><option value={i} key={i} disabled={remainingQty(ticket,l)===0}>{l.sku} · {l.rack} · sisa {remainingQty(ticket,l)} pcs</option>)}</select>
+ {kind==="Void"?<p>Seluruh struk kembali ke kondisi dan rak asal (Normal / IMPF). Hanya jika semua barang utuh.</p>:<>
+ <select aria-label="Barang asal" value={index} onChange={e=>{setIndex(+e.target.value);setQty("1");setSwap(undefined);}}>{ticket.lines.map((l,i)=><option value={i} key={i} disabled={remainingQty(ticket,l)===0||l.sale_qc==='DEFECT'}>{l.sku}{l.sale_qc==='DEFECT'?' · IMPF':''} · {l.rack} · sisa {remainingQty(ticket,l)} pcs</option>)}</select>
  <label>Jumlah<input inputMode="numeric" value={qty} onChange={e=>setQty(e.target.value)}/></label>
  <select aria-label="QC dan rak" value={dest} onChange={e=>setDest(e.target.value)}><option value="">Pilih QC dan rak fisik</option>{racks.map(r=><option key={r.location} value={r.location}>{r.qc} · Rak {r.rack}</option>)}</select>
- {kind==="Tukar"&&<><form onSubmit={e=>{e.preventDefault();setSwap(undefined);void run(async()=>setOptions(await rpc("search",{q:query}) as Detail[]));}}><WmsSearchField value={query} onChange={e=>{setQuery(e.target.value);setSwap(undefined);setOptions([]);}} placeholder="SKU pengganti" onClear={()=>{setQuery("");setSwap(undefined);setOptions([]);}} clearDisabled={locked}/><button><ActionLabel icon="search">Cari</ActionLabel></button></form>
+ {kind==="Tukar"&&<><form onSubmit={e=>{e.preventDefault();setSwap(undefined);void run(async()=>setOptions((await rpc("search",{q:query}) as Detail[]).filter(r=>r.qc!=='DEFECT')));}}><WmsSearchField value={query} onChange={e=>{setQuery(e.target.value);setSwap(undefined);setOptions([]);}} placeholder="SKU pengganti" onClear={()=>{setQuery("");setSwap(undefined);setOptions([]);}} clearDisabled={locked}/><button><ActionLabel icon="search">Cari</ActionLabel></button></form>
  {options.map(x=><button key={x.variant+x.location} aria-pressed={swap===x} disabled={x.variant===line?.variant||x.qty<Number(qty)} onClick={()=>setSwap(x)}>{x.sku} · {x.rack} · {rp(x.price)}</button>)}
  {swap&&line&&<p>{flow((swap.price-line.price)*Number(qty))}</p>}</>}
  </>}
- <button disabled={kind!=="Void"&&(!line||!rack||!/^\d+$/.test(qty)||+qty<1||+qty>remainingQty(ticket,line)||kind==="Tukar"&&(!swap||swap.qty<+qty))} onClick={()=>{const direct=desk.self_approval===true;if(direct&&!window.confirm("Buat dan setujui "+kind+" untuk "+receiptNo+"? Dana dan stok belum diproses."))return;send("request",{sale:t.request,kind,reason,parts:[{movement:line?.movement,qty:+qty,location:dest,qc:rack?.qc}],replacement:kind==="Tukar"?swap:null,...(direct?{self_approve:true}:{})});}}><ActionLabel icon={desk.self_approval===true?"check":"send"}>{desk.self_approval===true?"Buat & setujui ":"Ajukan "}{kind}</ActionLabel></button>
+ <button disabled={kind!=="Void"&&(!line||line.sale_qc==='DEFECT'||!rack||!/^\d+$/.test(qty)||+qty<1||+qty>remainingQty(ticket,line)||kind==="Tukar"&&(!swap||swap.qty<+qty))} onClick={()=>{const direct=desk.self_approval===true;if(direct&&!window.confirm("Buat dan setujui "+kind+" untuk "+receiptNo+"? Dana dan stok belum diproses."))return;send("request",{sale:t.request,kind,reason,parts:[{movement:line?.movement,qty:+qty,location:dest,qc:rack?.qc}],replacement:kind==="Tukar"?swap:null,...(direct?{self_approve:true}:{})});}}><ActionLabel icon={desk.self_approval===true?"check":"send"}>{desk.self_approval===true?"Buat & setujui ":"Ajukan "}{kind}</ActionLabel></button>
  </fieldset>}
  </article>;})}</>}
 
@@ -396,4 +396,5 @@ export function Operations({newTransaction,lastTicket,printable,continuePayment,
 </>}
  </section>}</>;
 }
+
 

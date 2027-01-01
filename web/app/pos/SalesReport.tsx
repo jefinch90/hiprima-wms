@@ -5,9 +5,9 @@ import {useState} from "react";
 import {WmsSearchField} from "@/components/wms/SearchControls";
 
 
-type Line={at_time:string;shift_id:string|null;method:string;cashier:string;receipt:string;entry:string;sku:string;product:string;qty:number;gross:number;net:number};
+type Line={at_time:string;shift_id:string|null;method:string;cashier:string;receipt:string;entry:string;qc?:string;sku:string;product:string;qty:number;gross:number;net:number};
 type Totals={row_count:number;receipts:number;corrections:number;gross:number;discounts:number;returns:number;replacements:number;net:number;units_sold:number;units_returned:number;units_replaced:number};
-type Result={snapshot:string;totals:Totals;ledger_difference:number|null;methods:Record<string,number>;rows:Line[]};
+type Result={snapshot:string;totals:Totals;ledger_difference:number|null;methods:Record<string,number>;conditions?:Record<string,{net:number;units_sold:number;units_returned:number}>;rows:Line[]};
 type Fields={from:string;to:string;cashier:string;shift:string;method:string;sku:string};
 const fmt=new Intl.NumberFormat("id-ID");
 const rp=(v:number)=>"Rp"+fmt.format(v);
@@ -48,14 +48,14 @@ export default function SalesReport({rpc}:{rpc:(fields:object)=>Promise<unknown>
     rows.push(...r.rows);
    }
    const cols=["Waktu WIB","Struk asal","Jenis","Kasir","Shift","Pembayaran","SKU","Produk","Qty","Bruto baris (Rp)","Neto bertanda (Rp)"];
-   const data=rows.map(x=>[clock.format(new Date(x.at_time)),x.receipt,x.entry,x.cashier,x.shift_id,x.method,x.sku,x.product,x.qty,x.gross,x.net]);
+   const data=rows.map(x=>[clock.format(new Date(x.at_time)),x.receipt,x.entry+(x.qc==='DEFECT'?' · IMPF':''),x.cashier,x.shift_id,x.method,x.sku,x.product,x.qty,x.gross,x.net]);
    const blob=new Blob(["\ufeff", ...[cols,...data].map(x=>x.map(csv).join(";")+"\r\n")],{type:"text/csv;charset=utf-8"});
    exportPosFile(blob,"HiPRIMA-POS-STORE-"+applied.from+"-"+applied.to+".csv");
   }catch{setError("Ekspor tidak lengkap. Muat ulang laporan atau pilih periode yang lebih pendek.");}
   finally{setBusy(false);}
  }
  const t=report?.totals;
- const stats=t?[["Omzet bruto",rp(t.gross)],["Diskon",rp(t.discounts)],["Retur / Void / barang kembali",rp(t.returns)],["Barang pengganti (tukar)",rp(t.replacements)],["Omzet bersih",rp(t.net)],["Struk penjualan",fmt.format(t.receipts)],["Koreksi selesai",fmt.format(t.corrections)],["Unit jual · kembali · pengganti",[t.units_sold,t.units_returned,t.units_replaced].map(v=>fmt.format(v)).join(" · ")]]:[];
+ const stats=t?[["Omzet bruto",rp(t.gross)],["Diskon",rp(t.discounts)],["Retur / Void / barang kembali",rp(t.returns)],["Barang pengganti (tukar)",rp(t.replacements)],["Omzet bersih",rp(t.net)],...(report?.conditions?[["Normal",rp(report.conditions.NORMAL?.net??0)],["IMPF",rp(report.conditions.DEFECT?.net??0)]]:[]),["Struk penjualan",fmt.format(t.receipts)],["Koreksi selesai",fmt.format(t.corrections)],["Unit jual · kembali · pengganti",[t.units_sold,t.units_returned,t.units_replaced].map(v=>fmt.format(v)).join(" · ")]]:[];
  return <div className="posReport">
   <p>STORE saja · dari struk WMS. Waktu WIB, maksimal 31 hari per laporan. Pengajuan koreksi belum mengubah omzet; koreksi dihitung pada tanggal pelaksanaan.</p>
   <form className="posReportFilters" onSubmit={e=>{e.preventDefault();void load(f,0);}}>
@@ -77,7 +77,7 @@ export default function SalesReport({rpc}:{rpc:(fields:object)=>Promise<unknown>
    <button className="light" type="button" disabled={busy||!t.row_count||Boolean(report.ledger_difference)} onClick={()=>void download()}><ActionLabel icon="download">Unduh CSV detail struk & SKU</ActionLabel></button>
    {report.rows.length?<div className="posReportScroll" tabIndex={0} aria-label="Detail penjualan POS">
    <table><thead><tr>{["Waktu WIB","Struk asal","Jenis","Kasir","Bayar","SKU / Produk","Qty","Neto"].map(x=><th key={x}>{x}</th>)}</tr></thead>
-   <tbody>{report.rows.map((x,i)=><tr key={i}><td>{clock.format(new Date(x.at_time))}</td><td>{x.receipt}</td><td>{x.entry}</td><td>{x.cashier}</td><td>{x.method}</td><td>{x.sku}<br/><small>{x.product}</small></td><td>{x.qty}</td><td>{rp(x.net)}</td></tr>)}</tbody></table>
+   <tbody>{report.rows.map((x,i)=><tr key={i}><td>{clock.format(new Date(x.at_time))}</td><td>{x.receipt}</td><td>{x.entry}{x.qc==='DEFECT'?' · IMPF':''}</td><td>{x.cashier}</td><td>{x.method}</td><td>{x.sku}<br/><small>{x.product}</small></td><td>{x.qty}</td><td>{rp(x.net)}</td></tr>)}</tbody></table>
    </div>:<p>Tidak ada transaksi untuk filter ini.</p>}
    {t.row_count>PAGE&&<div className="row">
     <button className="light" disabled={busy||offset===0} onClick={()=>void load(applied,offset-PAGE,report.snapshot)}><ActionLabel icon="previous">Sebelumnya</ActionLabel></button>
@@ -87,3 +87,4 @@ export default function SalesReport({rpc}:{rpc:(fields:object)=>Promise<unknown>
   </>}
  </div>;
 }
+

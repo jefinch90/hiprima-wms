@@ -1,5 +1,5 @@
 const displayPattern=/^D1-(?:[TW](?:0[1-9]|[1-9][0-9]+)|DINDING|RAK-HITAM|P0[1-5])$/i;
-export type RackRow={variant:string;location:string;rack:string;source:string;qty:number;price:number};
+export type RackRow={variant:string;location:string;rack:string;source:string;qty:number;price:number;qc?:string;impf_alias?:boolean};
 export type RackLine=RackRow&{count:number};
 export const rackKey=(r:RackRow)=>r.variant+":"+r.location;
 export function isDisplayRack(r:RackRow){
@@ -10,8 +10,9 @@ export function variantGroups<T extends RackRow>(rows:T[]){
  const groups=new Map<string,T[]>();
  for(const row of rows){
    if(!row.variant)continue;
-   const found=groups.get(row.variant);
-   if(found)found.push(row);else groups.set(row.variant,[row]);
+   const groupKey=row.variant+':'+(row.qc||'NORMAL');
+   const found=groups.get(groupKey);
+   if(found)found.push(row);else groups.set(groupKey,[row]);
  }
  return [...groups.values()];
 }
@@ -34,8 +35,10 @@ export function validateDisplay<T extends RackRow>(rows:T[],lines:RackLine[]){
 // Exact scan may auto-add only when one physical eligible source remains. Unknown racks require a manual choice.
 export function pickAutoAddRack<T extends RackRow>(rows:T[],cart:RackLine[]):T|undefined{
  if(!rows.length||rows.length>=60||new Set(rows.map(r=>r.variant)).size!==1||!rows[0]?.variant)return;
+ if(new Set(rows.map(r=>r.qc||'NORMAL')).size!==1)return;
  const variant=rows[0].variant;
- if(cart.some(r=>r.variant===variant&&r.price!==rows[0].price))return;
+ if(rows[0].qc==='DEFECT'&&!rows.every(r=>r.impf_alias))return;
+ if(cart.some(r=>r.variant===variant&&(r.qc||'NORMAL')===(rows[0].qc||'NORMAL')&&r.price!==rows[0].price))return;
  if(rows.some(r=>r.price!==rows[0].price||!r.location||!r.rack?.trim()))return;
  const choices=rows.filter(r=>available(r,cart)>0);
  if(choices.length!==1)return;
@@ -44,3 +47,4 @@ export function pickAutoAddRack<T extends RackRow>(rows:T[],cart:RackLine[]):T|u
  const code=r.rack.trim(),label=r.source?.trim().split(" / ",1)[0]??"";
  return /^S2-R\d{2}-[A-Z]$/i.test(code)||/^S2-R\d{2}-[A-Z]$/i.test(label)||/^(?:[1-9]|1[0-8])[A-E]$/i.test(code)?r:undefined;
 }
+

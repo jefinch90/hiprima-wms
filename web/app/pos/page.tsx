@@ -18,7 +18,7 @@ import "./pos.css";
 import {WmsSearchField} from "@/components/wms/SearchControls";
 
 
-type Row={variant:string;location:string;sku:string;barcode:string|null;product:string;color:string;size:string;source:string;rack:string;qty:number;price:number};
+type Row={variant:string;location:string;sku:string;barcode:string|null;product:string;color:string;size:string;source:string;rack:string;qty:number;price:number;qc?:string;impf_alias?:boolean};
 type Line=Row&{count:number};
 type Access=Desk&{pos3?:boolean;pos3_review?:boolean;sc_correction?:boolean;promo_live?:boolean;staff_payments?:boolean;store:string;sales:boolean;crm:boolean;loyalty:boolean;loyalty_v2?:boolean;minimum_redeem?:number|null;earn_step:number|null;redeem_value:number|null};
 // Persist only a safe menu name for this browser tab, account, warehouse and mode.
@@ -55,12 +55,13 @@ function source(r:Row,regular=true){
  const code=r.rack?.trim(),name=r.source?.trim();
  if(!code)return name||"Rak belum diketahui";
  if(!regular)return [name?.toLowerCase()!==code.toLowerCase()?name:null,"Rak "+code].filter(Boolean).join(" · ");
+ if(r.qc==='DEFECT')return 'IMPF · Display Lt. 1 · '+code.toUpperCase();
  if(isDisplayRack(r))return "Display Lt. 1 · "+(displayRackNames[code.toUpperCase()]??code.toUpperCase());
  const standard=name?.split(" / ",1)[0];
  if(standard&&storeRackPattern.test(standard))return "Gudang Lt. 2 · "+standard.toUpperCase();
  return name&&name.toLowerCase()!==code.toLowerCase()?name:"Rak "+code;
 }
-const details=(r:Row)=>[r.color,r.size,r.sku].filter(Boolean).join(" · ");
+const details=(r:Row)=>[r.color,r.size,r.sku,r.qc==='DEFECT'&&r.location==='a261d834-b7bb-4a9e-9ed9-181a649b987a'?'IMPF':null].filter(Boolean).join(" · ");
 const methods=["Tunai","QRIS","Debit","Kredit","Transfer"];
 const banks=["BCA","BNI"] as const;
 const digits=(s:string)=>s.replace(/\D/g,"");
@@ -105,7 +106,8 @@ export default function Store(){
  const [holdReason,setHoldReason]=useState("");
  const gross=cart.reduce((s,x)=>s+x.price*x.count,0);
  const redeem=member?Number(redemption):0;
- const limit=member?Math.min(customer?.balance??0,Math.floor(gross/(access?.redeem_value||Infinity))):0;
+ const eligibleGross=cart.filter(x=>x.qc!=='DEFECT').reduce((s,x)=>s+x.price*x.count,0);
+ const limit=member?Math.min(customer?.balance??0,Math.floor(eligibleGross/(access?.redeem_value||Infinity))):0;
  const invalidPoints=!Number.isSafeInteger(redeem)||redeem<0||redeem>limit
   || (redeem>0&&redeem<(access?.minimum_redeem??1));
  const discount=invalidPoints?0:redeem*(access?.redeem_value??0);
@@ -402,7 +404,7 @@ export default function Store(){
        setScanStatus("Ditambahkan 1 pcs · "+chosen.sku+" · "+source(chosen));
        setQuery("");setItems([]);setPhotos({});setSearched(false);refocus.current=true;
      }else if(!chosen){
-       setScanStatus("Pilih lokasi barang yang diambil. Gudang Lt. 2 dan Display sama-sama dapat dijual.");
+       setScanStatus("Pilih kondisi Normal atau IMPF dan lokasi fisik barang yang diambil.");
      }
    }else if(mappedLegacy){
      setScanStatus("Label lama berbeda tanda baca. Periksa SKU fisik dan pilih manual.");
@@ -858,14 +860,14 @@ export default function Store(){
    serial.current++;setSearchMessage("");setScanStatus("");setItems([]);setPhotos({});setSearched(false);setQuery("");
    refocus.current=true;scan.current?.focus();
  }}><ActionLabel icon="reset">Reset</ActionLabel></button></form>{searchMessage&&<p role="alert">{searchMessage}</p>}{scanStatus&&<p role="status" className="rounded-lg bg-teal-50 p-2 font-semibold text-teal-900">{scanStatus}</p>}
- <p>{eventId?"Simulasi harga event · Pilih QC dan rak fisik. Tanpa diskon tambahan.":"Scan kode persis: satu lokasi langsung masuk; beberapa lokasi, pilih barang yang diambil. Klik Cari untuk lihat saja."}</p>
+ <p>{eventId?"Simulasi harga event · Pilih QC dan rak fisik. Tanpa diskon tambahan.":"Scan kode persis: pilih kondisi/lokasi bila ada pilihan. IMPF harga Clearance, tanpa promo/poin atau Retur/Tukar. Klik Cari untuk lihat saja."}</p>
  {items.length>=60&&<p role="status">Hasil dibatasi. Ketik SKU lebih lengkap untuk mencari varian lain.</p>}
  {!items.length&&(!eventId&&access.sales&&!frozen&&!searched&&!query.trim()?<FocusProducts store={access.store} disabled={frozen} onPick={openFocusProduct} fallback={<div className="empty productEmpty"><ScanLine size={32} aria-hidden="true"/><b>Siap scan produk</b><span>Scan barcode atau ketik SKU/nama produk di atas.</span></div>}/>:<div className="empty productEmpty"><ScanLine size={32} aria-hidden="true"/><b>{searched?"Tidak ada varian siap jual":"Siap scan produk"}</b><span>{searched?"Cek SKU, stok dan harga.":"Scan barcode atau ketik SKU/nama produk di atas."}</span></div>)}
  {matchGroups.map(group=>{
    const {primary}=pickRack(group,cart);
    const r=eventId?(primary??group[0]):group[0];
    const inCart=cart.find(x=>key(x)===key(r))?.count??0;
-   return <article key={eventId?key(r):r.variant} className={"match"+(!eventId?" freeSource":"")}>
+   return <article key={eventId?key(r):r.variant+':'+(r.qc||'NORMAL')} className={"match"+(!eventId?" freeSource":"")}>
      <SearchPhoto key={JSON.stringify(photos[r.variant]||null)} photo={photos[r.variant]} label={r.sku+" · "+r.color}/>
      <div><b>{r.product}</b><p>{details(r)}</p>{!eventId&&<b className="sourcePrice">{money(r.price)}</b>}
        {eventId&&<small><b>{source(r,false)}</b>{stockText(r.qty,inCart)}</small>}</div>
@@ -886,7 +888,7 @@ export default function Store(){
  {!cart.length&&<div className="cartEmpty"><ShoppingBag size={28} aria-hidden="true"/><b>Keranjang masih kosong</b><p>Barang yang dipilih akan tampil di sini.</p></div>}
  {cartGroups.map(group=>{
    const first=group[0];
-   return <article key={eventId?key(first):first.variant} className="cartSku">
+   return <article key={eventId?key(first):first.variant+':'+(first.qc||'NORMAL')} className="cartSku">
      <div><b>{first.product}</b><p>{details(first)}</p></div>
      {group.map(r=><div key={key(r)} className="cartRack">
        <div><small><b>{source(r,!eventId)}</b>{stockText(r.qty,r.count)}</small><br/>{money(r.price*r.count)}
@@ -913,7 +915,7 @@ export default function Store(){
     quote.allocation.some(x=>x.variant===r.variant&&x.location===r.location&&x.discount===0))&&
    <small role="status">Sebagian barang tidak ikut diskon nota. Lihat potongan tiap barang di keranjang.</small>}
  {quote&&eventId&&<small>Harga Event diterapkan · Tanpa diskon tambahan.</small>}
- {quote&&!saving&&!eventId&&<small>{choice==="none"?"Harga normal · tanpa promo":"Tidak ada promo yang sesuai."}</small>}
+ {quote&&!saving&&!eventId&&<small>{choice==="none"?(cart.some(r=>r.qc==="DEFECT")?"Harga sesuai kondisi · tanpa promo":"Harga normal · tanpa promo"):"Tidak ada promo yang sesuai."}</small>}
  {breakdown}
  <div className="sum">{saving&&!live?"Total simulasi":"Total tagihan"} <b>{money(due)}</b></div>
  </section>{loyaltyVisible&&<section aria-label="Loyalty" inert={!!armed}>
@@ -922,7 +924,7 @@ export default function Store(){
  <><label><input type="checkbox" disabled={frozen} checked={optIn} onChange={e=>setOptIn(e.target.checked)}/> Pelanggan setuju menjadi anggota loyalty</label>
  <button disabled={!optIn||frozen} onClick={join}><ActionLabel icon="addUser">Daftar anggota</ActionLabel></button></>:
  <><label>Tukar poin · Min. {access.minimum_redeem??1} · Maks. {limit}<input type="number" min={0} max={limit} disabled={frozen||!access.sales} value={redemption} onChange={e=>{setRedemption(e.target.value);setConfirmed(false);setEdc("");}}/></label>
- {invalidPoints?<p role="alert">Periksa saldo dan batas penukaran poin.</p>:<p>Potongan {money(discount)} · Estimasi +{Math.floor(total/(access.earn_step||Infinity))} poin setelah transaksi berhasil.</p>}</>}
+ {invalidPoints?<p role="alert">Periksa saldo dan batas penukaran poin.</p>:<p>Potongan {money(discount)} · Estimasi +{Math.floor(Math.max(0,eligibleGross-(live?(quote?.saving??0):0)-discount)/(access.earn_step||Infinity))} poin setelah transaksi berhasil.</p>}</>}
  </section>}
  {!pending&&<section id="paymentPanel" tabIndex={-1} data-reviewed={accepted||!!armed}><h2>Pembayaran</h2>
  {armed?<div className="paymentConfirmed" role="status"><b>{giftPayment?"Nota gratis dikonfirmasi":"Pembayaran dikonfirmasi"}</b><p>Belum tercatat sebagai struk. {giftPayment?"":"Jangan tagih ulang. "}Tekan Selesaikan transaksi.</p></div>:gateEnabled&&accepted&&<p role="status">{!safeRuntime?"Perangkat belum mendukung penyimpanan atau pengaman transaksi. Jangan terima pembayaran; gunakan Chrome terbaru.":isPrepared?"Siap terima pembayaran":prepIssue||"Memeriksa pesanan. Jangan terima pembayaran dulu."}</p>}
