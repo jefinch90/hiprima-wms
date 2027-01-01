@@ -199,6 +199,7 @@ export function StockFx() {
         type="button"
         className={"sfx-totop" + (showTop ? " is-show" : "")}
         aria-label="Kembali ke atas"
+        title="Kembali ke atas"
         tabIndex={showTop ? 0 : -1}
         aria-hidden={!showTop}
         onClick={() => window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" })}

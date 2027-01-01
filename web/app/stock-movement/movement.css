@@ -1,6 +1,6 @@
 /* Pergerakan Stok: gaya tahap 1 (hanya layar ini, di bawah .mv-root). Tanpa perubahan data atau logika. */
 .mv-root {
-  --mv-ink: #0f2e2b; --mv-ink-2: #3d5a56; --mv-ink-3: #6b817d; --mv-line: #dfe8e5; --mv-line-2: #eef3f1;
+  --mv-ink: #0f2e2b; --mv-ink-2: #3d5a56; --mv-ink-3: #5b716d; --mv-line: #dfe8e5; --mv-line-2: #eef3f1;
   --mv-teal: #0f6e60; --mv-teal-900: #0b4a43; --mv-mint: #a7f3d0; --mv-paper: #f6faf8;
   --mv-in: #047857; --mv-out: #b42318;
   background: radial-gradient(1200px 500px at 70% -10%, rgba(94, 234, 212, .12), transparent 60%), #eef4f2;
