@@ -302,3 +302,10 @@
  .cl2-explain summary{min-height:44px}
 }
 @media(min-width:701px) and (max-width:1023px){.cl2-explain summary{min-height:44px}}
+
+/* Entry uses exactly the same live signal as the Campaign Live header. It denotes
+   hourly monitoring mode, not the freshness of the current snapshot. */
+.hp-adshead .cl-entry>span{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+.hp-adshead .cl-entry .cl2-dot{display:inline-block;flex:0 0 8px;margin:0 3px 0 0;box-shadow:0 0 0 2px rgba(255,255,255,.3)}
+@media(max-width:640px){.hp-adshead__top .cl-entry{order:5;flex:1 1 100%;justify-content:center}}
+@media(prefers-reduced-motion:reduce){.hp-adshead .cl-entry .cl2-dot::after{animation:none;opacity:0}}
