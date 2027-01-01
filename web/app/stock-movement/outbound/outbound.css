@@ -147,3 +147,8 @@
   }
   #hiprima-outbound-compact.ob-root .ob-picking input[type="checkbox"]:focus-visible { outline: 2px solid #0f766e; outline-offset: -4px; }
 }
+
+/* Touch screens: the buttons under the posting proof are at least 44 px tall */
+@media (max-width: 1023.98px) {
+  #hiprima-outbound-compact.ob-root .ob-proof-actions button { min-height: 44px; }
+}
