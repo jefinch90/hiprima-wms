@@ -183,6 +183,15 @@
 .cl2-cbudget small{font-size:12px;color:var(--cl2-ink2);font-variant-numeric:tabular-nums}
 .cl2-cbudget small b{font-weight:800;color:#92400e}.cl2-cbudget small b[data-urgent]{color:#b91c1c}
 .cl2-cneed span{white-space:nowrap}.cl2-cneed{font-size:12px;font-weight:700;color:#0f5f54;background:#eef8f5;border-radius:8px;padding:5px 8px}
+.cl2-dctl{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;margin-left:auto}
+.cl2-dfield{display:grid;gap:3px;font-size:11px;font-weight:700;color:#d6f5ee}
+.cl2-dfield input{min-height:44px;border:0;border-radius:10px;padding:0 12px;font:inherit;font-size:14px;font-weight:700;color:#06483f;background:#fff}
+.cl2-modenote{align-items:center;flex-wrap:wrap}.cl2-modenote>div{display:grid;gap:2px;flex:1 1 240px}.cl2-modenote>div b{font-size:14px}.cl2-modenote>div span{font-weight:500}
+.cl2-ctools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
+.cl2-search{display:flex;align-items:center;gap:6px;flex:1 1 220px;border:1px solid #cfe3dd;border-radius:12px;padding:0 12px;min-height:44px;background:#fff;color:#4a635d}
+.cl2-search input{border:0!important;outline:0;flex:1;min-width:0;font:inherit;font-size:14px;background:transparent;color:var(--cl2-ink)}
+.cl2-search:focus-within{outline:3px solid #14b8a6;outline-offset:1px}
+.cl2-count{font-size:12px;font-weight:700;color:var(--cl2-ink2);margin-left:auto}
 @media(max-width:1280px){.cl2-fgrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:1100px){.cl2-main{grid-template-columns:1fr}}
 @media(max-width:900px){
@@ -192,7 +201,7 @@
  .cl2-chart{grid-template-columns:repeat(24,44px)}
  .cl2-hero{padding:16px}
 }
-@media(max-width:560px){.cl2-pair{grid-template-columns:1fr}.cl2-proj-grid{grid-template-columns:1fr}.cl2-eta{margin-left:0}.cl2-date{flex:1 1 100%;justify-content:center}}
+@media(max-width:560px){.cl2-dctl{margin-left:0;width:100%}.cl2-dfield{flex:1}.cl2-dfield input{width:100%}.cl2-pair{grid-template-columns:1fr}.cl2-proj-grid{grid-template-columns:1fr}.cl2-eta{margin-left:0}.cl2-date{flex:1 1 100%;justify-content:center}}
 @media(max-width:1023.98px){
  .cl2-root .hp-seg__opt,.cl2-root .hp-btn{min-height:44px}
  .cl2-marknote .hp-btn{min-width:44px;flex:none}
