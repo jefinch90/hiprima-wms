@@ -129,3 +129,21 @@
   /* Shrunk header keeps status and Kembali; Muat ulang stays in the full header at the top */
   #hiprima-outbound-compact.ob-root[data-sfx-scrolled] .outbound-header button { display: none !important; }
 }
+/* Full header: the title block keeps at least 260 px, so on phones it takes its own full row
+ * and the status and buttons wrap below it. The shrunk header (scrolled) is unchanged. */
+#hiprima-outbound-compact.ob-root:not([data-sfx-scrolled]) .outbound-header > div > div:first-child { flex: 1 1 260px; }
+/* Touch targets: every active control at least 44 x 44 px on touch-size screens, panels open or not */
+@media (max-width: 1023.98px) {
+  #hiprima-outbound-compact.ob-root button.underline { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  #hiprima-outbound-compact.ob-root .out-premium .op-grid td button.underline { padding: 0 8px; margin-top: 2px; }
+  #hiprima-outbound-compact.ob-root :is(.ob-picking, .ob-daily) button { min-height: 44px; }
+  #hiprima-outbound-compact.ob-root .wms-search-field > .wms-search-clear { width: 44px !important; min-width: 44px !important; height: 44px !important; min-height: 44px !important; max-width: 44px !important; max-height: 44px !important; inset-inline-end: 0 !important; }
+  #hiprima-outbound-compact.ob-root .ob-picking input[type="checkbox"] {
+    appearance: none; -webkit-appearance: none; width: 44px; height: 44px; margin: -12px 0; border-radius: 10px; cursor: pointer; vertical-align: middle;
+    background: no-repeat center / 20px 20px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect x='1' y='1' width='18' height='18' rx='4' fill='white' stroke='%2394a3b8' stroke-width='2'/%3E%3C/svg%3E");
+  }
+  #hiprima-outbound-compact.ob-root .ob-picking input[type="checkbox"]:checked {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect x='0' y='0' width='20' height='20' rx='5' fill='%230f766e'/%3E%3Cpath d='M5 10.5l3.2 3.2L15 7' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+  #hiprima-outbound-compact.ob-root .ob-picking input[type="checkbox"]:focus-visible { outline: 2px solid #0f766e; outline-offset: -4px; }
+}
