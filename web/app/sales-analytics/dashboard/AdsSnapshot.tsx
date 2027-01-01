@@ -5,6 +5,7 @@ import {Badge,Button,Card,Drawer,Field,QualityBadge,Rp,Segmented,StateBlock} fro
 import {Donut} from '@/components/hiprima/components/charts';
 import {Icon} from '@/components/hiprima/components/Icon';
 import {useCountUp,useGrow} from '@/components/hiprima/lib/motion';
+import AdsCampaignLive from './AdsCampaignLive';
 
 type Detail={n:number;name:string;kind:'individual'|'group'|'auto_total'|'auto_detail';product_id:string|null;status:string;spend:number;gmv:number;direct_gmv:number|null;conv:number;direct_conv:number|null;units:number;direct_units:number|null;impressions?:number;clicks?:number;impressions_display?:string;clicks_display?:string;ctr?:number;cart?:number|null;action?:string;recommendation?:string;why?:string;steps?:string[];evaluation?:string;target?:number;budget?:number;budget_unlimited?:boolean;settings_recent?:boolean;execution?:string};
 type Row={from:string;to:string;attributed_sales:number;spend:number;checked_at:string;native_csv_state:'verified'|'prepared'|'not_confirmed'|'ui_snapshot';source_file?:string;traffic_approx?:boolean;rolling?:boolean;range_snapshot?:boolean;composite?:boolean;orders?:number;seller_omzet:number|null;payout_covered_days:number;direct_sales?:number;impressions?:number;clicks?:number;conv?:number;direct_conv?:number;units?:number;direct_units?:number;campaigns?:Detail[];auto_details?:Detail[]};
@@ -113,6 +114,7 @@ function CampaignDetail({row,period,onClose,weekly=false}:{row:Detail|null;perio
 }
 
 export default function AdsSnapshot(){
+ const [campaignLive,setCampaignLive]=useState(false);
  const [data,setData]=useState<Snapshot|null>(null),[error,setError]=useState(''),[period,setPeriod]=useState('latest'),[retry,setRetry]=useState(0),[query,setQuery]=useState(''),[kind,setKind]=useState('manual'),[sort,setSort]=useState('spend'),[detail,setDetail]=useState<Detail|null>(null);
  const db=useMemo(()=>createClient(),[]);
  useEffect(()=>{let cancel=false;setError('');setData(null);void(async()=>{try{let r=await db.rpc('wms_product_ads_snapshot_import_v1',{});if(r.error?.code==='PGRST202')r=await db.rpc('wms_product_ads_snapshot_ranges_v1',{});if(r.error?.code==='PGRST202')r=await db.rpc('wms_product_ads_snapshot_rolling_v1',{});if(r.error?.code==='PGRST202')r=await db.rpc('wms_product_ads_snapshot_daily_v1',{});if(r.error?.code==='PGRST202')r=await db.rpc('wms_product_ads_snapshot_v3',{});if(cancel)return;if(r.error)throw new Error(r.error.message);if(!r.data||r.data.status!=='verified_or_snapshot'||!Array.isArray(r.data.rows))throw new Error('Data Ads tidak valid');setData(r.data as Snapshot);}catch(e){if(!cancel)setError(e instanceof Error?e.message:'Gagal memuat data');}})();return()=>{cancel=true};},[db,retry]);
@@ -217,9 +219,10 @@ export default function AdsSnapshot(){
  const periodSeg=daily?'day':weekly?'week':long30?'r30':period==='all'?'all':'month';
  const vsLabel=(p:Row)=>daily?day(p.from):weekly?shortWeek(p):mshort(p.from);
  const shopeeMark=<svg aria-hidden="true" className="hp-ads-mark" width="24" height="24" viewBox="0 0 32 32"><rect x="3" y="8" width="26" height="22" rx="4" fill="#EE4D2D"/><path d="M10 10V8a6 6 0 0 1 12 0v2" fill="none" stroke="#EE4D2D" strokeWidth="2.5" strokeLinecap="round"/><path d="M21 14c-1.2-2-7-2.3-8.5.2-2.1 3.6 8.3 2.4 7.6 6.9-.5 3-6.3 3.6-9.1 1" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round"/></svg>;
+ if(campaignLive)return <section className="hp-stack hp-ads" aria-label="Campaign Live Shopee"><div><Button onClick={()=>setCampaignLive(false)}>Kembali ke Evaluasi Ads</Button></div><AdsCampaignLive/></section>;
  return <section className="hp-stack hp-ads" aria-label="Analisis Iklan Produk Shopee">
   <section className="hp-adshead" aria-labelledby="ads-t">
-   <div className="hp-adshead__top"><h2 id="ads-t">{shopeeMark}Shopee Ads</h2><span className="hp-adshead__sub">hi.prima · Iklan Produk</span>{verified?<QualityBadge q="verified" label="CSV terverifikasi"/>:<QualityBadge q="snapshot" label={daily||rolling||rangeSnapshot?'Snapshot dashboard · sementara':'Snapshot / belum lengkap'}/>}</div>
+   <div className="hp-adshead__top"><h2 id="ads-t">{shopeeMark}Shopee Ads</h2><span className="hp-adshead__sub">hi.prima · Iklan Produk</span><Button icon="chart" variant="onDark" onClick={()=>setCampaignLive(true)}>Campaign Live · Per Jam</Button>{verified?<QualityBadge q="verified" label="CSV terverifikasi"/>:<QualityBadge q="snapshot" label={daily||rolling||rangeSnapshot?'Snapshot dashboard · sementara':'Snapshot / belum lengkap'}/>}</div>
    {data&&months.length>0&&<>
     <p className="hp-info hp-info--row"><span>Data periode s.d. <b>{selected.length?day(selected[selected.length-1].to):'—'}</b></span><span>· jadwal update <b>05.00 WIB setiap hari</b></span>{focus?.checked_at&&<span>· diambil <b>{updated(focus.checked_at)}</b></span>}</p>
     <div className="hp-period">
