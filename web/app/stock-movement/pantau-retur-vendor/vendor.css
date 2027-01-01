@@ -1,0 +1,47 @@
+/* Pantau Retur Vendor: tahap 1 look (UI only). Scoped to #hiprima-vendor. */
+#hiprima-vendor.vr-root { container-type: inline-size; container-name: vendor; }
+
+/* Hero: tahap 1 gradient, brighter eyebrow, the way back as a white button */
+#hiprima-vendor .vr-hero {
+  background: radial-gradient(circle at 100% 0, rgba(184, 242, 216, .13) 0 4rem, transparent 4.05rem),
+              linear-gradient(115deg, #15303d, #0b5f5c 55%, #15303d) !important;
+  box-shadow: 0 12px 24px -18px rgba(15, 42, 46, .5);
+}
+#hiprima-vendor .vr-hero p:first-child { color: #a7f3d0 !important; letter-spacing: .14em; }
+#hiprima-vendor .vr-back:hover { box-shadow: 0 8px 18px -12px rgba(11, 74, 67, .6); }
+
+/* Queue: filter card and the list items as glass cards */
+#hiprima-vendor .vr-queue .vr-item { transition: box-shadow .2s ease, transform .2s ease; }
+#hiprima-vendor .vr-queue button { transition: box-shadow .2s ease, filter .2s ease; }
+
+/* Shrunk header (scrolled): title and the way back on one row */
+#hiprima-vendor.vr-root[data-sfx-scrolled] .vr-hero { flex-wrap: nowrap; align-items: center; }
+#hiprima-vendor.vr-root[data-sfx-scrolled] .vr-hero > div:first-child { min-width: 0; flex: 1 1 auto; }
+#hiprima-vendor.vr-root[data-sfx-scrolled] .vr-hero h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0 !important; }
+#hiprima-vendor.vr-root[data-sfx-scrolled] .vr-hero h1 svg { width: 20px; height: 20px; }
+#hiprima-vendor.vr-root[data-sfx-scrolled] .vr-back { flex: none; }
+
+/* Touch-size screens: every active control at least 44 x 44 px */
+@media (max-width: 1023.98px) {
+  #hiprima-vendor :is(button, select):not(.sfx-totop) { min-height: 44px; }
+  #hiprima-vendor .vr-back { min-height: 44px; }
+  /* Detail dialog: the "Bukti, riwayat & HPP" toggle and the edit fields */
+  #hiprima-vendor dialog details > summary { box-sizing: border-box; min-height: 44px; padding-block: 12px; line-height: 20px; }
+  #hiprima-vendor dialog :is(input:not([type="checkbox"]):not([type="radio"]), textarea) { min-height: 44px; }
+}
+
+/* Phones: title on its own row; the shrunk header keeps an icon-only, 44 px way back */
+@media (max-width: 640px) {
+  #hiprima-vendor.vr-root:not([data-sfx-scrolled]) .vr-hero > div:first-child { flex: 1 1 100%; }
+  #hiprima-vendor.vr-root[data-sfx-scrolled] .vr-hero { padding-left: 14px !important; padding-right: 10px !important; gap: 8px; }
+  #hiprima-vendor.vr-root[data-sfx-scrolled] .vr-back { font-size: 0 !important; width: 44px; min-width: 44px; padding: 0 !important; gap: 0; justify-content: center; }
+  #hiprima-vendor.vr-root[data-sfx-scrolled] .vr-hero h1 svg { display: none; }
+  #hiprima-vendor .vr-head { flex-wrap: wrap; }
+}
+@media (max-width: 379.98px) {
+  #hiprima-vendor.vr-root[data-sfx-scrolled] .vr-hero h1 { font-size: 17px !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #hiprima-vendor :is(.vr-queue .vr-item, .vr-queue button) { transition: none; }
+}

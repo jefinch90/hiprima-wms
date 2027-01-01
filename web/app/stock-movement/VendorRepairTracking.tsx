@@ -134,8 +134,8 @@ export function VendorRepairQueue({client,warehouseId,warehouseFilter,refreshKey
  const items=busy?[]:result.rows;
  const err=busy?"":result.error;
  const heading=status==="follow"?"Perlu follow-up":status==="closed"?"Sudah kembali lengkap":"Daftar retur vendor";
- return <section aria-label="Daftar pemantauan retur" className="space-y-4">
-  <div className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-3 sm:grid-cols-[minmax(0,260px)_minmax(0,260px)_1fr] sm:gap-4 sm:p-4">
+ return <section aria-label="Daftar pemantauan retur" className="vr-queue sfx-stagger space-y-4">
+  <div className="vr-filters sfx-card grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-3 sm:grid-cols-[minmax(0,260px)_minmax(0,260px)_1fr] sm:gap-4 sm:p-4">
    {warehouseFilter}
    <label className="block min-w-0 text-sm font-semibold text-slate-700">Status retur<select className={field+" min-h-11"} value={status}
     onChange={e=>{setPage(0);setStatus(e.target.value);}}>
@@ -144,11 +144,11 @@ export function VendorRepairQueue({client,warehouseId,warehouseFilter,refreshKey
      <option value="cannot">Tidak bisa diperbaiki</option><option value="closed">Sudah kembali lengkap</option>
    </select></label>
   </div>
-  <div className="flex min-w-0 items-center justify-between gap-2">
+  <div className="vr-head flex min-w-0 items-center justify-between gap-2">
    <h2 className="text-lg font-bold text-wms-ocean">{heading}</h2>
    <button type="button" onClick={()=>setRetry(n=>n+1)} disabled={busy} className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-teal-900 disabled:opacity-50"><RefreshCw size={14} aria-hidden="true"/> Muat ulang</button>
   </div>
-  {busy&&<p role="status" className="rounded-xl bg-white p-4 text-sm text-slate-700">Memuat daftar retur…</p>}
+  {busy&&<div role="status" aria-label="Memuat daftar retur" className="vr-skel space-y-2">{[0,1,2].map(i=><div key={i} className="rounded-2xl border border-slate-200 bg-white p-4"><span className="sfx-skel w-1/2"/><span className="sfx-skel mt-2 w-1/3"/></div>)}</div>}
   {err&&<p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-800">{err}</p>}
   {!busy&&!err&&!items.length&&<p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
    {page>0?"Tidak ada retur pada halaman ini.":status==="follow"?"Tidak ada retur yang perlu follow-up sekarang. Pilih Semua status untuk lihat daftar lainnya.":"Tidak ada retur yang sesuai dengan filter."}</p>}
@@ -158,7 +158,7 @@ export function VendorRepairQueue({client,warehouseId,warehouseFilter,refreshKey
    const next=open===0?"Sudah kembali lengkap":late&&r.eta?"Lewat estimasi "+dayLabel(r.eta):
     r.follow_on?(r.follow_due?"Follow-up sejak ":"Follow-up ")+dayLabel(r.follow_on):
     r.eta?"Estimasi "+dayLabel(r.eta):r.waiting>0?"Menunggu jawaban vendor":"Belum ada estimasi";
-   return <article key={r.movement_id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-2xl border border-slate-200 bg-white px-3 py-3 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,.75fr)_minmax(0,1fr)_auto] sm:px-4">
+   return <article key={r.movement_id} className="vr-item sfx-card sfx-lift grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-2xl border border-slate-200 bg-white px-3 py-3 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,.75fr)_minmax(0,1fr)_auto] sm:px-4">
     <div className="min-w-0"><h3 className="break-words text-base font-bold text-wms-ocean">{r.vendor||"Vendor belum tercatat"}</h3><p className="break-words text-xs text-slate-600">{r.reference} · {r.warehouse}</p></div>
     <p className="max-w-32 text-right text-sm font-semibold text-slate-800 sm:max-w-none sm:text-left">{open>0?fmt.format(open)+" pcs belum kembali":fmt.format(r.back)+" pcs kembali"}</p>
     <p className={late||r.follow_due?"text-sm font-semibold text-amber-900":"text-sm text-slate-600"}>{next}</p>
