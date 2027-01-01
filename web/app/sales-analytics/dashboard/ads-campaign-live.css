@@ -5,3 +5,115 @@
 .cl-urgent{color:#b43f38!important;font-weight:800}.cl-pacing-detail{background:#eef8f4;border:1px solid #d3e7df;border-radius:12px;padding:12px;margin:10px 0}.cl-pacing-detail small{color:#45645a;font-size:12px}.cl-alerts button>small{color:#42665d;font-size:11px}
 .cl-jump{color:#ffffff!important;text-decoration:underline;font-weight:800}.cl-key{display:inline-block;width:9px;height:9px;border-radius:3px;background:#128875;margin-left:3px}.cl-key.previous{background:#a9bab5}.cl-priority{scroll-margin-top:100px}
 .cl-walletwarn{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:11px;border:1px solid #e6c9a1;background:#fff3df;color:#76501c;border-radius:11px;font-size:12px}.cl-walletwarn b{font-size:13px}
+
+/* Tahap 1: entry button in the Analisis Ads header (white card), readable and easy to spot */
+.hp-adshead .cl-entry{background:linear-gradient(120deg,#0b4a43,#0f7a6a 60%,#12907d);border-color:#0b4a43;color:#fff;font-weight:800;gap:8px;padding:0 14px 0 12px;box-shadow:0 10px 22px -12px rgba(11,74,67,.8);transition:transform .2s ease,box-shadow .2s ease,filter .2s ease}
+.hp-adshead .cl-entry:hover:not(:disabled){filter:brightness(1.08);transform:translateY(-1px);box-shadow:0 14px 26px -12px rgba(11,74,67,.85)}
+.hp-adshead .cl-entry:focus-visible{outline:3px solid #14b8a6;outline-offset:2px}
+.hp-adshead .cl-entry svg{flex:none;margin-left:6px;vertical-align:middle}
+.cl-entry__dot{display:inline-block;position:relative;margin:0 9px 0 2px;vertical-align:middle;flex:none;width:9px;height:9px;border-radius:50%;background:#ff7a59;box-shadow:0 0 0 2px rgba(255,255,255,.35)}
+.cl-entry__dot::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid #ff7a59;opacity:0;animation:cl-ping 1.8s ease-out infinite}
+@keyframes cl-ping{0%{transform:scale(.6);opacity:.9}80%,100%{transform:scale(1.6);opacity:0}}
+.cl-backrow .cl-back{font-weight:700;color:#0b4a43}
+@media(max-width:640px){.hp-adshead__top .cl-entry{order:5;flex:1 1 100%;justify-content:center}}
+@media(prefers-reduced-motion:reduce){.cl-entry__dot::after{animation:none;opacity:0}.hp-adshead .cl-entry{transition:none}}
+
+/* ===== Tahap 1 polish (UI only) ===== */
+/* Hero: soft light sweep, live pulse */
+.cl-hero{position:relative;overflow:hidden;isolation:isolate}
+.cl-hero::before{content:"";position:absolute;inset:-40% -10% auto auto;width:420px;height:420px;border-radius:50%;background:radial-gradient(circle,rgba(94,234,212,.28),transparent 62%);z-index:-1;animation:cl-float 9s ease-in-out infinite alternate}
+@keyframes cl-float{to{transform:translate(-60px,40px)}}
+.cl-live{display:inline-flex;align-items:center;gap:6px}
+.cl-live[data-on]{background:rgba(255,122,89,.22);color:#fff}
+.cl-live-dot{position:relative;width:7px;height:7px;border-radius:50%;background:#ff7a59}
+.cl-live-dot::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid #ff7a59;opacity:0;animation:cl-ping 1.8s ease-out infinite}
+.cl-date input{font-weight:700}
+
+/* KPI cards: key card highlighted, lift on hover, comparison pill */
+.cl-kpi{position:relative;transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease}
+.cl-kpi:hover{transform:translateY(-2px);box-shadow:0 16px 30px -22px rgba(6,72,63,.55);border-color:#b9dcd3}
+.cl-kpi.is-key{background:linear-gradient(150deg,#0b4a43,#0f6e60);border-color:#0b4a43}
+.cl-kpi.is-key small,.cl-kpi.is-key>span{color:#cdeee7}
+.cl-kpi.is-key strong{color:#fff}
+.cl-kpi strong .cl-num,.cl-mini .cl-num{font-variant-numeric:tabular-nums}
+.cl-vs{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;align-self:flex-start;font-size:11px;line-height:1.2;padding:4px 8px;border-radius:999px;background:#eef4f2;color:#3f5b55}
+.cl-vs b{font-weight:800}
+.cl-vs.is-good{background:#dcf5ea;color:#065f46}
+.cl-vs.is-bad{background:#fde7e4;color:#9b2c22}
+.cl-kpi.is-key .cl-vs{background:rgba(255,255,255,.16);color:#fff}
+.cl-kpi.is-key .cl-vs.is-good{background:#a7f3d0;color:#064e3b}
+.cl-kpi.is-key .cl-vs.is-bad{background:#fecaca;color:#7f1d1d}
+
+/* Signal tiles: tone at a glance */
+.cl-mini{grid-template-columns:repeat(5,minmax(0,1fr))}
+.cl-mini>*{position:relative;border:1px solid #dcece8;border-radius:12px;padding:12px 12px 12px 15px;display:flex;flex-direction:column;gap:6px;min-width:0;background:#fff;overflow:hidden}
+.cl-mini>*::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:#cfe3dd}
+.cl-mini>[data-tone=good]::before{background:#10b981}
+.cl-mini>[data-tone=warn]::before{background:#f59e0b}
+.cl-mini>[data-tone=bad]::before{background:#ef4444}
+.cl-mini>[data-tone=warn] b{color:#92400e}
+.cl-mini>[data-tone=bad] b{color:#b91c1c}
+.cl-mini>[data-tone=good] b{color:#065f46}
+.cl-mini-jump{text-decoration:none;color:inherit;transition:transform .2s ease,box-shadow .2s ease}
+.cl-mini-jump:hover{transform:translateY(-2px);box-shadow:0 14px 26px -20px rgba(6,72,63,.6)}
+.cl-mini-jump b::after{content:" ↓";font-weight:700}
+.cl-mini-jump:focus-visible{outline:3px solid #14b8a6;outline-offset:2px}
+
+/* Decision cards: colored edge by tone */
+.cl-alerts>button{position:relative;padding-left:16px;overflow:hidden;transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease;background:#fff}
+.cl-alerts>button::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:#94a3b8}
+.cl-alerts>button[data-tone=good]::before{background:#10b981}
+.cl-alerts>button[data-tone=warn]::before{background:#f59e0b}
+.cl-alerts>button[data-tone=bad]::before{background:#ef4444}
+.cl-alerts>button[data-tone=info]::before{background:#0ea5e9}
+.cl-alerts>button:hover{transform:translateY(-2px);box-shadow:0 16px 28px -22px rgba(6,72,63,.6)}
+
+/* Chart: bars grow when seen (in step with the count-up), gradient today, soft selection */
+.cl-bars i{transform-origin:bottom;background:linear-gradient(180deg,#19a58d,#0b6f60)}
+.cl-bars .cl-prev{background:linear-gradient(180deg,#c6d3cf,#a3b5b0)}
+.cl-chart[data-grow="0"] .cl-bars i{transform:scaleY(0)}
+.cl-chart[data-grow="1"] .cl-bars i{animation:cl-grow .8s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0) * 28ms)}
+@keyframes cl-grow{from{transform:scaleY(0)}}
+.cl-slot{transition:background .2s ease,border-color .2s ease,color .2s ease}
+.cl-slot:not(:disabled):hover{background:#f1f9f6}
+.cl-slot.selected{box-shadow:0 10px 22px -16px rgba(6,72,63,.7)}
+.cl-slot.selected .cl-bars i:not(.cl-prev){background:linear-gradient(180deg,#2dd4bf,#0b6f60)}
+.cl-readout{gap:8px}
+.cl-readout>*{background:#fff;border:1px solid #d8e9e4;border-radius:999px;padding:4px 10px}
+.cl-readout>b{background:#0b4a43;border-color:#0b4a43;color:#fff}
+
+/* Table: ROAS chip by tone, gentle row hover */
+.cl-roas{display:inline-block;padding:3px 8px;border-radius:999px;background:#eef4f2;color:#21473d}
+.cl-roas[data-tone=good]{background:#dcf5ea;color:#065f46}
+.cl-roas[data-tone=warn]{background:#fef3c7;color:#92400e}
+.cl-roas[data-tone=bad]{background:#fee2e2;color:#991b1b}
+.cl-table tbody tr{transition:background .15s ease}
+.cl-table tbody tr:hover{background:#f6fbf9}
+.cl-budget i{transform-origin:left;animation:cl-grow-x .9s cubic-bezier(.2,.8,.2,1) both}
+@keyframes cl-grow-x{from{transform:scaleX(0)}}
+
+/* Loading skeleton */
+.cl-skel{display:grid;gap:12px}
+.cl-skel-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.cl-skel :is(.cl-skel-box,.cl-skel-chart,.cl-skel-line){display:block;border-radius:14px;background:linear-gradient(90deg,#e7f1ee 25%,#f5faf8 45%,#e7f1ee 65%);background-size:200% 100%;animation:cl-shine 1.3s linear infinite}
+.cl-skel-box{height:108px}.cl-skel-chart{height:230px}.cl-skel-line{height:14px;width:70%}.cl-skel-line.short{width:40%}
+@keyframes cl-shine{to{background-position:-200% 0}}
+
+@media(max-width:1180px){.cl-mini{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:950px){.cl-mini{grid-template-columns:repeat(2,minmax(0,1fr))}.cl-mini>:last-child{grid-column:1/-1}.cl-skel-row{grid-template-columns:repeat(2,minmax(0,1fr))}.cl-table tbody tr:hover{background:transparent}}
+@media(prefers-reduced-motion:reduce){.cl-hero::before,.cl-live-dot::after{animation:none!important}.cl-chart[data-grow] .cl-bars i{transform:none!important;animation:none!important}.cl-budget i{animation:none!important}.cl-kpi:hover,.cl-mini-jump:hover,.cl-alerts>button:hover{transform:none}}
+
+/* Readable hero: deeper gradient so white text keeps 4.5:1 across the whole band */
+.cl-hero{background:linear-gradient(115deg,#053f3b,#0a5c52 62%,#0d6b5f)}
+.cl-live{background:rgba(0,0,0,.24)}
+.cl-live[data-on]{background:rgba(0,0,0,.28)}
+/* Touch screens: every control at least 44 x 44 px */
+@media(max-width:1023.98px){
+ .cl-root .hp-seg__opt{min-height:44px}
+ .cl-jump{display:inline-flex;align-items:center;min-height:44px}
+ .cl-root .cl-kpi .hp-rp{display:inline-flex;align-items:center;min-height:44px}
+ .cl-chart{grid-template-columns:repeat(24,44px)}
+ .cl-playbook a{display:inline-flex;align-items:center;min-height:44px;padding:0 2px}
+}
+.cl-summary-head :is(.hp-badge--snapshot,.hp-badge--stale){color:#8a4b06}
+.cl-kpi.is-key .cl-vs{background:rgba(0,0,0,.2)}
