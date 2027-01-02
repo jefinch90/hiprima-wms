@@ -1,0 +1,12 @@
+.prod-po-link{display:block;min-width:0;text-align:left;color:#164e46;font-size:11px;line-height:1.45;margin-top:4px}
+.prod-po-link summary,.prod-po-link button{min-height:44px;display:flex;align-items:center;gap:5px;cursor:pointer;font-weight:700;color:#0e6256}
+.prod-po-link summary::marker{color:#0e6256}
+.prod-po-link-list{display:grid;gap:6px;padding:6px;border:1px solid #a7d3c8;border-radius:9px;background:#f0faf7;min-width:140px;overflow-wrap:anywhere}
+.prod-po-link-list a{display:flex;align-items:center;min-height:44px;font-weight:700;text-decoration:underline;color:#075c50}
+.prod-po-link-list p{margin:0}.prod-po-link-status{font-size:10px;color:#475569;display:block}.prod-po-link-warning{display:block;color:#92400e;font-weight:600}
+.prod-risk{display:inline-flex;align-items:center;gap:4px;border:1px solid #cbd5e1;border-radius:999px;padding:4px 8px;font-size:11px;font-weight:650;color:#475569;background:#f8fafc;max-width:100%;white-space:normal}
+.prod-risk-zero{color:#991b1b;background:#fef2f2;border-color:#fca5a5}
+.prod-risk-risk{color:#92400e;background:#fffbeb;border-color:#fbbf24}
+.prod-risk-safe{color:#166534;background:#f0fdf4;border-color:#86efac}
+.prod-risk-list{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.prod-risk-detail{display:block;max-width:100%;font-size:11px;color:#475569;margin-top:6px;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:no-preference){.prod-po-link-list,.prod-risk-list{animation:prod-link-reveal 160ms ease-out}@keyframes prod-link-reveal{from{opacity:.55;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}}
