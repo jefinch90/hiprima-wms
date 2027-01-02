@@ -102,6 +102,7 @@
 .growth-root .gr-plot-scroll{overflow:visible;padding-top:4px}
 .growth-root .gr-plot-scroll.is-few .gr-bars{max-width:220px}
 .growth-root .gr-fest{position:absolute;top:0;bottom:28px;z-index:0;border-radius:10px;background:repeating-linear-gradient(135deg,#fdf1dc 0 6px,#fff8ea 6px 12px);pointer-events:none}
+.growth-root .gr-fest.is-alt{background:repeating-linear-gradient(135deg,#fbe6c4 0 6px,#fdf1dc 6px 12px)}
 .growth-root .gr-fest span{position:absolute;left:4px;right:4px;bottom:6px;text-align:center;font-size:11px;font-weight:700;color:var(--warn);line-height:1.2}
 .growth-root .gr-month{position:relative;z-index:1}
 .growth-root .gr-mlist{display:none}
