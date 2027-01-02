@@ -15,7 +15,7 @@ import {deriveEta,validIso,derivePoPriority,deriveArrival,isPriorityEligible,nee
 import "./eta-tracking.css";
 import "../production-ui.css";
 import "../../stock-movement/stock-fx.css";
-import { StockFx } from "../../stock-movement/StockFx";
+import { StockFx, FxNum } from "../../stock-movement/StockFx";
 
 
 type Vendor = { id: string; vendor_name: string };
@@ -127,9 +127,9 @@ function EtaPriorityCoverage({counts,total}:{counts:number[];total:number}){
   return <div className="eta-priority-coverage" ref={ref}><div className="eta-track" role="img" aria-label={priorityKeys.map((key,i)=>priorityMeta[key].label+": "+money(counts[i])+" pcs").join(", ")}>{values.map((v,i)=><span key={priorityKeys[i]} className={"eta-seg eta-p-"+priorityKeys[i].toLowerCase()} style={{width:denom>0?`${Math.max(0,v)/denom*100}%`:"0%"}}/>)}</div><div className="eta-legend">{priorityKeys.map((key,i)=><span key={key}><i className={"eta-p-"+key.toLowerCase()}/><b>{money(Math.round(values[i]))}</b> {priorityMeta[key].label.toLowerCase()}</span>)}</div></div>
 }
 function EtaActionCard({priority,qty,vendors,onSelect}:{priority:PriorityKey;qty:number;vendors:[string,number][];onSelect:()=>void}){
-  const ref=useRef<HTMLElement>(null),meta=priorityMeta[priority];
+  const ref=useRef<HTMLElement>(null),animated=useCountUp(qty,ref,850),meta=priorityMeta[priority];
   const vendor=vendors.length===1?vendors[0][0]:vendors.length>1?`${vendors.length} vendor`:"Tidak ada PO";
-  return <article ref={ref} className={"eta-action eta-p-"+priority.toLowerCase()}><div className="eta-action-badge">{priority} · {meta.actionLabel}</div><h4>{vendor}{qty>0&&<> · <span>{money(qty)} pcs</span></>}</h4><p>{qty>0?meta.description:"Tidak ada sisa PO pada prioritas ini."}</p>{vendors.length>1&&<small>Terbanyak: {vendors[0][0]} · {money(vendors[0][1])} pcs</small>}<button type="button" className="eta-action-button" disabled={!qty} onClick={onSelect}>{meta.action} <Icon name="arrowRight" size={15}/></button></article>
+  return <article ref={ref} className={"eta-action eta-p-"+priority.toLowerCase()}><div className="eta-action-badge">{priority} · {meta.actionLabel}</div><h4>{vendor}{qty>0&&<> · <span>{money(Math.round(animated??0))} pcs</span></>}</h4><p>{qty>0?meta.description:"Tidak ada sisa PO pada prioritas ini."}</p>{vendors.length>1&&<small>Terbanyak: {vendors[0][0]} · {money(vendors[0][1])} pcs</small>}<button type="button" className="eta-action-button" disabled={!qty} onClick={onSelect}>{meta.action} <Icon name="arrowRight" size={15}/></button></article>
 }
 function EtaDateCell({e}:{e:EtaResult}){
   return <div className="eta-date-cell"><strong>{fmtEta(e.baseline)}</strong><small>{e.source==="product"?"PO + lead time produk":e.source==="vendor"?"Median vendor · estimasi":"Lead time belum tersedia"}</small></div>
@@ -936,7 +936,7 @@ const poVendorName=(vendorId:string)=>vendors.find(v=>v.id===vendorId)?.vendor_n
                 <span className="mx-2 text-slate-300">|</span><b>ETA:</b> {selectedOrder.eta_date||"Belum ditetapkan"}
               </div>
               <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                {[["Item SKU",selectedLines.length],["Qty Dipesan",selectedOrdered],["Diterima",selectedReceived],["Belum Datang",selectedRemaining]].map(([label,value])=><div key={String(label)} className="rounded-xl border border-slate-200 p-3"><p className="text-xs text-slate-500">{label}</p><p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{money(Number(value))}</p></div>)}
+                {[["Item SKU",selectedLines.length],["Qty Dipesan",selectedOrdered],["Diterima",selectedReceived],["Belum Datang",selectedRemaining]].map(([label,value])=><div key={String(label)} className="rounded-xl border border-slate-200 p-3"><p className="text-xs text-slate-500">{label}</p><p className="mt-1 text-xl font-bold tabular-nums text-slate-900"><FxNum value={Number(value)} format={money} memKey={"po:"+selectedOrder.id+":"+label}/></p></div>)}
               </div>
 
               {selectedEtaMode==="auto"&&<p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">ETA dihitung otomatis dari waktu tunggu per SKU dan vendor yang tercatat saat PO dibuat. ETA PO mengikuti tanggal item yang paling akhir.</p>}

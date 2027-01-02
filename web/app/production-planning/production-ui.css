@@ -47,3 +47,5 @@
 .pp-steps > li[data-state="cancelled"] > b { border-color: #c54849; background: #fce8e7; color: #922d2e; }
 .pp-steps > li[data-state="warn"] { color: #805316; }
 .pp-steps > li[data-state="warn"] > b { border-color: #d99a31; background: #fff0d5; color: #805316; }
+.pp-steps-mix { margin: -4px 0 6px; font-size: 12px; font-weight: 600; color: #36554a; }
+.pp-steps-mix.has-cancel { color: #805316; }

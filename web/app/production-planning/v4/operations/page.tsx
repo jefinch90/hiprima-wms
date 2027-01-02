@@ -7,7 +7,7 @@ import { createClient } from "@/utils/supabase/client";
 import {WmsActionIcon} from "@/components/wms/SearchControls";
 import "../../production-ui.css";
 import "../../../stock-movement/stock-fx.css";
-import { StockFx } from "../../../stock-movement/StockFx";
+import { StockFx, FxNum } from "../../../stock-movement/StockFx";
 
 
 type WorkflowStatus = {
@@ -874,9 +874,12 @@ export default function ProductionOperationsPage() {
                   const unknown=live.some(o=>!["DRAFT","FINAL","CLOSED"].includes(o.status));
                   const at=pending?1:!made.length?2:allCancelled||unknown||live.some(o=>o.status==="DRAFT")?3:4;
                   const labels=["Setujui","Buat PO draf",allCancelled?"PO dibatalkan":unknown?"Periksa status PO":"Finalkan PO"];
-                  return <ol className="pp-steps" aria-label="Langkah persetujuan">{labels.map((label,i)=>{const state=i+1<at?"done":i+1===at?(i===2&&allCancelled?"cancelled":i===2&&unknown?"warn":"current"):"todo";return <li key={i} data-state={state} aria-current={i+1===at?"step":undefined}><b aria-hidden="true">{state==="done"?"✓":state==="cancelled"?"×":state==="warn"?"!":i+1}</b><span>{label}</span></li>;})}</ol>;})()}
+                  const statusNames:Record<string,string>={DRAFT:"draf",FINAL:"Final",CLOSED:"selesai",CANCELLED:"dibatalkan"};
+                  const counts=made.reduce<Record<string,number>>((acc,o)=>{const key=statusNames[o.status]?o.status:"OTHER";acc[key]=(acc[key]??0)+1;return acc;},{});
+                  const mix=["FINAL","CLOSED","DRAFT","CANCELLED","OTHER"].filter(k=>counts[k]).map(k=>counts[k]+" "+(statusNames[k]??"status lain"));
+                  return <><ol className="pp-steps" aria-label="Langkah persetujuan">{labels.map((label,i)=>{const state=i+1<at?"done":i+1===at?(i===2&&allCancelled?"cancelled":i===2&&unknown?"warn":"current"):"todo";return <li key={i} data-state={state} aria-current={i+1===at?"step":undefined}><b aria-hidden="true">{state==="done"?"✓":state==="cancelled"?"×":state==="warn"?"!":i+1}</b><span>{label}</span></li>;})}</ol>{made.length>0&&(made.length>1||counts.CANCELLED)?<p className={"pp-steps-mix"+(counts.CANCELLED?" has-cancel":"")}>PO hasil konversi: {mix.join(" · ")}</p>:null}</>;})()}
                 {summary ? <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3"><p className="text-xs text-slate-600">Jumlah usulan</p><p className="mt-1 text-lg font-bold tabular-nums text-slate-900">{summary.quantity==null?"—":money(summary.quantity)+" pcs"}</p><p className="text-xs text-slate-500">{summary.skuCount} SKU</p></div>
+                  <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3"><p className="text-xs text-slate-600">Jumlah usulan</p><p className="mt-1 text-lg font-bold tabular-nums text-slate-900">{summary.quantity==null?"—":<><FxNum value={summary.quantity} format={n=>money(n)} memKey={"appr:"+approval.id+":qty"}/> pcs</>}</p><p className="text-xs text-slate-500">{summary.skuCount} SKU</p></div>
                   <div className="order-3 col-span-2 min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:order-none sm:col-span-1"><p className="text-xs text-slate-600">Vendor</p><p className="mt-1 break-words text-sm font-bold text-slate-900">{[...new Set(vendorNames)].join(" · ")||"—"}</p></div>
                   <div className="min-w-0 rounded-xl border border-teal-200 bg-teal-50 p-3"><p className="text-xs text-teal-800">Estimasi nilai PO</p><p className="mt-1 break-words text-base font-bold tabular-nums text-teal-900 sm:text-lg">{summary.value==null?"Tidak tersedia":"Rp"+money(summary.value)}</p><p className="text-xs text-teal-700">Qty × harga vendor snapshot</p></div>
                 </div> : <p className="rounded-lg bg-slate-50 p-2 text-xs text-slate-600">{summaryUnavailable||summary===null?"Ringkasan tidak tersedia. Buka detail persetujuan.":"Memuat ringkasan permintaan…"}</p>}
