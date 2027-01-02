@@ -122,6 +122,9 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   "Warehouse Intelligence": PackageSearch,
   "Perencanaan Produksi": Factory,
   "Rencana Produksi": Factory,
+  "Prioritas": Factory,
+  "Usulan": ClipboardCheck,
+  "PO & Pantau": ShoppingCart,
   "Draft Produksi": ClipboardCheck,
   "Persetujuan": ClipboardCheck,
   "Review & Persetujuan": ClipboardCheck,
@@ -417,12 +420,28 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
       visible: canAccessProductionPlanning,
       children: [
         {
-          label: "Rencana Produksi",
+          label: "Prioritas",
           href: "/production-planning/v4/",
           exact: true,
-          activePaths:["/production-planning/v4/review/","/production-planning/v4/operations/","/production-planning/orders/","/production-planning/v4/po-preview/"],
           visible: true,
           simulation: true,
+        },
+        {
+          label: "Usulan",
+          href: "/production-planning/v4/review/",
+          activePaths:["/production-planning/v4/po-preview/"],
+          visible: true,
+          simulation: true,
+        },
+        {
+          label: "Persetujuan",
+          href: "/production-planning/v4/operations/",
+          visible: true,
+        },
+        {
+          label: "PO & Pantau",
+          href: "/production-planning/orders/",
+          visible: true,
         },
         {
           label: "Kelola Vendor",

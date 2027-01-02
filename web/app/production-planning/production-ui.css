@@ -49,3 +49,68 @@
 .pp-steps > li[data-state="warn"] > b { border-color: #d99a31; background: #fff0d5; color: #805316; }
 .pp-steps-mix { margin: -4px 0 6px; font-size: 12px; font-weight: 600; color: #36554a; }
 .pp-steps-mix.has-cancel { color: #805316; }
+
+/* Stage bar (ProductionFlowNav) */
+.pp-flow { min-width: 0; background: #fff; border: 1px solid #dce9e1; border-radius: 16px; padding: 6px; box-shadow: 0 2px 10px #173c3508; }
+.pp-flow ol { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.pp-flow li { min-width: 0; }
+.pp-flow a { display: flex; align-items: center; gap: 9px; min-height: 48px; padding: 6px 10px; border-radius: 11px; color: #35584e; text-decoration: none; transition: background-color .18s ease, color .18s ease; }
+.pp-flow a:hover { background: #eef7f2; }
+.pp-flow a:focus-visible { outline: 3px solid #3b9f88; outline-offset: 2px; }
+.pp-flow a b { flex: none; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: #e6f2ec; color: #165c4c; font-size: 12px; font-weight: 800; }
+.pp-flow-text { min-width: 0; display: grid; }
+.pp-flow-text strong { font-size: 13px; font-weight: 750; line-height: 1.25; overflow-wrap: anywhere; }
+.pp-flow-text small { font-size: 11px; color: #6b847c; line-height: 1.3; overflow-wrap: anywhere; }
+.pp-flow a.is-on { background: linear-gradient(135deg, #114a50, #08796e); color: #fff; box-shadow: 0 4px 12px #0e695630; }
+.pp-flow a.is-on b { background: #ffffff2e; color: #fff; }
+.pp-flow a.is-on small { color: #d6f4ea; }
+@media (max-width: 720px) {
+  .pp-flow ol { grid-template-columns: repeat(4, auto); justify-content: space-between; }
+  .pp-flow a { min-height: 44px; padding: 6px 8px; gap: 6px; }
+  .pp-flow-text small { display: none; }
+  .pp-flow a:not(.is-on) .pp-flow-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .pp-flow li:has(a.is-on) { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .pp-flow a { transition: none; } }
+
+/* Compact info line (Prioritas) */
+.pp-info { display: flex; align-items: flex-start; gap: 10px; background: #fff; border: 1px solid #dce9e1; border-radius: 14px; padding: 10px 14px; font-size: 12.5px; color: #36554a; min-width: 0; }
+.pp-info > i { flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: #d99a31; }
+.pp-info details { min-width: 0; flex: 1; }
+.pp-info summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 28px; }
+.pp-info summary::-webkit-details-marker { display: none; }
+.pp-info summary em { font-style: normal; margin-left: auto; color: #0e6956; font-weight: 700; }
+.pp-info details[open] summary em::after { content: " ▲"; }
+.pp-info details:not([open]) summary em::after { content: " ▼"; }
+.pp-info-body { display: grid; gap: 6px; padding-top: 8px; line-height: 1.5; }
+
+/* Usulan (review): keep room for the fixed action panel under the sfx padding */
+.pp-root.pp-review { padding-bottom: 16rem !important; }
+@media (min-width: 768px) { .pp-root.pp-review { padding-bottom: 11rem !important; } }
+
+/* Usulan table becomes SKU cards on phones (no horizontal scrolling) */
+@media (max-width: 720px) {
+  .pp-root .pp-scrollhint { display: none; }
+  .pp-root table.pp-cards { min-width: 0 !important; display: block; border-spacing: 0; }
+  .pp-root table.pp-cards thead { display: none; }
+  .pp-root table.pp-cards tbody { display: grid; gap: 10px; padding: 10px; }
+  .pp-root table.pp-cards tbody tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 10px; border: 1px solid #dce9e1; border-radius: 14px; padding: 12px; background: #fff; }
+  .pp-root table.pp-cards tbody td { display: block; padding: 0 !important; min-width: 0 !important; position: static !important; box-shadow: none !important; text-align: left !important; }
+  .pp-root table.pp-cards tbody td::before { display: block; font-size: 11px; font-weight: 600; color: #60796f; margin-bottom: 2px; }
+  .pp-root table.pp-cards tbody td:nth-child(1) { grid-column: 1 / -1; }
+  .pp-root table.pp-cards tbody td:nth-child(2) { grid-column: 1 / -1; }
+  .pp-root table.pp-cards tbody td:nth-child(2)::before { content: "Vendor"; }
+  .pp-root table.pp-cards tbody td:nth-child(3)::before { content: "Stok"; }
+  .pp-root table.pp-cards tbody td:nth-child(4)::before { content: "Incoming"; }
+  .pp-root table.pp-cards tbody td:nth-child(5)::before { content: "Target"; }
+  .pp-root table.pp-cards tbody td:nth-child(6)::before { content: "Kebutuhan"; }
+  .pp-root table.pp-cards tbody td:nth-child(7) { grid-column: 1 / 3; }
+  .pp-root table.pp-cards tbody td:nth-child(7)::before { content: "Keputusan"; }
+  .pp-root table.pp-cards tbody td:nth-child(8) { grid-column: 3 / -1; }
+  .pp-root table.pp-cards tbody td:nth-child(8)::before { content: "Qty usulan"; }
+  .pp-root table.pp-cards tbody td:nth-child(9) { grid-column: 1 / -1; }
+  .pp-root table.pp-cards tbody td:nth-child(9)::before { content: "Catatan SKU"; }
+  .pp-root table.pp-cards tbody td:nth-child(10) { grid-column: 1 / 3; align-self: center; }
+  .pp-root table.pp-cards tbody td:nth-child(11) { grid-column: 3 / -1; }
+  .pp-root table.pp-cards tbody td :is(select, input, button) { width: 100%; min-height: 44px; }
+}
