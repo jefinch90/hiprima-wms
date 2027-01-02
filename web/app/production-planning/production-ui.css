@@ -24,7 +24,7 @@
 .pp-origin-unknown { background: #fce8e7; color: #922d2e; }
 
 /* Approval stepper (Persetujuan) */
-.pp-steps { display: flex; align-items: center; gap: 0; margin: 4px 0 2px; min-width: 0; }
+.pp-steps { display: flex; align-items: center; gap: 0; margin: 6px 0 8px; padding: 0; min-width: 0; }
 .pp-steps > li { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; font-weight: 700; color: #6b847c; list-style: none; }
 .pp-steps > li > b { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; border: 2px solid #cfe1d8; background: #fff; font-size: 11px; }
 .pp-steps > li::after { content: ""; flex: 1; height: 2px; background: #d6e6de; margin: 0 8px; min-width: 8px; }
@@ -43,3 +43,7 @@
 @keyframes pp-pop { from { opacity: 0; transform: translateY(6px) scale(.98); } }
 
 @media (prefers-reduced-motion: reduce) { .pp-confirm { animation: none !important; } }
+.pp-steps > li[data-state="cancelled"] { color: #922d2e; }
+.pp-steps > li[data-state="cancelled"] > b { border-color: #c54849; background: #fce8e7; color: #922d2e; }
+.pp-steps > li[data-state="warn"] { color: #805316; }
+.pp-steps > li[data-state="warn"] > b { border-color: #d99a31; background: #fff0d5; color: #805316; }
