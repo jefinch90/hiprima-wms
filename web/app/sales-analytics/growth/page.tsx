@@ -117,7 +117,10 @@ export default function GrowthPage(){
  const weakest=(h?.products??[]).filter(x=>x.h2Growth!=null).sort((a,b)=>a.h2Growth!-b.h2Growth!)[0]??null;
  const returnRate=h&&h.units.sold>0?h.units.returned/h.units.sold*100:null;
  // Hari berlalu (kalender) berbeda dari hari tersedia (cakupan sumber yang lengkap di semua sumber).
- const availDays=now?Math.min(now.product_covered?.length??0,now.marketplace?.covered?.length??0,now.marketplace?.legacy_covered?.length??0):0;
+ // Irisan tanggal unik ketiga sumber di dalam periode now.from..now.to (bukan jumlah terkecil).
+ const availDays=useMemo(()=>{if(!now)return 0;const inP=(d:string)=>d>=now.from&&d<=now.to;
+  const sets=[now.product_covered,now.marketplace?.covered,now.marketplace?.legacy_covered].map(a=>new Set((a??[]).map(d=>String(d).slice(0,10)).filter(inP)));
+  let n=0;for(const d of sets[0])if(sets[1].has(d)&&sets[2].has(d))n++;return n},[now]);
  const enoughDays=actualComplete&&availDays>=MIN_DAYS;
  const band2027=festiveBand(h,ranges.year);
  const shopeeH=h?.h1Channel.find(x=>/shopee/i.test(x.label))??null;
