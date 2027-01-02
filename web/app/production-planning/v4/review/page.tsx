@@ -231,6 +231,19 @@ function workspaceFresh(p:WorkspacePayload,all:PlanningItem[]):Record<string,Edi
 }
 
 export default function ProductionReviewV42() {
+  // Keep a focused field above the fixed action panel (Tab / auto-scroll). Presentation only.
+  const actionPanelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const panel = actionPanelRef.current, root = document.documentElement;
+    if (!panel) return;
+    const apply = () => { const h = Math.ceil(panel.getBoundingClientRect().height); root.style.setProperty("scroll-padding-bottom", `${h + 12}px`); root.style.setProperty("--pp-panel-h", `${h}px`); };
+    apply();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(apply);
+    observer?.observe(panel);
+    window.addEventListener("resize", apply);
+    return () => { observer?.disconnect(); window.removeEventListener("resize", apply); root.style.removeProperty("scroll-padding-bottom"); root.style.removeProperty("--pp-panel-h"); };
+  }, []);
+
   const [r10Freeze,setR10Freeze]=useState(true);
 
   const [items, setItems] = useState<PlanningItem[]>([]);
@@ -1471,7 +1484,7 @@ export default function ProductionReviewV42() {
         </section>
 
         {/* V42E_FLOATING_ACTIONS */}
-        <div className="fixed inset-x-0 bottom-0 z-50 max-h-[40vh] min-w-0 overflow-x-hidden overflow-y-auto border-t border-slate-300 bg-white px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-2xl lg:left-[var(--wms-sidebar-track-width)]">
+        <div ref={actionPanelRef} data-pp-action-panel="" className="fixed inset-x-0 bottom-0 z-50 max-h-[40vh] min-w-0 overflow-x-hidden overflow-y-auto border-t border-slate-300 bg-white px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-2xl lg:left-[var(--wms-sidebar-track-width)]">
           <div className="mx-auto w-full min-w-0 max-w-[1600px]">
           <div className="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-2">
             <div>

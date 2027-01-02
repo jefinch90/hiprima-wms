@@ -114,3 +114,12 @@
   .pp-root table.pp-cards tbody td:nth-child(11) { grid-column: 3 / -1; }
   .pp-root table.pp-cards tbody td :is(select, input, button) { width: 100%; min-height: 44px; }
 }
+
+/* Stage bar: every stage link is at least 44 x 44 px on phones */
+@media (max-width: 720px) { .pp-flow a { min-width: 44px; justify-content: center; } }
+
+/* Usulan: focused fields stay above the fixed action panel (fallback when the panel height is not measured) */
+html:has(main.pp-review) { scroll-padding-bottom: calc(40vh + 12px); }
+main.pp-review :is(input, select, textarea, button) { scroll-margin-bottom: 12px; }
+/* Back-to-top button sits above the fixed action panel on Usulan */
+main.pp-review .sfx-totop { bottom: calc(var(--pp-panel-h, 40vh) + 14px) !important; }
