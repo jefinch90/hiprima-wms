@@ -8,6 +8,9 @@ import Link from "next/link";
 import SimulationApprovalPanel from "./SimulationApprovalPanel";
 import { createClient } from "@/utils/supabase/client";
 import {WmsSearchField} from "@/components/wms/SearchControls";
+import "../../production-ui.css";
+import "../../../stock-movement/stock-fx.css";
+import { StockFx } from "../../../stock-movement/StockFx";
 
 
 type Decision = "PROPOSE" | "HOLD" | "EXCLUDE";
@@ -228,6 +231,19 @@ function workspaceFresh(p:WorkspacePayload,all:PlanningItem[]):Record<string,Edi
 }
 
 export default function ProductionReviewV42() {
+  // Keep a focused field above the fixed action panel (Tab / auto-scroll). Presentation only.
+  const actionPanelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const panel = actionPanelRef.current, root = document.documentElement;
+    if (!panel) return;
+    const apply = () => { const h = Math.ceil(panel.getBoundingClientRect().height); root.style.setProperty("scroll-padding-bottom", `${h + 12}px`); root.style.setProperty("--pp-panel-h", `${h}px`); };
+    apply();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(apply);
+    observer?.observe(panel);
+    window.addEventListener("resize", apply);
+    return () => { observer?.disconnect(); window.removeEventListener("resize", apply); root.style.removeProperty("scroll-padding-bottom"); root.style.removeProperty("--pp-panel-h"); };
+  }, []);
+
   const [r10Freeze,setR10Freeze]=useState(true);
 
   const [items, setItems] = useState<PlanningItem[]>([]);
@@ -1270,26 +1286,27 @@ export default function ProductionReviewV42() {
     if(el){el.focus({preventScroll:true});el.scrollIntoView({block:"start",behavior:"auto"});}
   },[loading,complete,workspaceImportedOnly]);
   return (
-    <main data-wms-module="production" className="w-full min-w-0 max-w-full overflow-x-clip px-4 pt-6 pb-64 md:px-8 md:pb-44">
-      <div className="mx-auto flex max-w-[1600px] min-w-0 flex-col gap-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+    <main data-wms-module="production" className="pp-root pp-review sfx-root w-full min-w-0 max-w-full overflow-x-clip px-4 pt-6 pb-64 md:px-8 md:pb-44">
+      <StockFx/>
+      <div className="sfx-stagger mx-auto flex max-w-[1600px] min-w-0 flex-col gap-5">
+        <div className="sfx-band flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-sm text-slate-500">
-              HI.PRIMA WMS / PERENCANAAN PRODUKSI CERDAS
+            <p data-wms-hero-copy="" className="sfx-hide-scrolled text-sm text-slate-500">
+              PERENCANAAN PRODUKSI · TAHAP 2
             </p>
             <h1 data-wms-page-title="" className="mt-1 text-2xl font-bold text-slate-900">
-              Draf Produksi
+              Usulan Produksi
             </h1>
-            <p className="mt-2 text-sm text-slate-600">
-              Tahap Draft: pilih SKU, revisi jumlah, dan simpan keputusan.
+            <p className="sfx-hide-scrolled mt-2 text-sm text-slate-600">
+              Pilih SKU, periksa jumlah, simpan, lalu lanjutkan ke Persetujuan.
             </p>
           </div>
         </div>
         <ProductionFlowNav active="draft" dirty={dirty}/>
 
         <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-          <strong>TAHAP DRAF — APPROVAL BELUM AKTIF.</strong>
-          {" "}Simpan Draf tidak menambah stok, membuat PO,
+          <strong>TAHAP USULAN — BELUM PERSETUJUAN.</strong>
+          {" "}Menyimpan usulan tidak menambah stok, membuat PO,
           atau menyetujui produksi. Data penjualan perlu diperbarui,
           MOQ perlu divalidasi, dan incoming di luar simulasi
           harus direkonsiliasi sebelum pengajuan.
@@ -1334,7 +1351,7 @@ export default function ProductionReviewV42() {
         </div>
 
         <section className="rounded-xl border border-slate-200 bg-white p-4">
-          <h2 className="mb-3 font-bold">Draft Produksi</h2>
+          <h2 className="mb-3 font-bold">Usulan tersimpan</h2>
 
           <div className="flex flex-wrap items-center gap-3">
             <button
@@ -1467,7 +1484,7 @@ export default function ProductionReviewV42() {
         </section>
 
         {/* V42E_FLOATING_ACTIONS */}
-        <div className="fixed inset-x-0 bottom-0 z-50 max-h-[40vh] min-w-0 overflow-x-hidden overflow-y-auto border-t border-slate-300 bg-white px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-2xl lg:left-[var(--wms-sidebar-track-width)]">
+        <div ref={actionPanelRef} data-pp-action-panel="" className="fixed inset-x-0 bottom-0 z-50 max-h-[40vh] min-w-0 overflow-x-hidden overflow-y-auto border-t border-slate-300 bg-white px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-2xl lg:left-[var(--wms-sidebar-track-width)]">
           <div className="mx-auto w-full min-w-0 max-w-[1600px]">
           <div className="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-2">
             <div>
@@ -1671,9 +1688,10 @@ export default function ProductionReviewV42() {
               }}/>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 border-b border-slate-200 px-3 py-1.5 text-xs text-slate-600"><span className="mr-auto">Geser tabel mendatar untuk melihat semua kolom.</span><button type="button" aria-pressed={r10Freeze} onClick={()=>setR10Freeze(v=>!v)} className={"rounded-md border px-2 py-1.5 font-medium "+(r10Freeze?"border-teal-700 bg-teal-50 text-teal-800":"border-slate-200 bg-white text-slate-600")}>{r10Freeze?"Lepas kunci produk":"Kunci produk"}</button><button type="button" onClick={()=>document.getElementById("r10-review-table")?.scrollTo({left:0})} className="rounded-md border border-slate-200 bg-white px-2 py-1.5 font-medium text-teal-800">Ke awal tabel</button></div>
-<div id="r10-review-table" tabIndex={0} aria-label="Tabel Draft Produksi, dapat digeser" className="max-w-full overflow-x-auto">
-            <table className="w-full min-w-[1280px] text-left text-[13px] border-separate border-spacing-0">
+          <div className="pp-scrollhint flex flex-wrap items-center justify-end gap-2 border-b border-slate-200 px-3 py-1.5 text-xs text-slate-600"><span className="mr-auto">Geser tabel mendatar untuk melihat semua kolom.</span><button type="button" aria-pressed={r10Freeze} onClick={()=>setR10Freeze(v=>!v)} className={"rounded-md border px-2 py-1.5 font-medium "+(r10Freeze?"border-teal-700 bg-teal-50 text-teal-800":"border-slate-200 bg-white text-slate-600")}>{r10Freeze?"Lepas kunci produk":"Kunci produk"}</button><button type="button" onClick={()=>document.getElementById("r10-review-table")?.scrollTo({left:0})} className="rounded-md border border-slate-200 bg-white px-2 py-1.5 font-medium text-teal-800">Ke awal tabel</button></div>
+{loading&&!shown.length&&<div className="pp-skel-card m-3" role="status"><span className="sr-only">Memuat usulan…</span>{[0,1,2,3,4].map(i=><div key={i} className="pp-skel-row"><span className="sfx-skel" style={{width:"38%"}}/><span className="sfx-skel" style={{width:"14%"}}/></div>)}</div>}
+<div id="r10-review-table" tabIndex={0} aria-label="Tabel usulan produksi" className="max-w-full overflow-x-auto">
+            <table className="pp-cards w-full min-w-[1280px] text-left text-[13px] border-separate border-spacing-0">
               <thead className="bg-slate-50">
                 <tr>
                   {[
