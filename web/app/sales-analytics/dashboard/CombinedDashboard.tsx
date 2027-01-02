@@ -6,6 +6,7 @@ import "./performance.css";
 import "./combined.css";
 import "./marketplace-nav.css";
 import "./kpi.css";
+import "./raya-preorder.css";
 import "@/components/hiprima/styles/hiprima.css";
 import {Button,Card,Field,Rp,StateBlock} from "@/components/hiprima/components/primitives";
 import {Donut,StackedBars} from "@/components/hiprima/components/charts";
@@ -121,7 +122,7 @@ export function CombinedSummary({data,onSeller,onOperations,onHistorical}:{data:
  </div>
 }
 
-export default function CombinedDashboard({initialPeriod,onPeriodChange,onSeller,onOperations,onHistorical}:{initialPeriod:Period;onPeriodChange:(p:Period)=>void;onSeller:()=>void;onOperations:()=>void;onHistorical:()=>void}){
+export default function CombinedDashboard({initialPeriod,onPeriodChange,onSeller,onPreorder,onOperations,onHistorical}:{initialPeriod:Period;onPeriodChange:(p:Period)=>void;onSeller:()=>void;onPreorder?:()=>void;onOperations:()=>void;onHistorical:()=>void}){
  const db=useMemo(()=>createClient(),[]);const [period,setPeriod]=useState(initialPeriod),[data,setData]=useState<CombinedReport|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");const seq=useRef(0),yesterday=previousDay(todayWib());
  async function load(p=period){const n=++seq.current;setBusy(true);setError("");setData(null);try{if(!p.from||!p.to||p.to>yesterday||days(p)<1||days(p)>366)throw Error("Pilih periode lampau maksimal 366 hari.");const r=await db.rpc("wms_combined_sales_report_v3",{lo:p.from,hi:p.to});if(n!==seq.current)return;if(r.error||!Array.isArray(r.data?.channels))throw Error(r.error?.message||"Laporan gabungan belum tersedia");const report=r.data as CombinedReport;
   // Extra read only for this event KPI; failure does not hide company omzet.
@@ -139,9 +140,10 @@ export default function CombinedDashboard({initialPeriod,onPeriodChange,onSeller
    <div className="hp-band__title"><p className="hp-eyebrow">Sales intelligence</p><h1>Performa Penjualan</h1><p className="hp-band__lead">Satu acuan omzet lintas channel untuk evaluasi perusahaan.</p></div>
    <div className="hp-band__controls"><Button className="hp-magnetic" variant="onDark" icon="download" title="Unduh Excel" disabled={!data||busy} onClick={()=>void exportReport().catch(e=>setError(String(e)))}>Excel</Button></div>
   </div></header>
-  <nav className="hp-viewnav" aria-label="Tampilan penjualan">
+  <nav className={`hp-viewnav ${onPreorder?"raya-entry-nav":""}`} aria-label="Tampilan penjualan">
    <div className="hp-viewnav__item is-current" aria-current="page"><span className="hp-viewnav__ic"><Icon name="layers" size={18}/></span><span><b>Ringkasan Penjualan</b><small>Semua channel · satu omzet perusahaan</small></span></div>
    <button type="button" className="hp-viewnav__item hp-magnetic" onClick={onSeller}><span className="hp-viewnav__ic"><Icon name="store" size={18}/></span><span><b>Analisis Marketplace</b><small>Margin produk, strategi harga, Ads &amp; audit</small></span><Icon name="arrowRight" size={18}/></button>
+   {onPreorder&&<button type="button" className="hp-viewnav__item hp-magnetic" onClick={onPreorder}><span className="hp-viewnav__ic"><Icon name="tag" size={18}/></span><span><b>Pre-Order Raya</b><small>Website · pesanan dan kebutuhan per SKU</small></span><Icon name="arrowRight" size={18}/></button>}
   </nav>
   <form className="hp-period" onSubmit={e=>{e.preventDefault();void load()}}>
    <span className="hp-period__label"><Icon name="calendar" size={16}/>Periode</span>

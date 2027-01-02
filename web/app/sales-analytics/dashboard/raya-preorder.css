@@ -1,0 +1,33 @@
+.hp-viewnav.raya-entry-nav {grid-template-columns:repeat(3,minmax(0,1fr))}
+.hp-root.raya-root .hp-band__controls .hp-btn,.raya-root .hp-btn,.raya-root input,.raya-root select{min-height:44px}
+.raya-source{display:flex;align-items:center;justify-content:space-between;gap:14px;border:1px solid #bae1d6;background:linear-gradient(120deg,#e3f3ed,#f7fbf9);border-radius:18px;padding:16px;color:#24483e}
+.raya-source h2{font-size:20px;font-weight:750;margin:8px 0 3px}.raya-source p,.raya-source small{display:block;font-size:13px;color:#415e54}.raya-source strong{font-size:14px}
+.raya-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.raya-kpis .hp-card{min-height:120px;display:grid;align-content:start;gap:9px}.raya-kpi-label{display:flex;gap:7px;align-items:center;color:#405950;font-size:13px;font-weight:650}.raya-kpis strong,.raya-model-value strong{font-size:clamp(25px,3vw,36px);font-weight:780;line-height:1.12;color:#103f36;font-variant-numeric:tabular-nums}.raya-kpis em,.raya-model-value em{font-size:14px;font-style:normal;color:#46655b}.raya-kpis small,.raya-models small{color:#4a645b}.raya-kpis .raya-amount{background:#e3f5ed;border-color:#a8d8c7}
+.raya-tabs{display:flex;flex-wrap:wrap;gap:8px}.raya-models{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.raya-model-value{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}.raya-model-value b{font-size:18px;color:#105b49}
+.raya-share{height:10px;background:#e3ece8;border-radius:10px;overflow:hidden;margin:12px 0 8px}.raya-share i{height:100%;display:block;background:linear-gradient(90deg,#0c6a56,#58bda4);border-radius:10px}
+.raya-warning{display:flex;gap:8px;align-items:flex-start;padding:12px;border:1px solid #ecd6a8;background:#fff8e9;color:#76500e;border-radius:12px;margin-bottom:12px}.raya-warning svg{flex:none;margin-top:2px}
+.raya-filters{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px}.raya-filters label{display:grid;gap:5px;font-weight:650;font-size:13px;color:#29473d;min-width:0;flex:1 1 180px}.raya-filters input,.raya-filters select{border:1px solid #c2d6cd;border-radius:10px;background:#fff;color:#173e34;padding:8px 10px;width:100%}
+.raya-table{max-width:100%;overflow:hidden}.raya-table table{width:100%;border-collapse:collapse;font-size:14px;text-align:left}.raya-table th{background:#e9f3ee;color:#294b40;font-size:12px;padding:11px 10px}.raya-table td{padding:13px 10px;border-bottom:1px solid #e2ebe7;overflow-wrap:anywhere}.raya-table td small,.raya-order-head small,.raya-orders li small{display:block;color:#4a6359;font-size:12px;line-height:1.5}.raya-orders{display:grid;gap:12px}.raya-orders article{border:1px solid #d9e7e1;border-radius:14px;padding:13px}.raya-order-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}.raya-order-head strong{display:block;margin-top:5px;color:#234a3d}.raya-orders ul{margin-top:8px}.raya-orders li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;border-top:1px solid #e5eee9;padding:10px 0;overflow-wrap:anywhere}
+@media(max-width:1023px){.hp-viewnav.raya-entry-nav{grid-template-columns:1fr}.raya-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.raya-kpis strong{font-size:25px}.raya-source{align-items:flex-start;flex-direction:column}.raya-root .hp-band__controls{flex-wrap:wrap}.raya-root .hp-band__controls .hp-btn{min-width:44px}.raya-model-value b{font-size:15px}}
+@media(max-width:640px){.raya-models{grid-template-columns:1fr}.raya-table table,.raya-table tbody,.raya-table tr,.raya-table td{display:block}.raya-table thead{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}.raya-table tr{border:1px solid #d7e5de;border-radius:12px;padding:8px 12px;margin-bottom:9px}.raya-table td{display:grid;grid-template-columns:minmax(88px,.65fr) minmax(0,1fr);align-items:start;gap:9px;border:0;padding:6px 0}.raya-table td:before{content:attr(data-label);color:#48665a;font-size:12px;font-weight:650}.raya-table td:first-child small{grid-column:2}.raya-table .hp-badge{width:fit-content}.raya-orders li{grid-template-columns:minmax(0,1fr) auto}.raya-orders li>span:last-child{grid-column:2}.raya-kpis .hp-card{padding:12px;min-height:118px}.raya-kpis strong{font-size:22px}.raya-tabs .hp-btn{flex:1 1 100%;justify-content:center}.raya-kpi-label{font-size:12px}}
+@media(max-width:1023px){.raya-root .hp-rp[role="button"]{display:inline-flex;align-items:center;min-height:44px;min-width:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}.raya-root .raya-kpis .hp-rp.is-full{font-size:clamp(16px,5vw,24px)}}
+/* Keep the shared stage-1 hover without dark-on-dark KPI text. */
+.raya-root.hp-fx .raya-kpis .hp-tilt{background-image:radial-gradient(330px circle at var(--mx,-999px) var(--my,-999px),rgba(71,190,157,.17),transparent 60%)}
+@container hp (max-width:720px){
+ .raya-root .hp-band .hp-band__inner{flex-wrap:wrap;align-items:flex-start;gap:10px}
+ .raya-root .hp-band .hp-band__title{flex:1 1 100%;min-width:0}
+ .raya-root .hp-band .hp-band__controls{width:100%;flex:1 1 100%;gap:6px;flex-wrap:nowrap}
+ .raya-root .hp-band .hp-band__controls>.hp-btn{min-height:44px;flex:1 1 auto;padding:0 10px}
+ .raya-root.hp-scrolled .hp-band .hp-band__inner{flex-wrap:nowrap;align-items:center}
+ .raya-root.hp-scrolled .hp-band .hp-band__title{flex:1 1 0}
+ .raya-root.hp-scrolled .hp-band .hp-band__controls{width:auto;flex:none}
+ .raya-root.hp-scrolled .hp-band .hp-band__controls>.hp-btn{flex:none;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;justify-content:center}
+ .raya-root.hp-scrolled .hp-band .hp-band__controls>.hp-btn>span{display:none}
+}
+/* Reserve 2px for the shared 0.99-scale reveal so touch targets stay ≥44px while entering. */
+@media(max-width:1023px){
+ .raya-root .hp-btn,.raya-root input,.raya-root select,.raya-root .hp-rp[role="button"]{min-height:46px;min-width:46px}
+ .raya-root .hp-band .hp-band__controls>.hp-btn{min-height:46px}
+ .raya-root.hp-scrolled .hp-band .hp-band__controls>.hp-btn{width:46px;min-width:46px;height:46px;min-height:46px}
+}
+@media(max-width:1023px){.raya-root .raya-filters label :is(select,input){min-height:46px!important;height:46px}}
