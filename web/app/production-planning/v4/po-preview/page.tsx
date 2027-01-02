@@ -1013,7 +1013,7 @@ export default function ProductionOrderPreviewPage() {
               Hi.PRIMA WMS / Perencanaan Produksi
             </p>
             <h1 data-wms-page-title="" className="mt-1 text-2xl font-bold">
-              Pratinjau Pesanan Produksi — SIMULASI
+              Pratinjau Draf PO
             </h1>
             <p className="mt-1 text-sm text-slate-600">
               Pratinjau berdasarkan draf produksi tersimpan.
@@ -1023,17 +1023,16 @@ export default function ProductionOrderPreviewPage() {
             href="/production-planning/v4/review/"
             className="shrink-0 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold"
           >
-            Kembali ke Review & Approval
+            Kembali ke Usulan
           </Link>
         </header>
 
         <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
           <p className="font-bold">
-            SIMULATION ONLY — TIDAK MEMBUAT PO, MENGUBAH STOK, ATAU MENGUBAH
-            STATUS DRAFT.
+            PRATINJAU — TIDAK MEMBUAT PO ATAU MENGUBAH STOK.
           </p>
           <p className="mt-1">
-            Approval Simulasi bukan persetujuan produksi operasional.
+            Periksa rincian draf, lalu lanjutkan ke tahap Persetujuan resmi. Pratinjau ini tidak mengubah status draf.
           </p>
         </div>
 
@@ -1106,7 +1105,7 @@ export default function ProductionOrderPreviewPage() {
               </div>
               <div className="min-w-0">
                 <p className="text-xs text-slate-500">
-                  Status Approval Simulasi
+                  Riwayat Pengujian
                 </p>
                 <p
                   className={`font-semibold ${
@@ -1459,16 +1458,16 @@ export default function ProductionOrderPreviewPage() {
               <button
                 type="button"
                 disabled
-                title="Pembuatan PO belum tersedia sampai pengamanan dokumen dan kesiapan operasional disetujui."
+                title="Pembuatan PO dilakukan di tahap Persetujuan, bukan di halaman pratinjau."
                 className="cursor-not-allowed rounded-lg bg-slate-400 px-4 py-2 text-sm font-bold text-white"
               >
-                Generate PO — Belum Aktif
+                Pembuatan PO melalui Persetujuan
               </button>
               <p className="mt-2 text-sm text-slate-700">
-                Halaman ini hanya untuk pratinjau. Pembuatan PO belum diaktifkan untuk mencegah dokumen ganda atau tidak lengkap.
+                Halaman ini hanya untuk pratinjau. Kembali ke Usulan atau lanjutkan ke Persetujuan untuk mengikuti alur resmi.
               </p>
               <p className="mt-2 text-xs text-slate-600">
-                PO baru dapat dibuat setelah keamanan, status draf, hak akses, dan kelengkapan dokumen terverifikasi.
+                PO baru dapat dibuat setelah status draf, hak akses, persetujuan, dan kelengkapan dokumen terverifikasi.
               </p>
             </section>
           </>

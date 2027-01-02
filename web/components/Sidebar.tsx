@@ -424,14 +424,12 @@ export default function Sidebar({dashboardStyle=true}:{dashboardStyle?:boolean} 
           href: "/production-planning/v4/",
           exact: true,
           visible: true,
-          simulation: true,
         },
         {
           label: "Usulan",
           href: "/production-planning/v4/review/",
           activePaths:["/production-planning/v4/po-preview/"],
           visible: true,
-          simulation: true,
         },
         {
           label: "Persetujuan",

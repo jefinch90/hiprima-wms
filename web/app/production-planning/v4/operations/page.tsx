@@ -1118,7 +1118,7 @@ export default function ProductionOperationsPage() {
         <div>
           <h2 className="text-lg font-bold">Pilih Draft Produksi</h2>
           <p className="text-sm text-slate-600">
-            Hasil simulasi bukan persetujuan operasional. Draft hanya dapat diajukan
+            Draf usulan belum merupakan persetujuan operasional. Draft hanya dapat diajukan
             setelah SKU, harga vendor, MOQ, dan lead time siap.
           </p>
         </div>

@@ -748,7 +748,7 @@ export default function ProductionReviewV42() {
       setReadiness(result);
       setMessage(
         result.sales.fresh
-          ? "Data penjualan memenuhi aturan freshness saat diperiksa. Hasil tetap mode simulasi."
+          ? "Data penjualan memenuhi aturan freshness saat diperiksa. Lanjutkan melalui Persetujuan resmi."
           : "BELUM SIAP: data penjualan perlu diperbarui melalui import iSeller."
       );
     } catch (e) {
@@ -1308,7 +1308,7 @@ export default function ProductionReviewV42() {
           <strong>TAHAP USULAN — BELUM PERSETUJUAN.</strong>
           {" "}Menyimpan usulan tidak menambah stok, membuat PO,
           atau menyetujui produksi. Data penjualan perlu diperbarui,
-          MOQ perlu divalidasi, dan incoming di luar simulasi
+          MOQ perlu divalidasi, dan incoming di luar perhitungan
           harus direkonsiliasi sebelum pengajuan.
         </div>
 
@@ -1338,7 +1338,7 @@ export default function ProductionReviewV42() {
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[
-            ["SKU Simulasi", items.length],
+            ["SKU Dianalisis", items.length],
             ["SKU Bisa Direview", eligible.length],
             ["SKU Dipilih", selected.length],
             ["Total Qty Diajukan", `${fmt(proposedQty)} pcs`],
@@ -1417,7 +1417,7 @@ export default function ProductionReviewV42() {
                   </div>
                   <div className="min-w-0">
                     <p className="text-xs text-slate-600">
-                      Status Approval Simulasi
+                      {hasSimulationRequest ? "Riwayat Persetujuan Simulasi" : "Status Draf"}
                     </p>
                     <p className="break-words font-semibold">
                       {draftPreviewSummary.approvalStatus === "REJECTED"
@@ -1489,15 +1489,15 @@ export default function ProductionReviewV42() {
           <div className="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-sm font-bold text-slate-900">
-                Review Produksi - Panel Aksi
+                Usulan Produksi · Panel Aksi
               </p>
               <p className="text-xs text-slate-600">
                 {selected.length} SKU dipilih | {fmt(proposedQty)} pcs
                 {dirty ? " | Perubahan belum disimpan" : ""}
               </p>
             </div>
-            <span className="rounded-lg bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-800">
-              MODE SIMULASI
+            <span className={hasSimulationRequest ? "rounded-lg bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900" : "rounded-lg bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-900"}>
+              {hasSimulationRequest ? "ARSIP SIMULASI" : "DRAF USULAN"}
             </span>
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -1656,7 +1656,7 @@ export default function ProductionReviewV42() {
               )}
               {readinessPassed && (
                 <p className="mt-1 text-xs">
-                  Hasil ini hanya pemeriksaan data simulasi; bukan approval atau izin membuat PO.
+                  Hasil ini hanya pemeriksaan kesiapan data; bukan persetujuan atau izin membuat PO.
                 </p>
               )}
             </section>
@@ -1911,7 +1911,7 @@ export default function ProductionReviewV42() {
           readiness.batch_id === batchId && (
             <section className="rounded-xl border border-slate-300 bg-white p-4">
               <h2 className="font-bold text-slate-900">
-                Kesiapan Data Produksi — Simulasi
+                Kesiapan Data Produksi
               </h2>
 
               <p className="mt-2 text-sm text-slate-700">
@@ -2019,16 +2019,15 @@ export default function ProductionReviewV42() {
               </div>
 
               <p className="mt-3 text-sm font-semibold text-amber-900">
-                Mode simulasi. Pemeriksaan ini belum mengizinkan
-                Approval maupun Generate PO.
+                Pemeriksaan ini tidak menggantikan persetujuan resmi dan tidak membuat PO.
               </p>
             </section>
           )}
-        <details className="rounded-xl border border-slate-200 bg-white px-4 py-3"><summary className="cursor-pointer text-sm font-semibold text-slate-600">Pengujian lanjutan · Approval simulasi (opsional)</summary><p className="mt-2 text-xs text-slate-500">Bukan tahapan wajib persetujuan operasional. Gunakan hanya untuk pengujian.</p><div className="mt-3"><SimulationApprovalPanel
+        {hasSimulationRequest && <details className="rounded-xl border border-slate-200 bg-white px-4 py-3"><summary className="cursor-pointer text-sm font-semibold text-slate-600">Riwayat pengujian simulasi (draf lama)</summary><p className="mt-2 text-xs text-slate-500">Draf lama ini sudah memiliki catatan simulasi. Bukan persetujuan operasional. Gunakan draf baru untuk alur reguler.</p><div className="mt-3"><SimulationApprovalPanel
           batchId={batchId}
           dirty={dirty}
           busy={busy || checking || checkingReadiness}
-        /></div></details>
+        /></div></details>}
         {preflight && (
           <section
             role="status"
@@ -2082,8 +2081,7 @@ export default function ProductionReviewV42() {
             )}
 
             <p className="mt-3 text-xs text-slate-600">
-              Hasil berdasarkan Draf tersimpan. Approval dan Generate PO
-              tetap tidak aktif. Belum ada transaksi stok maupun PO.
+              Hasil berdasarkan Draf tersimpan. Persetujuan dan pembuatan PO dilakukan di tahap Persetujuan. Pemeriksaan ini tidak membuat transaksi stok atau PO.
             </p>
           </section>
         )}
@@ -2092,8 +2090,8 @@ export default function ProductionReviewV42() {
 
         <p className="text-xs text-slate-500">
           Simpan Draft menyimpan catatan dan usulan jumlah, bukan keputusan
-          final. Seluruh angka harus direvalidasi server sebelum approval
-          dan pembuatan PO. Saat ini belum ada transaksi stok atau PO.
+          final. Seluruh angka harus direvalidasi server sebelum persetujuan
+          dan pembuatan PO. Menyimpan draf tidak mengubah stok atau membuat PO.
         </p>
       </div>
     </main>
