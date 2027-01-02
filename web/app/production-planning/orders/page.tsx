@@ -13,6 +13,9 @@ import {Icon,type IconName} from "@/components/hiprima/components/Icon";
 import {useCountUp,useSeenSettled,useReducedMotion} from "@/components/hiprima/lib/motion";
 import {deriveEta,validIso,derivePoPriority,deriveArrival,isPriorityEligible,needsPoFollowUp,priorityKeys,summarizePriorities,type EtaContext,type EtaResult,type PriorityKey,type PoPriority,type ArrivalEstimate} from "./etaModel";
 import "./eta-tracking.css";
+import "../production-ui.css";
+import "../../stock-movement/stock-fx.css";
+import { StockFx, FxNum } from "../../stock-movement/StockFx";
 
 
 type Vendor = { id: string; vendor_name: string };
@@ -124,9 +127,9 @@ function EtaPriorityCoverage({counts,total}:{counts:number[];total:number}){
   return <div className="eta-priority-coverage" ref={ref}><div className="eta-track" role="img" aria-label={priorityKeys.map((key,i)=>priorityMeta[key].label+": "+money(counts[i])+" pcs").join(", ")}>{values.map((v,i)=><span key={priorityKeys[i]} className={"eta-seg eta-p-"+priorityKeys[i].toLowerCase()} style={{width:denom>0?`${Math.max(0,v)/denom*100}%`:"0%"}}/>)}</div><div className="eta-legend">{priorityKeys.map((key,i)=><span key={key}><i className={"eta-p-"+key.toLowerCase()}/><b>{money(Math.round(values[i]))}</b> {priorityMeta[key].label.toLowerCase()}</span>)}</div></div>
 }
 function EtaActionCard({priority,qty,vendors,onSelect}:{priority:PriorityKey;qty:number;vendors:[string,number][];onSelect:()=>void}){
-  const ref=useRef<HTMLElement>(null),animated=useCountUp(qty,ref,850),meta=priorityMeta[priority];
+  const ref=useRef<HTMLElement>(null),animated=useCountUp(qty,ref,850),seen=useSeenSettled(ref),meta=priorityMeta[priority];
   const vendor=vendors.length===1?vendors[0][0]:vendors.length>1?`${vendors.length} vendor`:"Tidak ada PO";
-  return <article ref={ref} className={"eta-action eta-p-"+priority.toLowerCase()}><div className="eta-action-badge">{priority} · {meta.actionLabel}</div><h4>{vendor}{qty>0&&<> · <span>{money(Math.round(animated??0))} pcs</span></>}</h4><p>{qty>0?meta.description:"Tidak ada sisa PO pada prioritas ini."}</p>{vendors.length>1&&<small>Terbanyak: {vendors[0][0]} · {money(vendors[0][1])} pcs</small>}<button type="button" className="eta-action-button" disabled={!qty} onClick={onSelect}>{meta.action} <Icon name="arrowRight" size={15}/></button></article>
+  return <article ref={ref} className={"eta-action eta-p-"+priority.toLowerCase()}><div className="eta-action-badge">{priority} · {meta.actionLabel}</div><h4>{vendor}{qty>0&&<> · <span>{money(Math.round(seen&&animated!=null?animated:qty))} pcs</span></>}</h4><p>{qty>0?meta.description:"Tidak ada sisa PO pada prioritas ini."}</p>{vendors.length>1&&<small>Terbanyak: {vendors[0][0]} · {money(vendors[0][1])} pcs</small>}<button type="button" className="eta-action-button" disabled={!qty} onClick={onSelect}>{meta.action} <Icon name="arrowRight" size={15}/></button></article>
 }
 function EtaDateCell({e}:{e:EtaResult}){
   return <div className="eta-date-cell"><strong>{fmtEta(e.baseline)}</strong><small>{e.source==="product"?"PO + lead time produk":e.source==="vendor"?"Median vendor · estimasi":"Lead time belum tersedia"}</small></div>
@@ -831,18 +834,19 @@ const poVendorName=(vendorId:string)=>vendors.find(v=>v.id===vendorId)?.vendor_n
   const inp="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm";
   const soft="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm disabled:opacity-40";
 
-  return <main data-wms-module="production" className="min-w-0 flex-1 overflow-x-hidden p-4 md:p-6 lg:p-8">
-      <div className="mx-auto max-w-7xl min-w-0 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><p data-wms-hero-copy="" className="text-xs font-semibold uppercase tracking-[0.12em] text-wms-teal">HI.PRIMA WMS / PERENCANAAN PRODUKSI</p>
-<h1 data-wms-page-title="" className="text-2xl font-bold">PO & Pantau Produksi</h1><p className="text-sm text-slate-500">PO Final, kesiapan vendor, pengiriman, dan penerimaan WMS</p></div>
-          <button className={soft} disabled={busy} onClick={()=>void run("Refresh",reload)}>Perbarui Data</button>
+  return <main data-wms-module="production" className="pp-root sfx-root min-w-0 flex-1 p-4 md:p-6 lg:p-8">
+      <StockFx/>
+      <div className="sfx-stagger mx-auto max-w-7xl min-w-0 space-y-5">
+        <div className="sfx-band flex flex-wrap items-center justify-between gap-3">
+          <div><p data-wms-hero-copy="" className="sfx-hide-scrolled text-xs font-semibold uppercase tracking-[0.12em] text-wms-teal">PERENCANAAN PRODUKSI · TAHAP 4</p>
+<h1 data-wms-page-title="" className="text-2xl font-bold">PO & Pantau Produksi</h1><p className="sfx-hide-scrolled text-sm text-slate-500">Sisa PO, jadwal vendor, pengiriman dan penerimaan gudang.</p></div>
+          <button className={soft+" pp-hit"} disabled={busy} onClick={()=>void run("Refresh",reload)}>{busy?"Memuat…":"Perbarui data"}</button>
         </div>
         <ProductionFlowNav active="tracking"/>
         {tab==="initial"&&<div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Data Excel awal masih <b>Review/Draft</b>. Barang Ready berarti selesai diproduksi di vendor, <b>bukan</b> sudah diterima gudang. Incoming aktif hanya dari PO Final; stok bertambah hanya melalui Inbound WMS.</div>}
         {error && <div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
         {message && <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-800">{message}</div>}
-        {loading ? <p>Memuat data...</p> : <>
+        {loading ? <div className="pp-skeleton" role="status" aria-label="Memuat data PO"><span className="sr-only">Memuat data PO…</span><div className="pp-skel-kpis">{[0,1,2,3].map(i=><div key={i} className="pp-skel-card"><span className="sfx-skel" style={{width:"55%"}}/><span className="sfx-skel" style={{width:"38%",height:26,marginTop:12}}/></div>)}</div><div className="pp-skel-card">{[0,1,2,3,4].map(i=><div key={i} className="pp-skel-row"><span className="sfx-skel" style={{width:"40%"}}/><span className="sfx-skel" style={{width:"18%"}}/></div>)}</div></div> : <>
           {tab==="initial"&&<div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {[[ "Data Excel (Review)",initialQty],["Ready di Vendor (Excel)",readyQty],["Incoming PO Final",activeQty],["Sudah Diterima PO Final",receivedQty]].map(([label,value])=><div key={String(label)} className="rounded-xl border bg-white p-4"><p className="text-xs text-slate-500">{label}</p><p className="mt-1 text-xl font-bold">{money(Number(value))} <span className="text-xs font-normal">pcs</span></p></div>)}
           </div>}
@@ -878,7 +882,8 @@ const poVendorName=(vendorId:string)=>vendors.find(v=>v.id===vendorId)?.vendor_n
             </div>}
           </section> : <>
             <section className="space-y-3 rounded-xl border bg-white p-4">
-              <details><summary className="cursor-pointer text-base font-bold text-slate-900">+ Buat PO Baru (Draft)</summary><div className="mt-3 space-y-3">
+              <details><summary className="pp-summary cursor-pointer text-base font-bold text-slate-900">+ PO manual di luar Persetujuan (Draft)</summary><div className="mt-3 space-y-3">
+              <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Gunakan hanya bila pesanan tidak lewat tahap Persetujuan, misalnya PO lama atau darurat. PO ini akan ditandai <b>PO manual</b> pada detailnya. Usulan produksi biasa dibuat lewat Prioritas → Usulan → Persetujuan.</p>
               <div className="grid gap-3 md:grid-cols-5">
                 <div className="flex min-h-[42px] items-center rounded-lg border border-slate-300 bg-slate-100 px-3 text-sm font-medium text-slate-700" title="Nomor PO resmi dibuat otomatis saat draf disimpan">Nomor PO otomatis</div>
                 <select className={inp} value={vendorId} onChange={e=>setVendorId(e.target.value)}><option value="">Pilih vendor</option>{vendors.map(v=><option key={v.id} value={v.id}>{v.vendor_name}</option>)}</select>
@@ -925,13 +930,13 @@ const poVendorName=(vendorId:string)=>vendors.find(v=>v.id===vendorId)?.vendor_n
                 <div className="flex gap-2"><button className={soft} disabled={poPageSafe<=1} onClick={()=>setPoPage(p=>Math.max(1,p-1))}>Sebelumnya</button><button className={soft} disabled={poPageSafe>=poPageCount} onClick={()=>setPoPage(p=>Math.min(poPageCount,p+1))}>Berikutnya</button></div>
               </div>
             </section>
-            {selectedOrder && <section id="po-detail" className="min-w-0 scroll-mt-5 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold">{selectedOrder.po_number}</h2><p className="text-sm text-slate-500">{display(selectedOrder.status)} · Estimasi: {selectedOrder.eta_date||"belum ditetapkan"}</p></div><div className="flex flex-wrap items-start gap-2"><details className="rounded-xl border border-slate-200 p-2"><summary className="cursor-pointer px-2 text-sm font-semibold text-slate-700">Tindakan Admin</summary><div className="mt-3 flex flex-wrap gap-2">{selectedOrder.status==="DRAFT" && owner && <button disabled={busy} className={btn} onClick={()=>{if(window.confirm("Finalkan PO ini? Setelah Final, qty dan mapping tidak dapat diubah."))void run("Finalisasi PO",async()=>{await call("wms_po_finalize",{p_po_id:selected});});}}>Finalkan PO (Owner/Admin)</button>}{selectedOrder.status==="FINAL"&&owner&&<button className={soft} disabled={busy} onClick={()=>{if(window.confirm("Tutup PO hanya jika semua qty sudah diterima atau dibatalkan?"))void run("Tutup PO",async()=>{await call("wms_po_close",{p_po_id:selected});});}}>Tutup PO</button>}{owner&&(selectedOrder.status==="DRAFT"||selectedOrder.status==="FINAL")&&<button className={soft} disabled={busy} onClick={()=>{if(window.confirm("Batalkan seluruh PO? Tidak ada stok yang akan diubah."))void run("Batalkan PO",async()=>{await call("wms_po_cancel_order",{p_po_id:selected});});}}>Batalkan PO</button>}</div></details></div></div>
+            {selectedOrder && <section id="po-detail" className="min-w-0 scroll-mt-5 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="flex flex-wrap items-center gap-2 text-lg font-bold">{selectedOrder.po_number}<span className={"pp-origin pp-origin-"+selectedEtaMode}>{selectedEtaMode==="auto"?"Dari Persetujuan":selectedEtaMode==="manual"?"PO manual · tanpa Persetujuan":selectedEtaMode==="unknown"?"Asal PO belum terverifikasi":"Memeriksa asal PO…"}</span></h2><p className="text-sm text-slate-500">{display(selectedOrder.status)} · Estimasi: {selectedOrder.eta_date||"belum ditetapkan"}</p></div><div className="flex flex-wrap items-start gap-2"><details className="rounded-xl border border-slate-200 p-2"><summary className="pp-summary cursor-pointer px-2 text-sm font-semibold text-slate-700">Tindakan Admin</summary><p className="mt-2 max-w-md px-2 text-xs text-slate-600">Untuk Owner/Admin. PO dari Persetujuan biasanya difinalkan di halaman Persetujuan; tombol di sini untuk PO manual dan penutupan PO.</p><div className="mt-3 flex flex-wrap gap-2">{selectedOrder.status==="DRAFT" && owner && <button disabled={busy} className={btn} onClick={()=>{if(window.confirm("Finalkan PO ini? Setelah Final, qty dan mapping tidak dapat diubah."))void run("Finalisasi PO",async()=>{await call("wms_po_finalize",{p_po_id:selected});});}}>{selectedEtaMode==="manual"?"Finalkan PO manual":"Finalkan PO"} (Owner/Admin)</button>}{selectedOrder.status==="FINAL"&&owner&&<button className={soft} disabled={busy} onClick={()=>{if(window.confirm("Tutup PO hanya jika semua qty sudah diterima atau dibatalkan?"))void run("Tutup PO",async()=>{await call("wms_po_close",{p_po_id:selected});});}}>Tutup PO</button>}{owner&&(selectedOrder.status==="DRAFT"||selectedOrder.status==="FINAL")&&<button className={soft} disabled={busy} onClick={()=>{if(window.confirm("Batalkan seluruh PO? Tidak ada stok yang akan diubah."))void run("Batalkan PO",async()=>{await call("wms_po_cancel_order",{p_po_id:selected});});}}>Batalkan PO</button>}</div></details></div></div>
 <div className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
                 <b>Vendor:</b> {poVendorName(selectedOrder.vendor_id)} <span className="mx-2 text-slate-300">|</span> <b>Tanggal:</b> {selectedOrder.order_date}
                 <span className="mx-2 text-slate-300">|</span><b>ETA:</b> {selectedOrder.eta_date||"Belum ditetapkan"}
               </div>
               <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                {[["Item SKU",selectedLines.length],["Qty Dipesan",selectedOrdered],["Diterima",selectedReceived],["Belum Datang",selectedRemaining]].map(([label,value])=><div key={String(label)} className="rounded-xl border border-slate-200 p-3"><p className="text-xs text-slate-500">{label}</p><p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{money(Number(value))}</p></div>)}
+                {[["Item SKU",selectedLines.length],["Qty Dipesan",selectedOrdered],["Diterima",selectedReceived],["Belum Datang",selectedRemaining]].map(([label,value])=><div key={String(label)} className="rounded-xl border border-slate-200 p-3"><p className="text-xs text-slate-500">{label}</p><p className="mt-1 text-xl font-bold tabular-nums text-slate-900"><FxNum value={Number(value)} format={money} memKey={"po:"+selectedOrder.id+":"+label}/></p></div>)}
               </div>
 
               {selectedEtaMode==="auto"&&<p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">ETA dihitung otomatis dari waktu tunggu per SKU dan vendor yang tercatat saat PO dibuat. ETA PO mengikuti tanggal item yang paling akhir.</p>}
@@ -957,7 +962,7 @@ const poVendorName=(vendorId:string)=>vendors.find(v=>v.id===vendorId)?.vendor_n
                   </div>
                   {showPoPreview&&<div className="mt-3 space-y-3 rounded-lg border border-slate-200 bg-white p-3">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
-                      <div><p className="font-bold text-slate-900">Hi.PRIMA Â· Rincian Qty</p><p className="text-xs text-slate-500">PO {selectedOrder.po_number} Â· {poVendorName(selectedOrder.vendor_id)}</p></div>
+                      <div><p className="font-bold text-slate-900">Hi.PRIMA · Rincian Qty</p><p className="text-xs text-slate-500">PO {selectedOrder.po_number} · {poVendorName(selectedOrder.vendor_id)}</p></div>
                       <span className="text-sm font-semibold text-slate-800">{money(selectedOrdered)} pcs</span>
                     </div>
                     <div className="max-h-[350px] overflow-auto rounded-lg border border-slate-200">
@@ -983,7 +988,7 @@ const poVendorName=(vendorId:string)=>vendors.find(v=>v.id===vendorId)?.vendor_n
                   </div>
                   {verifiedPoMessage&&<p role="status" className={"mt-3 rounded-lg px-3 py-2 text-sm "+(verifiedPoMessage.startsWith("VERIFIED")||verifiedPoMessage.startsWith("DOWNLOAD")?"bg-emerald-50 text-emerald-800":"bg-amber-50 text-amber-900")}>{verifiedPoMessage}</p>}
                   {verifiedPo?.poId===selectedOrder.id&&<div className="mt-3 rounded-lg border border-slate-200 bg-white p-3">
-                    <div className="flex flex-wrap justify-between gap-2 text-sm"><span><b>PO {verifiedPo.number}</b> Â· {verifiedPo.vendor}</span><span>ETA {verifiedPo.eta} Â· Disetujui {verifiedPo.approverRole}</span></div>
+                    <div className="flex flex-wrap justify-between gap-2 text-sm"><span><b>PO {verifiedPo.number}</b> · {verifiedPo.vendor}</span><span>ETA {verifiedPo.eta} · Disetujui {verifiedPo.approverRole}</span></div>
                     <div className="mt-3 max-h-[350px] overflow-auto rounded-lg border border-slate-200">
                       <table className="min-w-[690px] w-full text-left text-sm"><thead className="sticky top-0 bg-slate-100"><tr><th className="p-2">SKU</th><th className="p-2">Produk</th><th className="p-2 text-right">Qty</th><th className="p-2 text-right">Harga Vendor</th><th className="p-2 text-right">Subtotal</th></tr></thead>
                       <tbody className="divide-y divide-slate-100">{verifiedPo.lines.map(l=><tr key={l.id}><td className="p-2 font-medium">{l.sku}</td><td className="p-2">{l.product}</td><td className="p-2 text-right">{money(l.qty)}</td><td className="p-2 text-right">Rp {officialAmount(l.price)}</td><td className="p-2 text-right">Rp {officialAmount(l.subtotal)}</td></tr>)}</tbody>

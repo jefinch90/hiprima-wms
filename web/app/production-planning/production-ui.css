@@ -1,0 +1,45 @@
+/* Perencanaan Produksi: tahap 1 UI layer (presentation only).
+   Used together with ../stock-movement/stock-fx.css (sfx-root / sfx-stagger / sfx-band / sfx-skel). */
+
+/* Sticky header needs a non-scrolling ancestor; the production layout uses overflow-x-hidden. */
+.overflow-x-hidden:has(> * main.pp-root), .overflow-x-hidden:has(> main.pp-root) { overflow-x: clip !important; }
+.pp-root { overflow-x: clip !important; }
+
+/* 44 px touch targets */
+.pp-root .pp-hit { min-height: 44px; }
+.pp-root .pp-summary { min-height: 44px; display: flex; align-items: center; }
+
+/* Loading skeleton */
+.pp-skeleton { display: grid; gap: 12px; }
+.pp-skel-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.pp-skel-card { background: #fff; border: 1px solid #dce9e1; border-radius: 16px; padding: 14px 16px; min-width: 0; }
+.pp-skel-row { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid #eef3f0; }
+.pp-skel-row:first-child { border-top: 0; }
+@media (max-width: 720px) { .pp-skel-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* PO origin badge */
+.pp-origin { display: inline-flex; align-items: center; border-radius: 8px; padding: 3px 8px; font-size: 11px; font-weight: 700; line-height: 1.4; background: #eef2f0; color: #4a625b; }
+.pp-origin-auto { background: #e4f4eb; color: #1e5e4b; }
+.pp-origin-manual { background: #fff0d5; color: #805316; }
+.pp-origin-unknown { background: #fce8e7; color: #922d2e; }
+
+/* Approval stepper (Persetujuan) */
+.pp-steps { display: flex; align-items: center; gap: 0; margin: 4px 0 2px; min-width: 0; }
+.pp-steps > li { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; font-weight: 700; color: #6b847c; list-style: none; }
+.pp-steps > li > b { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; border: 2px solid #cfe1d8; background: #fff; font-size: 11px; }
+.pp-steps > li::after { content: ""; flex: 1; height: 2px; background: #d6e6de; margin: 0 8px; min-width: 8px; }
+.pp-steps > li:last-child::after { display: none; }
+.pp-steps > li[data-state="current"] { color: #0e6956; }
+.pp-steps > li[data-state="current"] > b { border-color: #0e6956; background: #0e6956; color: #fff; }
+.pp-steps > li[data-state="done"] > b { border-color: #18a07c; background: #d4f1e4; color: #0e6956; }
+@media (max-width: 560px) { .pp-steps > li { font-size: 11px; gap: 5px; } .pp-steps > li::after { margin: 0 4px; } }
+
+/* Approval confirmation */
+.pp-confirm { border: 1px solid #cfe1d8; border-radius: 16px; background: #fff; box-shadow: 0 14px 38px #0b302b24; padding: 16px; display: grid; gap: 10px; animation: pp-pop .2s cubic-bezier(.2, .8, .2, 1); }
+.pp-confirm-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pp-confirm-grid > div { background: #f4f9f6; border-radius: 11px; padding: 10px; min-width: 0; overflow-wrap: anywhere; }
+.pp-confirm-grid b { display: block; font-size: 16px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) { .pp-confirm-grid { grid-template-columns: 1fr 1fr; } .pp-confirm-grid > div:last-child { grid-column: 1 / -1; } }
+@keyframes pp-pop { from { opacity: 0; transform: translateY(6px) scale(.98); } }
+
+@media (prefers-reduced-motion: reduce) { .pp-confirm { animation: none !important; } }

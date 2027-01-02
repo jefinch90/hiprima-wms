@@ -5,6 +5,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import {WmsActionIcon} from "@/components/wms/SearchControls";
+import "../../production-ui.css";
+import "../../../stock-movement/stock-fx.css";
+import { StockFx, FxNum } from "../../../stock-movement/StockFx";
 
 
 type WorkflowStatus = {
@@ -271,6 +274,7 @@ export default function ProductionOperationsPage() {
   const [variantDetails, setVariantDetails] = useState<Record<string, VariantDetail>>({});
   const [moqConfirmations, setMoqConfirmations] = useState<Record<string, MoqConfirmation>>({});
   const [selectedApproval, setSelectedApproval] = useState("");
+  const [confirmApproval, setConfirmApproval] = useState("");
   const [approvalLines, setApprovalLines] = useState<ApprovalLine[]>([]);
   const [quoteVendor, setQuoteVendor] = useState("");
   const [quoteVariant, setQuoteVariant] = useState("");
@@ -862,8 +866,9 @@ export default function ProductionOperationsPage() {
                     )}
                   </div>
                 </div>
+                {approval.status!=="REJECTED"&&(()=>{const made=generatedOrders.filter(o=>o.approval_id===approval.id);const at=pending?1:!made.length?2:made.some(o=>o.status==="DRAFT")?3:4;return <ol className="pp-steps" aria-label="Langkah persetujuan">{["Setujui","Buat PO draf","Finalkan PO"].map((label,i)=><li key={label} data-state={i+1<at?"done":i+1===at?"current":"todo"} aria-current={i+1===at?"step":undefined}><b aria-hidden="true">{i+1<at?"✓":i+1}</b><span>{label}</span></li>)}</ol>;})()}
                 {summary ? <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3"><p className="text-xs text-slate-600">Jumlah usulan</p><p className="mt-1 text-lg font-bold tabular-nums text-slate-900">{summary.quantity==null?"—":money(summary.quantity)+" pcs"}</p><p className="text-xs text-slate-500">{summary.skuCount} SKU</p></div>
+                  <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3"><p className="text-xs text-slate-600">Jumlah usulan</p><p className="mt-1 text-lg font-bold tabular-nums text-slate-900">{summary.quantity==null?"—":<><FxNum value={summary.quantity} format={n=>money(n)} memKey={"appr:"+approval.id+":qty"}/> pcs</>}</p><p className="text-xs text-slate-500">{summary.skuCount} SKU</p></div>
                   <div className="order-3 col-span-2 min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:order-none sm:col-span-1"><p className="text-xs text-slate-600">Vendor</p><p className="mt-1 break-words text-sm font-bold text-slate-900">{[...new Set(vendorNames)].join(" · ")||"—"}</p></div>
                   <div className="min-w-0 rounded-xl border border-teal-200 bg-teal-50 p-3"><p className="text-xs text-teal-800">Estimasi nilai PO</p><p className="mt-1 break-words text-base font-bold tabular-nums text-teal-900 sm:text-lg">{summary.value==null?"Tidak tersedia":"Rp"+money(summary.value)}</p><p className="text-xs text-teal-700">Qty × harga vendor snapshot</p></div>
                 </div> : <p className="rounded-lg bg-slate-50 p-2 text-xs text-slate-600">{summaryUnavailable||summary===null?"Ringkasan tidak tersedia. Buka detail persetujuan.":"Memuat ringkasan permintaan…"}</p>}
@@ -892,21 +897,10 @@ export default function ProductionOperationsPage() {
                         <button
                           className={button}
                           disabled={busy || !status?.enabled}
-                          onClick={() =>
-                            void run("Draft disetujui secara operasional.", async () => {
-                              const { error: rpcError } = await supabase.rpc(
-                                "wms_v43c_decide_operational_approval",
-                                {
-                                  p_approval_id: approval.id,
-                                  p_decision: "APPROVED",
-                                  p_notes: decisionNotes[approval.id] || null,
-                                }
-                              );
-                              if (rpcError) throw rpcError;
-                            })
-                          }
+                          aria-expanded={confirmApproval===approval.id}
+                          onClick={() => setConfirmApproval(approval.id)}
                         ><WmsActionIcon name="approval"/>
-                          Setujui
+                          Setujui…
                         </button>
                         <button
                           className={secondary}
@@ -950,6 +944,36 @@ export default function ProductionOperationsPage() {
                       </button>
                     )}
                   </div>
+                {confirmApproval===approval.id && approval.status === "SUBMITTED" && isApprover && approval.submitted_by !== currentUserId && (
+                  <div className="pp-confirm" role="group" aria-label="Konfirmasi persetujuan">
+                    <p className="text-base font-bold text-slate-900">Setujui usulan ini?</p>
+                    <p className="text-xs text-slate-600">Setelah disetujui, usulan terkunci dan PO draf dapat dibuat. Stok dan PO belum berubah.</p>
+                    <div className="pp-confirm-grid">
+                      <div><span className="text-xs text-slate-600">Jumlah usulan</span><b>{summary?.quantity==null?"—":money(summary.quantity)+" pcs"}</b></div>
+                      <div><span className="text-xs text-slate-600">SKU</span><b>{summary?.skuCount??"—"}</b></div>
+                      <div><span className="text-xs text-slate-600">Estimasi nilai PO</span><b>{summary?.value==null?"Tidak tersedia":"Rp"+money(summary.value)}</b></div>
+                    </div>
+                    <p className="text-xs text-slate-700">Vendor: {[...new Set(vendorNames)].join(" · ")||"—"}</p>
+                    {selectedApproval!==approval.id&&<button type="button" className={secondary+" pp-hit justify-self-start"} onClick={()=>void loadApprovalLines(approval.id)}>Lihat rincian SKU dulu</button>}
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <button type="button" className={secondary+" pp-hit"} onClick={()=>setConfirmApproval("")}>Batal</button>
+                      <button type="button" className={button+" pp-hit"} disabled={busy || !status?.enabled} onClick={() => {
+                        setConfirmApproval("");
+                        void run("Draft disetujui secara operasional.", async () => {
+                          const { error: rpcError } = await supabase.rpc(
+                            "wms_v43c_decide_operational_approval",
+                            {
+                              p_approval_id: approval.id,
+                              p_decision: "APPROVED",
+                              p_notes: decisionNotes[approval.id] || null,
+                            }
+                          );
+                          if (rpcError) throw rpcError;
+                        });
+                      }}><WmsActionIcon name="approval"/>Ya, setujui</button>
+                    </div>
+                  </div>
+                )}
                 {generatedOrders.filter((order) => order.approval_id === approval.id).length > 0 && (
                   <div className="mt-3 rounded-lg bg-slate-50 p-3">
                     <p className="text-sm font-bold">PO hasil konversi</p>
@@ -1027,19 +1051,21 @@ export default function ProductionOperationsPage() {
       </section>
   );
   if (loading) {
-    return <main data-wms-module="production" className="p-6 text-sm text-slate-600">Memuat Production Planning…</main>;
+    return <main data-wms-module="production" className="pp-root sfx-root mx-auto max-w-7xl p-4 sm:p-6"><div className="pp-skeleton" role="status" aria-label="Memuat persetujuan"><span className="sr-only">Memuat persetujuan…</span><div className="pp-skel-card" style={{background:"#0f4a44",border:0}}><span className="sfx-skel" style={{width:"30%",opacity:.35}}/><span className="sfx-skel" style={{width:"45%",height:26,marginTop:12,opacity:.35}}/></div><div className="pp-skel-card">{[0,1,2].map(i=><div key={i} className="pp-skel-row"><span className="sfx-skel" style={{width:"45%"}}/><span className="sfx-skel" style={{width:"20%"}}/></div>)}</div><div className="pp-skel-card">{[0,1,2,3].map(i=><div key={i} className="pp-skel-row"><span className="sfx-skel" style={{width:"60%"}}/><span className="sfx-skel" style={{width:"15%"}}/></div>)}</div></div></main>;
   }
 
   return (
-    <main data-wms-module="production" className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
-      <header className="flex flex-wrap items-start justify-between gap-3">
+    <main data-wms-module="production" className="pp-root sfx-root mx-auto max-w-7xl p-4 sm:p-6">
+      <StockFx/>
+      <div className="sfx-stagger min-w-0 space-y-6">
+      <header className="sfx-band flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold text-indigo-700">HI.PRIMA WMS</p>
+          <p data-wms-hero-copy="" className="sfx-hide-scrolled text-sm font-semibold text-indigo-700">PERENCANAAN PRODUKSI · TAHAP 3</p>
           <h1 data-wms-page-title="" className="mt-1 text-2xl font-bold text-slate-900">
-            Persetujuan Produksi
+            Persetujuan
           </h1>
-          <p className="mt-2 max-w-3xl text-sm text-slate-600">
-            Periksa kesiapan Draft, ajukan persetujuan operasional, lalu buat PO.
+          <p className="sfx-hide-scrolled mt-2 max-w-3xl text-sm text-slate-600">
+            Periksa usulan, setujui, lalu buat dan finalkan PO ke vendor.
           </p>
         </div>
       </header>
@@ -1307,7 +1333,7 @@ export default function ProductionOperationsPage() {
             </table>
           </div>
         )}
-        {previewBusy && <p role="status" className="text-sm text-slate-600">Memeriksa vendor dan kesiapan Draft...</p>}
+        {previewBusy && <div role="status" className="pp-skel-card"><span className="sr-only">Memeriksa vendor dan kesiapan usulan…</span>{[0,1,2].map(i=><div key={i} className="pp-skel-row"><span className="sfx-skel" style={{width:"50%"}}/><span className="sfx-skel" style={{width:"18%"}}/></div>)}</div>}
         {selectedBatch && !previewBusy && preview.length === 0 && (
           <p className="text-sm text-slate-500">Draf belum memiliki baris yang dapat ditampilkan.</p>
         )}
@@ -1589,6 +1615,7 @@ export default function ProductionOperationsPage() {
       )}
 
 
+      </div>
     </main>
   );
 }
